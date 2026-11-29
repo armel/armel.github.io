@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>UV Studio by F4HWN</title>
-    <script src="js/studio-version.js?v=2.7.0"></script>
+    <script src="js/studio-version.js?v=2.8.0"></script>
 <link rel="icon" type="image/svg+xml" href="assets/uv-studio-radio.svg">
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
 <link href="css/tools.css?v=73" rel="stylesheet">
-<link href="css/studio.css?v=28" rel="stylesheet">
+<link href="css/studio.css?v=29" rel="stylesheet">
 </head>
 <body data-theme="light">
 
@@ -152,6 +152,17 @@
         </div>
         <div class="nav-group nav-group-studio">
             <div class="nav-label">UV Studio</div>
+            <button class="nav-item" data-route="community" data-app="community"
+                    data-name="Third-party projects" data-section-i18n="studio_nav_community">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="6" cy="12" r="3"></circle>
+                    <circle cx="18" cy="6" r="3"></circle>
+                    <circle cx="18" cy="18" r="3"></circle>
+                    <path d="m8.7 10.6 6.6-3.2M8.7 13.4l6.6 3.2"></path>
+                </svg>
+                <span class="nav-item-label" data-i18n="studio_nav_community">Third-party projects</span>
+            </button>
             <button class="nav-item" data-route="about" data-app="about"
                     data-name="About" data-section-i18n="studio_nav_about">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -808,6 +819,100 @@
           </div>
         </section>
 
+        <!-- ── Third-party projects ── -->
+        <section class="pane" id="pane-community">
+            <div class="community-page">
+                <header class="community-heading">
+                    <div class="community-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="5" cy="12" r="2.5"></circle>
+                            <circle cx="19" cy="6" r="2.5"></circle>
+                            <circle cx="19" cy="18" r="2.5"></circle>
+                            <path d="m7.3 11 9.4-4M7.3 13l9.4 4"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="community-kicker" data-i18n="community_kicker">Community</p>
+                        <h1 data-i18n="community_title">Third-party projects</h1>
+                        <p class="community-intro" data-i18n="community_intro">
+                            Independent tools that extend the F4HWN firmware ecosystem, from app development to mobile use.
+                        </p>
+                    </div>
+                </header>
+
+                <aside class="community-notice" role="note">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3 4.5 6v5.2c0 4.7 3.2 8.2 7.5 9.8 4.3-1.6 7.5-5.1 7.5-9.8V6Z"></path>
+                        <path d="M12 8v4M12 16h.01"></path>
+                    </svg>
+                    <p data-i18n="community_notice">
+                        These community projects are independent of UV Studio. Check their compatibility and instructions, and back up your calibration data before any write operation.
+                    </p>
+                </aside>
+
+                <div class="community-grid">
+                    <article class="community-project">
+                        <div class="community-project-icon community-project-icon-bench" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                 stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+                                <path d="m8 9-2 2 2 2M11 13h4M9 21h6M12 17v4"></path>
+                            </svg>
+                        </div>
+                        <div class="community-project-heading">
+                            <span class="community-platform" data-i18n="community_platform_web">Web app · PWA</span>
+                            <h2>UV-K1 app bench</h2>
+                            <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Georgi Dobrishinov (LZ1WOW)</p>
+                        </div>
+                        <p class="community-project-copy" data-i18n="community_app_bench_summary">
+                            A browser emulator for developing and testing F4HWN overlay apps. It runs real firmware and .app binaries, with virtual radios sharing the same simulated air.
+                        </p>
+                        <div class="community-project-links">
+                            <a class="community-link primary" href="https://dobrishinov.github.io/uvk1-app-bench/web/"
+                               target="_blank" rel="noopener noreferrer" data-i18n="community_open_app">Open the app</a>
+                            <a class="community-link" href="https://github.com/dobrishinov/uvk1-app-bench"
+                               target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                        </div>
+                    </article>
+
+                    <article class="community-project">
+                        <div class="community-project-icon community-project-icon-mobile" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                 stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+                                <path d="M10 5h4M11 18h2"></path>
+                            </svg>
+                        </div>
+                        <div class="community-project-heading">
+                            <span class="community-platform" data-i18n="community_platform_android">Android · USB-C OTG</span>
+                            <h2>UV Studio Mobile</h2>
+                            <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Claudiu Panga (SmartReFleX)</p>
+                        </div>
+                        <p class="community-project-copy" data-i18n="community_mobile_summary">
+                            An independent native Android client for UV-K1 and UV-K5 V3: live view, firmware flashing, multiboot slots, app management and maintenance tools over USB-C OTG.
+                        </p>
+                        <div class="community-project-links">
+                            <a class="community-link primary" href="https://github.com/SmartReFleX/UV-Studio-Mobile/releases"
+                               target="_blank" rel="noopener noreferrer" data-i18n="community_releases">Releases</a>
+                            <a class="community-link" href="https://github.com/SmartReFleX/UV-Studio-Mobile"
+                               target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                        </div>
+                    </article>
+                </div>
+
+                <section class="community-contribute">
+                    <div>
+                        <h2 data-i18n="community_contribute_title">Are you building a compatible project?</h2>
+                        <p data-i18n="community_contribute_text">Share it with the community so it can be considered for this page.</p>
+                    </div>
+                    <a class="community-link" href="https://github.com/armel/uv-k1-k5v3-firmware-custom/discussions"
+                       target="_blank" rel="noopener noreferrer" data-i18n="community_discuss">Join the discussion</a>
+                </section>
+            </div>
+        </section>
+
         <!-- ── About UV Studio ── -->
         <section class="pane" id="pane-about">
             <article class="about-card">
@@ -1035,16 +1140,16 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=80"></script>
-<script src="locales/fr.js?v=80"></script>
-<script src="locales/it.js?v=80"></script>
-<script src="locales/es.js?v=80"></script>
-<script src="locales/de.js?v=80"></script>
-<script src="locales/pt.js?v=80"></script>
-<script src="locales/ru.js?v=80"></script>
-<script src="locales/pl.js?v=80"></script>
-<script src="locales/zh.js?v=80"></script>
-<script src="locales/nl.js?v=80"></script>
+<script src="locales/en.js?v=81"></script>
+<script src="locales/fr.js?v=81"></script>
+<script src="locales/it.js?v=81"></script>
+<script src="locales/es.js?v=81"></script>
+<script src="locales/de.js?v=81"></script>
+<script src="locales/pt.js?v=81"></script>
+<script src="locales/ru.js?v=81"></script>
+<script src="locales/pl.js?v=81"></script>
+<script src="locales/zh.js?v=81"></script>
+<script src="locales/nl.js?v=81"></script>
 <script src="js/studio-preferences.js?v=3"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1058,7 +1163,7 @@
 <script src="js/app-screens.js?v=8"></script>
 <script src="js/app-catalog.js?v=29"></script>
 <script src="js/app-submit.js?v=1"></script>
-<script src="js/studio.js?v=25"></script>
+<script src="js/studio.js?v=26"></script>
 <script src="js/studio-flash-counter.js?v=2"></script>
 </body>
 </html>

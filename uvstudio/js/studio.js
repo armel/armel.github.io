@@ -10,6 +10,7 @@
     const aboutVersion = document.getElementById("aboutVersion");
     const paneViewer = document.getElementById("pane-viewer");
     const paneTools = document.getElementById("pane-tools");
+    const paneCommunity = document.getElementById("pane-community");
     const paneAbout = document.getElementById("pane-about");
     const viewLive = document.getElementById("view-live");
     const viewRflog = document.getElementById("view-rflog");
@@ -286,6 +287,7 @@
         });
         paneViewer.classList.toggle("active", app === "viewer");
         paneTools.classList.toggle("active", app === "tools");
+        paneCommunity.classList.toggle("active", app === "community");
         paneAbout.classList.toggle("active", app === "about");
 
         if (app === "viewer") {

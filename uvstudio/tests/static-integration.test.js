@@ -110,6 +110,15 @@ test('keeps the public version and its cache key aligned', () => {
   assert.match(html, new RegExp(`js/studio-version\\.js\\?v=${version.replaceAll('.', '\\.')}`));
 });
 
+test('exposes the third-party project page through the shell router', () => {
+  assert.match(html, /data-route="community" data-app="community"/);
+  assert.match(html, /id="pane-community"/);
+  assert.match(studioSource, /paneCommunity\.classList\.toggle\("active", app === "community"\)/);
+  assert.match(html, /https:\/\/dobrishinov\.github\.io\/uvk1-app-bench\/web\//);
+  assert.match(html, /https:\/\/github\.com\/SmartReFleX\/UV-Studio-Mobile\/releases/);
+  assert.equal((html.match(/rel="noopener noreferrer"/g) || []).length, 5);
+});
+
 test('reconnects every runtime tool and refreshes device inventories', () => {
   assert.ok(flashSource.includes("navigator.serial.addEventListener('disconnect'"));
   assert.ok(serialSource.includes('navigator.serial.addEventListener("connect"'));
@@ -495,7 +504,7 @@ test('keeps Labs-only tools together in the sidebar', () => {
   assert.match(studioCss, /\.nav-item-labs \.tag\s*\{[^}]*margin-right:\s*0/);
   assert.match(studioCss, /\.nav-item:disabled > svg,\s*\.nav-item:disabled \.nav-item-label\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(studioCss, /\.nav-item:disabled \.tag\s*\{[^}]*opacity:\s*1[^}]*filter:\s*none/s);
-  assert.match(html, /css\/studio\.css\?v=28/);
+  assert.match(html, /css\/studio\.css\?v=29/);
 });
 
 test('adapts tool badges to the connected firmware generation', () => {
