@@ -1,0 +1,320 @@
+<div id="sonic-icon-proposals" class="viz-carousel viz-dotted-background" aria-label="Propositions d’icône Sonic" data-previous-label="Précédente" data-next-label="Suivante">
+  <section class="sonic-variant" data-variant="Silhouette" aria-label="Icône Sonic en silhouette">
+    <div class="sonic-stage">
+      <div class="sonic-detail" aria-hidden="true">
+        <canvas class="sonic-drawing" data-icon="silhouette" data-size="180"></canvas>
+        <span>Aperçu agrandi</span>
+      </div>
+      <article class="sonic-card">
+        <div class="sonic-card-icon" aria-hidden="true">
+          <canvas class="sonic-drawing" data-icon="silhouette" data-size="58"></canvas>
+        </div>
+        <div class="sonic-card-heading">
+          <span>FIRMWARE · MÉMOIRE &amp; POCSAG</span>
+          <h2>Sonic</h2>
+          <p>Auteur · Robby69400 · Sonic Team</p>
+        </div>
+        <p class="sonic-card-copy">Un fork de F4HWN à grande capacité avec des éditions 1K, 4K et 10K canaux, prise en charge USB/UART et multiboot.</p>
+        <div class="sonic-tags"><span>UV-K1 · UV-K5 V3</span><span>Multiboot</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="sonic-variant" data-variant="Anneau" aria-label="Icône Sonic dans un anneau" hidden>
+    <div class="sonic-stage">
+      <div class="sonic-detail" aria-hidden="true">
+        <canvas class="sonic-drawing" data-icon="ring" data-size="180"></canvas>
+        <span>Aperçu agrandi</span>
+      </div>
+      <article class="sonic-card">
+        <div class="sonic-card-icon" aria-hidden="true">
+          <canvas class="sonic-drawing" data-icon="ring" data-size="58"></canvas>
+        </div>
+        <div class="sonic-card-heading">
+          <span>FIRMWARE · MÉMOIRE &amp; POCSAG</span>
+          <h2>Sonic</h2>
+          <p>Auteur · Robby69400 · Sonic Team</p>
+        </div>
+        <p class="sonic-card-copy">Un fork de F4HWN à grande capacité avec des éditions 1K, 4K et 10K canaux, prise en charge USB/UART et multiboot.</p>
+        <div class="sonic-tags"><span>UV-K1 · UV-K5 V3</span><span>Multiboot</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="sonic-variant" data-variant="Contour" aria-label="Icône Sonic en contour" hidden>
+    <div class="sonic-stage">
+      <div class="sonic-detail" aria-hidden="true">
+        <canvas class="sonic-drawing" data-icon="outline" data-size="180"></canvas>
+        <span>Aperçu agrandi</span>
+      </div>
+      <article class="sonic-card">
+        <div class="sonic-card-icon" aria-hidden="true">
+          <canvas class="sonic-drawing" data-icon="outline" data-size="58"></canvas>
+        </div>
+        <div class="sonic-card-heading">
+          <span>FIRMWARE · MÉMOIRE &amp; POCSAG</span>
+          <h2>Sonic</h2>
+          <p>Auteur · Robby69400 · Sonic Team</p>
+        </div>
+        <p class="sonic-card-copy">Un fork de F4HWN à grande capacité avec des éditions 1K, 4K et 10K canaux, prise en charge USB/UART et multiboot.</p>
+        <div class="sonic-tags"><span>UV-K1 · UV-K5 V3</span><span>Multiboot</span></div>
+      </article>
+    </div>
+  </section>
+</div>
+
+<style>
+  #sonic-icon-proposals {
+    --sonic-page: light-dark(#eef1f4, #111418);
+    --sonic-card: light-dark(#ffffff, #1a1f25);
+    --sonic-ink: light-dark(#20242a, #e9edf2);
+    --sonic-muted: light-dark(#656e78, #9fa8b3);
+    --sonic-line: light-dark(#dce1e6, #303740);
+    --sonic-chip: light-dark(#f1f3f5, #242a31);
+    color: var(--sonic-ink);
+  }
+
+  #sonic-icon-proposals .sonic-variant {
+    min-height: 470px;
+  }
+
+  #sonic-icon-proposals .sonic-stage {
+    min-height: 410px;
+    display: grid;
+    grid-template-columns: minmax(210px, 0.7fr) minmax(330px, 1.3fr);
+    align-items: center;
+    gap: 28px;
+    padding: 28px;
+    background: var(--sonic-page);
+    border-radius: 18px;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  #sonic-icon-proposals .sonic-detail {
+    min-height: 250px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 12px;
+  }
+
+  #sonic-icon-proposals .sonic-detail span {
+    color: var(--sonic-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  #sonic-icon-proposals canvas {
+    display: block;
+    color: var(--sonic-ink);
+  }
+
+  #sonic-icon-proposals .sonic-card {
+    display: grid;
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 14px;
+    padding: 22px;
+    background: var(--sonic-card);
+    border: 1px solid var(--sonic-line);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px color-mix(in srgb, var(--sonic-ink) 8%, transparent);
+  }
+
+  #sonic-icon-proposals .sonic-card-icon {
+    width: 58px;
+    height: 58px;
+    display: grid;
+    place-items: center;
+  }
+
+  #sonic-icon-proposals .sonic-card-heading span {
+    color: var(--sonic-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+  }
+
+  #sonic-icon-proposals .sonic-card-heading h2 {
+    margin: 5px 0 4px;
+    color: var(--sonic-ink);
+    font-size: 22px;
+    line-height: 1.1;
+    font-weight: 500;
+  }
+
+  #sonic-icon-proposals .sonic-card-heading p,
+  #sonic-icon-proposals .sonic-card-copy {
+    margin: 0;
+  }
+
+  #sonic-icon-proposals .sonic-card-heading p {
+    color: var(--sonic-muted);
+    font-size: 12px;
+  }
+
+  #sonic-icon-proposals .sonic-card-copy,
+  #sonic-icon-proposals .sonic-tags {
+    grid-column: 1 / -1;
+  }
+
+  #sonic-icon-proposals .sonic-card-copy {
+    color: var(--sonic-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  #sonic-icon-proposals .sonic-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  #sonic-icon-proposals .sonic-tags span {
+    padding: 6px 9px;
+    color: var(--sonic-ink);
+    background: var(--sonic-chip);
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  @media (max-width: 620px) {
+    #sonic-icon-proposals .sonic-variant {
+      min-height: 690px;
+    }
+
+    #sonic-icon-proposals .sonic-stage {
+      min-height: 630px;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding: 20px;
+    }
+
+    #sonic-icon-proposals .sonic-detail {
+      min-height: 230px;
+    }
+  }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById("sonic-icon-proposals");
+    if (!root) return;
+
+    function headPath(context) {
+      context.beginPath();
+      context.moveTo(27, 70);
+      context.lineTo(8, 63);
+      context.lineTo(28, 51);
+      context.lineTo(8, 40);
+      context.lineTo(32, 37);
+      context.lineTo(20, 15);
+      context.lineTo(47, 28);
+      context.lineTo(52, 12);
+      context.lineTo(62, 29);
+      context.bezierCurveTo(73, 31, 79, 38, 83, 45);
+      context.bezierCurveTo(87, 49, 92, 51, 96, 52);
+      context.quadraticCurveTo(101, 54, 97, 57);
+      context.bezierCurveTo(91, 59, 87, 61, 84, 67);
+      context.bezierCurveTo(77, 79, 61, 83, 45, 79);
+      context.bezierCurveTo(37, 77, 31, 74, 27, 70);
+      context.closePath();
+    }
+
+    function drawFilledHead(context) {
+      headPath(context);
+      context.fill();
+
+      context.save();
+      context.globalCompositeOperation = "destination-out";
+      context.beginPath();
+      context.ellipse(70, 44, 6.5, 11.5, -0.18, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.moveTo(52, 27);
+      context.lineTo(55, 18);
+      context.lineTo(60, 29);
+      context.closePath();
+      context.fill();
+      context.restore();
+
+      context.beginPath();
+      context.arc(72, 47, 2.4, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.arc(98, 54, 3.8, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    function drawOutlineHead(context) {
+      headPath(context);
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(52, 27);
+      context.quadraticCurveTo(55, 18, 60, 29);
+      context.stroke();
+      context.beginPath();
+      context.ellipse(70, 44, 6.5, 11.5, -0.18, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.arc(72, 47, 2.2, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.arc(98, 54, 3.8, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.moveTo(72, 62);
+      context.quadraticCurveTo(79, 66, 85, 61);
+      context.stroke();
+    }
+
+    function drawIcon(canvas) {
+      const size = Number(canvas.dataset.size || 58);
+      const ratio = Math.max(1, globalThis.devicePixelRatio || 1);
+      canvas.width = Math.round(size * ratio);
+      canvas.height = Math.round(size * ratio);
+      canvas.style.width = `${size}px`;
+      canvas.style.height = `${size}px`;
+
+      const context = canvas.getContext("2d");
+      context.setTransform((size / 100) * ratio, 0, 0, (size / 100) * ratio, 0, 0);
+      context.clearRect(0, 0, 100, 100);
+      context.fillStyle = getComputedStyle(canvas).color;
+      context.strokeStyle = getComputedStyle(canvas).color;
+      context.lineWidth = 4.5;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+
+      if (canvas.dataset.icon === "ring") {
+        context.beginPath();
+        context.arc(50, 50, 42, 0, Math.PI * 2);
+        context.stroke();
+        context.save();
+        context.translate(14, 18);
+        context.scale(0.7, 0.7);
+        drawFilledHead(context);
+        context.restore();
+      } else if (canvas.dataset.icon === "outline") {
+        drawOutlineHead(context);
+      } else {
+        drawFilledHead(context);
+        context.lineWidth = 4;
+        context.beginPath();
+        context.moveTo(15, 87);
+        context.lineTo(48, 87);
+        context.moveTo(28, 95);
+        context.lineTo(60, 95);
+        context.stroke();
+      }
+    }
+
+    const render = () => root.querySelectorAll(".sonic-drawing").forEach(drawIcon);
+    render();
+    const observer = new MutationObserver(render);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    globalThis.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", render);
+  })();
+</script>

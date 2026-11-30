@@ -1,0 +1,135 @@
+<div id="cw-key-proposals" class="viz-carousel viz-dotted-background" aria-label="Propositions d’icône CW pour Brass" data-previous-label="Précédente" data-next-label="Suivante">
+  <style>
+    #cw-key-proposals {
+      --uv-bg: light-dark(#f7f9fc, #0b1120);
+      --uv-surface: light-dark(#ffffff, #111827);
+      --uv-text: light-dark(#111827, #f3f4f6);
+      --uv-muted: light-dark(#6b7280, #9ca3af);
+      --uv-border: light-dark(#dfe4ec, #293447);
+      --uv-chip: light-dark(#f3f5f8, #182235);
+      --uv-key: light-dark(#a16207, #e3b75a);
+      --uv-key-bg: light-dark(#fbf4e6, #2c2415);
+      color-scheme: light dark;
+    }
+    #cw-key-proposals [data-variant] { min-height: 340px; }
+    #cw-key-proposals .cw-stage {
+      min-height: 340px; display: grid; align-content: center; gap: 22px;
+      padding: 18px; color: var(--uv-text);
+    }
+    #cw-key-proposals .cw-card {
+      width: min(100%, 620px); margin: 0 auto; padding: 24px;
+      display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 15px;
+      background: var(--uv-surface); border: 1px solid var(--uv-border); border-radius: 14px;
+      box-shadow: 0 8px 24px light-dark(rgb(15 23 42 / 8%), rgb(0 0 0 / 24%));
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    #cw-key-proposals .cw-icon,
+    #cw-key-proposals .cw-zoom {
+      position: relative; display: grid; place-items: center; color: var(--uv-key);
+      background: var(--uv-key-bg); border-radius: 13px;
+    }
+    #cw-key-proposals .cw-icon { width: 46px; height: 46px; }
+    #cw-key-proposals .cw-copy { min-width: 0; }
+    #cw-key-proposals .cw-chip {
+      display: inline-flex; padding: 3px 7px; color: var(--uv-muted); background: var(--uv-chip);
+      border: 1px solid var(--uv-border); border-radius: 999px; font-size: 11px; font-weight: 500;
+    }
+    #cw-key-proposals .cw-name { margin-top: 6px; font-size: 18px; font-weight: 500; }
+    #cw-key-proposals .cw-author { margin-top: 4px; color: var(--uv-muted); font-size: 12px; }
+    #cw-key-proposals .cw-detail {
+      display: grid; justify-items: center; gap: 8px; color: var(--uv-muted);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 12px;
+    }
+    #cw-key-proposals .cw-zoom { width: 112px; height: 112px; border-radius: 24px; }
+    #cw-key-proposals .cw-drawing { position: relative; width: 34px; height: 34px; color: currentColor; }
+    #cw-key-proposals .cw-zoom .cw-drawing { transform: scale(2.15); }
+    #cw-key-proposals .part { position: absolute; display: block; background: currentColor; }
+
+    #cw-key-proposals .straight .base { left: 2px; right: 2px; bottom: 4px; height: 2px; border-radius: 2px; }
+    #cw-key-proposals .straight .foot { left: 20px; bottom: 5px; width: 8px; height: 7px; border: 2px solid currentColor; background: transparent; border-radius: 2px; }
+    #cw-key-proposals .straight .lever { left: 7px; top: 12px; width: 21px; height: 2px; border-radius: 2px; transform: rotate(15deg); transform-origin: right center; }
+    #cw-key-proposals .straight .knob { left: 2px; top: 7px; width: 8px; height: 8px; border: 2px solid currentColor; background: var(--uv-key-bg); border-radius: 50%; }
+    #cw-key-proposals .straight .pivot { left: 23px; top: 17px; width: 5px; height: 5px; border: 2px solid currentColor; background: var(--uv-key-bg); border-radius: 50%; }
+    #cw-key-proposals .straight .contact { left: 12px; top: 16px; width: 2px; height: 10px; border-radius: 2px; }
+    #cw-key-proposals .straight .contact-pad { left: 9px; bottom: 7px; width: 8px; height: 2px; border-radius: 2px; }
+
+    #cw-key-proposals .classic .base { left: 1px; right: 1px; bottom: 4px; height: 3px; border-radius: 3px; }
+    #cw-key-proposals .classic .lever { left: 7px; top: 11px; width: 23px; height: 3px; border-radius: 3px; transform: rotate(10deg); transform-origin: right center; }
+    #cw-key-proposals .classic .knob { left: 1px; top: 5px; width: 10px; height: 10px; border-radius: 50%; }
+    #cw-key-proposals .classic .tower { left: 24px; top: 15px; width: 5px; height: 14px; border-radius: 2px 2px 0 0; }
+    #cw-key-proposals .classic .pivot { left: 23px; top: 14px; width: 7px; height: 7px; border: 2px solid var(--uv-key-bg); border-radius: 50%; }
+    #cw-key-proposals .classic .screw { left: 15px; top: 14px; width: 2px; height: 10px; border-radius: 2px; }
+    #cw-key-proposals .classic .screw-cap { left: 12px; top: 13px; width: 8px; height: 2px; border-radius: 2px; }
+    #cw-key-proposals .classic .contact-pad { left: 12px; bottom: 7px; width: 9px; height: 3px; border-radius: 2px; }
+
+    #cw-key-proposals .topview .base {
+      left: 7px; top: 2px; width: 20px; height: 30px; border: 2px solid currentColor;
+      background: transparent; border-radius: 6px;
+    }
+    #cw-key-proposals .topview .rail { left: 16px; top: 8px; width: 2px; height: 20px; border-radius: 2px; }
+    #cw-key-proposals .topview .knob { left: 12px; top: 3px; width: 10px; height: 10px; border-radius: 50%; }
+    #cw-key-proposals .topview .pivot { left: 13px; top: 22px; width: 8px; height: 8px; border: 2px solid var(--uv-key-bg); border-radius: 50%; }
+    #cw-key-proposals .topview .contact-left { left: 10px; top: 16px; width: 5px; height: 2px; border-radius: 2px; }
+    #cw-key-proposals .topview .contact-right { left: 19px; top: 16px; width: 5px; height: 2px; border-radius: 2px; }
+
+    #cw-key-proposals .paddle .base { left: 5px; right: 5px; bottom: 3px; height: 3px; border-radius: 3px; }
+    #cw-key-proposals .paddle .hub { left: 14px; top: 15px; width: 7px; height: 15px; border-radius: 3px 3px 0 0; }
+    #cw-key-proposals .paddle .left-arm { left: 7px; top: 12px; width: 12px; height: 3px; border-radius: 3px; transform: rotate(34deg); }
+    #cw-key-proposals .paddle .right-arm { left: 16px; top: 12px; width: 12px; height: 3px; border-radius: 3px; transform: rotate(-34deg); }
+    #cw-key-proposals .paddle .left-pad { left: 2px; top: 5px; width: 8px; height: 13px; border-radius: 4px; transform: rotate(-10deg); }
+    #cw-key-proposals .paddle .right-pad { right: 2px; top: 5px; width: 8px; height: 13px; border-radius: 4px; transform: rotate(10deg); }
+
+    @media (max-width: 480px) {
+      #cw-key-proposals [data-variant], #cw-key-proposals .cw-stage { min-height: 380px; }
+      #cw-key-proposals .cw-card { padding: 20px; }
+    }
+  </style>
+
+  <section data-variant="Clé droite" aria-label="Proposition clé droite">
+    <div class="cw-stage">
+      <div class="cw-card">
+        <div class="cw-icon" aria-hidden="true">
+          <div class="cw-drawing straight"><span class="part base"></span><span class="part foot"></span><span class="part lever"></span><span class="part knob"></span><span class="part pivot"></span><span class="part contact"></span><span class="part contact-pad"></span></div>
+        </div>
+        <div class="cw-copy"><span class="cw-chip">Firmware · CW</span><div class="cw-name">Brass</div><div class="cw-author">Auteur · briand (NR7Y)</div></div>
+      </div>
+      <div class="cw-detail"><div class="cw-zoom" aria-hidden="true"><div class="cw-drawing straight"><span class="part base"></span><span class="part foot"></span><span class="part lever"></span><span class="part knob"></span><span class="part pivot"></span><span class="part contact"></span><span class="part contact-pad"></span></div></div><span>Silhouette directe</span></div>
+    </div>
+  </section>
+
+  <section data-variant="Clé classique" aria-label="Proposition clé classique" hidden>
+    <div class="cw-stage">
+      <div class="cw-card">
+        <div class="cw-icon" aria-hidden="true">
+          <div class="cw-drawing classic"><span class="part base"></span><span class="part lever"></span><span class="part knob"></span><span class="part tower"></span><span class="part pivot"></span><span class="part screw"></span><span class="part screw-cap"></span><span class="part contact-pad"></span></div>
+        </div>
+        <div class="cw-copy"><span class="cw-chip">Firmware · CW</span><div class="cw-name">Brass</div><div class="cw-author">Auteur · briand (NR7Y)</div></div>
+      </div>
+      <div class="cw-detail"><div class="cw-zoom" aria-hidden="true"><div class="cw-drawing classic"><span class="part base"></span><span class="part lever"></span><span class="part knob"></span><span class="part tower"></span><span class="part pivot"></span><span class="part screw"></span><span class="part screw-cap"></span><span class="part contact-pad"></span></div></div><span>Profil mécanique détaillé</span></div>
+    </div>
+  </section>
+
+  <section data-variant="Vue de dessus" aria-label="Proposition clé vue de dessus" hidden>
+    <div class="cw-stage">
+      <div class="cw-card">
+        <div class="cw-icon" aria-hidden="true">
+          <div class="cw-drawing topview"><span class="part base"></span><span class="part rail"></span><span class="part knob"></span><span class="part pivot"></span><span class="part contact-left"></span><span class="part contact-right"></span></div>
+        </div>
+        <div class="cw-copy"><span class="cw-chip">Firmware · CW</span><div class="cw-name">Brass</div><div class="cw-author">Auteur · briand (NR7Y)</div></div>
+      </div>
+      <div class="cw-detail"><div class="cw-zoom" aria-hidden="true"><div class="cw-drawing topview"><span class="part base"></span><span class="part rail"></span><span class="part knob"></span><span class="part pivot"></span><span class="part contact-left"></span><span class="part contact-right"></span></div></div><span>Lecture symétrique et compacte</span></div>
+    </div>
+  </section>
+
+  <section data-variant="Paddle iambique" aria-label="Proposition paddle iambique" hidden>
+    <div class="cw-stage">
+      <div class="cw-card">
+        <div class="cw-icon" aria-hidden="true">
+          <div class="cw-drawing paddle"><span class="part base"></span><span class="part hub"></span><span class="part left-arm"></span><span class="part right-arm"></span><span class="part left-pad"></span><span class="part right-pad"></span></div>
+        </div>
+        <div class="cw-copy"><span class="cw-chip">Firmware · CW</span><div class="cw-name">Brass</div><div class="cw-author">Auteur · briand (NR7Y)</div></div>
+      </div>
+      <div class="cw-detail"><div class="cw-zoom" aria-hidden="true"><div class="cw-drawing paddle"><span class="part base"></span><span class="part hub"></span><span class="part left-arm"></span><span class="part right-arm"></span><span class="part left-pad"></span><span class="part right-pad"></span></div></div><span>Référence aux modes iambiques</span></div>
+    </div>
+  </section>
+</div>

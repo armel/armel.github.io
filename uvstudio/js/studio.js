@@ -12,6 +12,13 @@
     const paneTools = document.getElementById("pane-tools");
     const paneCommunity = document.getElementById("pane-community");
     const paneAbout = document.getElementById("pane-about");
+    const communityNav = document.getElementById("communityNav");
+    const communitySubnav = document.getElementById("communitySubnav");
+    const communitySubitems = Array.from(document.querySelectorAll(".nav-subitem[data-community-route]"));
+    const communitySections = {
+        projects: document.getElementById("community-projects"),
+        firmwares: document.getElementById("community-firmwares")
+    };
     const viewLive = document.getElementById("view-live");
     const viewRflog = document.getElementById("view-rflog");
     const hamburgerBtn = document.getElementById("hamburgerMenu");
@@ -26,6 +33,7 @@
     const preferences = window.UVStudioPreferences;
     const editionSensitiveRoutes = new Set(["apps", "external-flash", "factory-reset"]);
     let currentItem = null;
+    let communitySubnavExpanded = false;
     // The page an operation runs on stays on screen through it, whatever the
     // link does meanwhile, then with its result until the link changes again
     // or another page opens. Factory reset drops the runtime link for the
@@ -124,10 +132,16 @@
 
     function resolveRoute(route) {
         if (!route) return null;
+        const communityMatch = /^community\/(projects|firmwares)$/.exec(route);
         const alias = routeAliases[route];
-        const canonicalRoute = alias ? alias.route : route;
+        const canonicalRoute = communityMatch ? "community" : (alias ? alias.route : route);
         const item = items.find(candidate => candidate.dataset.route === canonicalRoute);
-        return item ? { item, action: alias?.action || null, requestedRoute: route } : null;
+        return item ? {
+            item,
+            action: alias?.action || null,
+            requestedRoute: route,
+            communitySection: communityMatch?.[1] || null
+        } : null;
     }
 
     function readLegacyModeRoute() {
@@ -152,11 +166,30 @@
 
     function replaceHash(route) {
         if (!route || readHashRoute() === route) return;
+        const encodedRoute = route.split("/").map(part => encodeURIComponent(part)).join("/");
         try {
-            history.replaceState(null, "", `#${encodeURIComponent(route)}`);
+            history.replaceState(null, "", `#${encodedRoute}`);
         } catch (e) {
             window.location.hash = route;
         }
+    }
+
+    function setCommunitySubnavState(active, section) {
+        const expanded = active && communitySubnavExpanded;
+        if (communityNav) communityNav.setAttribute("aria-expanded", String(expanded));
+        if (communitySubnav) communitySubnav.hidden = !expanded;
+        communitySubitems.forEach(item => {
+            const selected = active && item.dataset.communitySection === section;
+            item.classList.toggle("active", selected);
+            if (selected) item.setAttribute("aria-current", "location");
+            else item.removeAttribute("aria-current");
+        });
+    }
+
+    function scrollToCommunitySection(section, behavior) {
+        const target = communitySections[section];
+        if (!target) return;
+        target.scrollIntoView({ behavior: behavior || "auto", block: "start" });
     }
 
     function activateToolAction(toolView, action) {
@@ -245,7 +278,12 @@
             if (currentItem) replaceHash(currentItem.dataset.route);
             return;
         }
-        const settings = Object.assign({ updateHash: true, ensureSerial: false }, options);
+        const settings = Object.assign({
+            updateHash: true,
+            ensureSerial: false,
+            communitySection: null,
+            scrollBehavior: "auto"
+        }, options);
         const app = item.dataset.app;
         const toolView = item.dataset.toolView;
         const view = item.dataset.view;
@@ -289,6 +327,8 @@
         paneTools.classList.toggle("active", app === "tools");
         paneCommunity.classList.toggle("active", app === "community");
         paneAbout.classList.toggle("active", app === "about");
+        if (app !== "community") communitySubnavExpanded = false;
+        setCommunitySubnavState(app === "community", settings.communitySection);
 
         if (app === "viewer") {
             const viewerMode = view || "live";
@@ -311,7 +351,15 @@
             const label = item.querySelector(".nav-item-label");
             sectionName.textContent = label ? label.textContent.trim() : (item.dataset.name || "UV Studio");
         }
-        if (stage) stage.scrollTop = 0;
+        if (app === "community") {
+            if (settings.communitySection) {
+                scrollToCommunitySection(settings.communitySection, settings.scrollBehavior);
+            } else {
+                paneCommunity.scrollIntoView({ behavior: "auto", block: "start" });
+            }
+        } else if (stage) {
+            stage.scrollTop = 0;
+        }
 
         const route = settings.route || item.dataset.route;
         currentItem = item;
@@ -321,7 +369,24 @@
     }
 
     items.forEach(item => item.addEventListener("click", () => {
+        if (item === communityNav && currentItem === communityNav) {
+            communitySubnavExpanded = !communitySubnavExpanded;
+            const currentSection = resolveRoute(readHashRoute())?.communitySection;
+            setCommunitySubnavState(true, currentSection);
+            return;
+        }
+        communitySubnavExpanded = item === communityNav;
         void activate(item, { ensureSerial: true });
+    }));
+
+    communitySubitems.forEach(item => item.addEventListener("click", () => {
+        const target = resolveRoute(item.dataset.communityRoute);
+        if (!target) return;
+        void activate(target.item, {
+            route: target.requestedRoute,
+            communitySection: target.communitySection,
+            scrollBehavior: "smooth"
+        });
     }));
 
     actionTabs.forEach(tab => tab.addEventListener("click", async () => {
@@ -391,7 +456,8 @@
         if (target) void activate(target.item, {
             updateHash: false,
             action: target.action,
-            route: target.requestedRoute
+            route: target.requestedRoute,
+            communitySection: target.communitySection
         });
     });
 
@@ -412,7 +478,18 @@
     applyBranding();
     renderSerialStatus(lastSerialSnapshot);
     applyNavigationDisabledState();
-    void activate(initial.item, { action: initial.action, route: initial.requestedRoute });
+    void activate(initial.item, {
+        action: initial.action,
+        route: initial.requestedRoute,
+        communitySection: initial.communitySection
+    });
+    if (initial.communitySection) {
+        const restoreInitialCommunityAnchor = () => {
+            requestAnimationFrame(() => scrollToCommunitySection(initial.communitySection, "auto"));
+        };
+        if (document.readyState === "complete") restoreInitialCommunityAnchor();
+        else window.addEventListener("load", restoreInitialCommunityAnchor, { once: true });
+    }
 
     /* Hidden developer switch: the Konami code (up up down down left right
        left right B A) toggles the catalogs between main and the development

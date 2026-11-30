@@ -4,12 +4,12 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>UV Studio by F4HWN</title>
-    <script src="js/studio-version.js?v=2.8.0"></script>
+    <script src="js/studio-version.js?v=2.9.0"></script>
 <link rel="icon" type="image/svg+xml" href="assets/uv-studio-radio.svg">
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
 <link href="css/tools.css?v=73" rel="stylesheet">
-<link href="css/studio.css?v=29" rel="stylesheet">
+<link href="css/studio.css?v=39" rel="stylesheet">
 </head>
 <body data-theme="light">
 
@@ -152,17 +152,31 @@
         </div>
         <div class="nav-group nav-group-studio">
             <div class="nav-label">UV Studio</div>
-            <button class="nav-item" data-route="community" data-app="community"
-                    data-name="Third-party projects" data-section-i18n="studio_nav_community">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="6" cy="12" r="3"></circle>
-                    <circle cx="18" cy="6" r="3"></circle>
-                    <circle cx="18" cy="18" r="3"></circle>
-                    <path d="m8.7 10.6 6.6-3.2M8.7 13.4l6.6 3.2"></path>
-                </svg>
-                <span class="nav-item-label" data-i18n="studio_nav_community">Third-party projects</span>
-            </button>
+            <div class="nav-community">
+                <button class="nav-item" id="communityNav" data-route="community" data-app="community"
+                        data-name="Third-party projects" data-section-i18n="studio_nav_community"
+                        aria-expanded="false" aria-controls="communitySubnav">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="6" r="3"></circle>
+                        <circle cx="18" cy="18" r="3"></circle>
+                        <path d="m8.7 10.6 6.6-3.2M8.7 13.4l6.6 3.2"></path>
+                    </svg>
+                    <span class="nav-item-label" data-i18n="studio_nav_community">Third-party projects</span>
+                </button>
+                <nav class="nav-submenu" id="communitySubnav" aria-label="Third-party projects"
+                     data-i18n-aria-label="studio_nav_community" hidden>
+                    <button class="nav-subitem" type="button"
+                            data-community-route="community/projects" data-community-section="projects">
+                        <span data-i18n="community_projects_title">Projects</span>
+                    </button>
+                    <button class="nav-subitem" type="button"
+                            data-community-route="community/firmwares" data-community-section="firmwares">
+                        <span data-i18n="community_firmware_title">Firmwares</span>
+                    </button>
+                </nav>
+            </div>
             <button class="nav-item" data-route="about" data-app="about"
                     data-name="About" data-section-i18n="studio_nav_about">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -852,7 +866,15 @@
                     </p>
                 </aside>
 
-                <div class="community-grid">
+                <section class="community-section" id="community-projects" aria-labelledby="communityToolsTitle">
+                    <div class="community-section-heading">
+                        <div>
+                            <h2 id="communityToolsTitle" data-i18n="community_projects_title">Projects</h2>
+                        </div>
+                        <p data-i18n="community_projects_intro">Independent applications and companion software for building, exploring and using the F4HWN ecosystem.</p>
+                    </div>
+
+                    <div class="community-grid">
                     <article class="community-project">
                         <div class="community-project-icon community-project-icon-bench" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -863,7 +885,7 @@
                         </div>
                         <div class="community-project-heading">
                             <span class="community-platform" data-i18n="community_platform_web">Web app · PWA</span>
-                            <h2>UV-K1 app bench</h2>
+                            <h3>UV-K1 app bench</h3>
                             <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Georgi Dobrishinov (LZ1WOW)</p>
                         </div>
                         <p class="community-project-copy" data-i18n="community_app_bench_summary">
@@ -887,7 +909,7 @@
                         </div>
                         <div class="community-project-heading">
                             <span class="community-platform" data-i18n="community_platform_android">Android · USB-C OTG</span>
-                            <h2>UV Studio Mobile</h2>
+                            <h3>UV Studio Mobile</h3>
                             <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Claudiu Panga (SmartReFleX)</p>
                         </div>
                         <p class="community-project-copy" data-i18n="community_mobile_summary">
@@ -900,7 +922,194 @@
                                target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
                         </div>
                     </article>
-                </div>
+                    </div>
+                </section>
+
+                <section class="community-section" id="community-firmwares" aria-labelledby="communityFirmwareTitle">
+                    <div class="community-section-heading">
+                        <div>
+                            <h2 id="communityFirmwareTitle" data-i18n="community_firmware_title">Firmwares</h2>
+                        </div>
+                        <p data-i18n="community_firmware_intro">Independent F4HWN-derived firmware with a clear focus, maintained source code and downloadable releases.</p>
+                    </div>
+
+                    <div class="community-grid community-firmware-grid">
+                        <article class="community-project community-firmware community-firmware-brass">
+                            <div class="community-project-icon community-project-icon-brass" aria-hidden="true">
+                                <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2.2"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M2 12h32l4 7h6v-6"></path>
+                                    <path d="M41 6h6l-1 7h-4Z"></path>
+                                    <path d="M8 20v-8a4 4 0 0 1 8 0v8"></path>
+                                    <circle cx="12" cy="12" r="1.6"></circle>
+                                    <path d="M3 20h30v6c0 2-1.5 3.5-3.5 3.5H6.5C4.5 29.5 3 28 3 26v-6Z"></path>
+                                    <path d="M22 12v2h4v-2M21 20v-4h6v4"></path>
+                                </svg>
+                            </div>
+                            <div class="community-project-heading">
+                                <span class="community-platform" data-i18n="community_platform_firmware_cw">Firmware · CW</span>
+                                <h3>Brass</h3>
+                                <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Brian (NR7Y)</p>
+                            </div>
+                            <p class="community-project-copy" data-i18n="community_brass_summary">
+                                A CW-focused F4HWN fork with real-time Morse keying, iambic keyer modes, internal or external paddles, message macros and code practice tools.
+                            </p>
+                            <div class="community-firmware-meta">
+                                <span class="community-firmware-model" data-model="uv-k1">UV-K1</span>
+                                <span class="community-firmware-model" data-model="uv-k5-v3">UV-K5 V3</span>
+                                <span class="community-firmware-feature" data-feature="multiboot" data-i18n="community_feature_multiboot">Multiboot</span>
+                                <span class="community-firmware-feature" data-feature="overlay" data-i18n="community_feature_overlay">Overlay apps</span>
+                            </div>
+                            <div class="community-project-links">
+                                <a class="community-link primary" href="https://github.com/briand/uv-k1-k5v3-firmware-custom/releases"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_releases">Releases</a>
+                                <a class="community-link" href="https://github.com/briand/uv-k1-k5v3-firmware-custom"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                                <a class="community-link" href="https://briand.github.io/cw-firmware-docs/"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_documentation">Documentation</a>
+                            </div>
+                        </article>
+
+                        <article class="community-project community-firmware community-firmware-gogu">
+                            <div class="community-project-icon community-project-icon-gogu" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M5 5.5h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3.8a3 3 0 0 1-2-2.8V8.5a3 3 0 0 1 2-3Z"></path>
+                                    <path d="M7 10h7M7 13h4"></path>
+                                </svg>
+                            </div>
+                            <div class="community-project-heading">
+                                <span class="community-platform" data-i18n="community_platform_firmware_messaging">Firmware · Messaging</span>
+                                <h3>GOGUFW</h3>
+                                <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Gogu-Qs</p>
+                            </div>
+                            <p class="community-project-copy" data-i18n="community_gogu_summary">
+                                A communication-oriented F4HWN fork with radio-to-radio messaging, HEARD list, multi-radio range checks, CALLTX melodies and named FM memories.
+                            </p>
+                            <div class="community-firmware-meta">
+                                <span class="community-firmware-model" data-model="uv-k1">UV-K1</span>
+                                <span class="community-firmware-model" data-model="uv-k5-v3">UV-K5 V3</span>
+                                <span class="community-firmware-feature" data-feature="multiboot" data-i18n="community_feature_multiboot">Multiboot</span>
+                                <span class="community-firmware-feature" data-feature="overlay" data-i18n="community_feature_overlay">Overlay apps</span>
+                            </div>
+                            <div class="community-project-links">
+                                <a class="community-link primary" href="https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger/releases"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_releases">Releases</a>
+                                <a class="community-link" href="https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                                <a class="community-link" href="https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger/wiki"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_wiki">Wiki</a>
+                            </div>
+                        </article>
+
+                        <article class="community-project community-firmware community-firmware-dondji">
+                            <div class="community-project-icon community-project-icon-dondji" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="9"></circle>
+                                    <path d="M3 12h18M12 3c2.3 2.5 3.5 5.5 3.5 9S14.3 18.5 12 21c-2.3-2.5-3.5-5.5-3.5-9S9.7 5.5 12 3Z"></path>
+                                    <path d="M6 7.5h12M6 16.5h12"></path>
+                                </svg>
+                            </div>
+                            <div class="community-project-heading">
+                                <span class="community-platform" data-i18n="community_platform_firmware_interface">Firmware · Interface</span>
+                                <h3>Dondji</h3>
+                                <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Ethan Yan (BD1AHN)</p>
+                            </div>
+                            <p class="community-project-copy" data-i18n="community_dondji_summary">
+                                An F4HWN fork with a deeply redesigned Chinese and English interface, structured menus, GB2312 fonts, T9 pinyin channel names, waterfall spectrum and its own web tools.
+                            </p>
+                            <div class="community-firmware-meta">
+                                <span class="community-firmware-model" data-model="uv-k1">UV-K1</span>
+                                <span class="community-firmware-model" data-model="uv-k5-v3">UV-K5 V3</span>
+                            </div>
+                            <div class="community-project-links">
+                                <a class="community-link primary" href="https://github.com/EthanYan6/Dondji/releases"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_releases">Releases</a>
+                                <a class="community-link" href="https://github.com/EthanYan6/Dondji"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                                <a class="community-link" href="https://ethanyan6.github.io/Dondji/"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_website">Website</a>
+                            </div>
+                        </article>
+
+                        <article class="community-project community-firmware community-firmware-apex">
+                            <div class="community-project-icon community-project-icon-apex" aria-hidden="true">
+                                <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4.5"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="10" y="10" width="80" height="80" rx="10"></rect>
+                                    <path d="M11 39h78M18 31h12l5-6 5 6h7l5-13 5 13h8l5-4 5 4h7"></path>
+                                    <path d="M18 50h14m6 0h17m7 0h20M18 60h7m6 0h16m6 0h14m6 0h9M18 70h21m6 0h13m6 0h18M18 80h10m6 0h29m6 0h13"></path>
+                                </svg>
+                            </div>
+                            <div class="community-project-heading">
+                                <span class="community-platform" data-i18n="community_platform_firmware_experimental">Firmware · Experimental</span>
+                                <h3>ApeXLabs</h3>
+                                <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Sean (N7SIX)</p>
+                            </div>
+                            <p class="community-project-copy" data-i18n="community_apex_summary">
+                                An experimental F4HWN fork combining ApeX's waterfall spectrum, MDC-1200 and CW tools with the overlay-app platform.
+                            </p>
+                            <div class="community-firmware-meta">
+                                <span class="community-firmware-model" data-model="uv-k1">UV-K1</span>
+                                <span class="community-firmware-model" data-model="uv-k5-v3">UV-K5 V3</span>
+                                <span class="community-firmware-feature" data-feature="multiboot" data-i18n="community_feature_multiboot">Multiboot</span>
+                                <span class="community-firmware-feature" data-feature="overlay" data-i18n="community_feature_overlay">Overlay apps</span>
+                            </div>
+                            <div class="community-project-links">
+                                <a class="community-link primary" href="https://github.com/N7SIX/UV-K1Series_ApeX-Edition_v7.6.0/releases"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_releases">Releases</a>
+                                <a class="community-link" href="https://github.com/N7SIX/UV-K1Series_ApeX-Edition_v7.6.0"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                            </div>
+                        </article>
+
+                        <article class="community-project community-firmware community-firmware-sonic">
+                            <div class="community-project-icon community-project-icon-sonic" aria-hidden="true">
+                                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="m21.7234 10.4255c2.766-2.6383 7.383-3.8085 8.2766-3.0851 1.2707 1.0286.234 6.9574-.6809 9.6383"></path>
+                                    <path d="m23.6443 11.636c.794.4076 2.8849 2.1967 3.7742 3.1919.9052-.9105 1.2659-4.6348.6276-5.1515-.4489-.3634-3.2277.6168-4.4018 1.9596Z"></path>
+                                    <path d="m19.383 34.0213c2.617-.4787 4.2553-1.3085 5.234-3.3962"></path>
+                                    <path d="m22.9894 30.3617c1.8936-.5745 2.3085.2634 2.3085 1"></path>
+                                    <ellipse cx="19.2531" cy="24.4555" rx="1.3112" ry="3.5146"></ellipse>
+                                    <path d="m8.7902 22.4676c-.5668.3968-.7291 1.452-.5859 3.0934.1681 1.9269.8228 2.9022 1.3696 2.832.5468-.0701.8202-1.4518.6106-3.086-.0142-.1107-.0303-.2198-.048-.3268"></path>
+                                    <path d="m4.9502 30.1108c.4851.3652 1.1242.6889 1.8548.9126 1.8152.5558 3.5081.2835 3.7811-.6081.273-.8917-.9772-2.065-2.7925-2.6208s-3.5081-.2835-3.7811.6081c-.1631.5328.2176 1.1661.9377 1.7082Z"></path>
+                                    <path d="m7.005 31.081c2.0801 4.0786 6.0077 5.6941 9.4737 6.0679 4.734.5106 7.698-1.5138 8.1383-1.8298 1.8085-1.2979 2.6869-2.5717 2.6869-4.443s-.8731-3.3883-3.3883-3.3883c-1.8713 0-2.3997.8419-4.1231 2.1983-.5333.4197-1.75 1.0585-4.7267.7663-2.1736-.2134-2.7574-1.7397-4.853-1.2218"></path>
+                                    <path d="m20.7891 28.8362c1.8898-2.7159 2.1436-3.7478 2.5266-7.95.3686-4.0444-.9362-5.9681-2.7021-6.4149-2.6885-.6802-8.0266 3.5745-9.1277 9.0319-.4472 2.2164-1.6915 2.3298-2.6957-1.0356-.1599-.5358-.3109-5.9594-1.8099-5.8101-.6406.0638-1.1861.89-1.4541 1.5871"></path>
+                                    <path d="m44.4149 12.9149C38.1915 1.7447 21.7993 4.1772 14.1489 8.8298c-3.1322 1.9048-7.2768 4.5406-8.6305 9.4428-.6762 2.4488-.656 5.4632.5347 9.2345"></path>
+                                    <path d="m34.1064 16.9787c4.5809-4.2725 8.0743-3.9697 10.3085-4.0638"></path>
+                                    <path d="m44.9149 29.7872c.8723-6.7872-4.6809-10.9149-10.8085-12.8085"></path>
+                                    <path d="m34.5059 29.8561c5.7601-2.3682 9.7589-.3956 10.409-.0688"></path>
+                                    <path d="m40.7926 41.3191c.4787-3.9574-.8777-8.9597-6.2867-11.4631"></path>
+                                    <path d="m18.1915 37.2311c8.8085-.6566 14.8085-.8481 22.6011 4.0881"></path>
+                                    <path d="m5.9996 16.8811c-1.9783-2.9662-1.7514-8.1196-.9295-8.9236.6959-.6809 5.2704.0851 7.3586 1.9501"></path>
+                                </svg>
+                            </div>
+                            <div class="community-project-heading">
+                                <span class="community-platform" data-i18n="community_platform_firmware_memory_pocsag">Firmware · Memory &amp; POCSAG</span>
+                                <h3>Sonic</h3>
+                                <p class="community-author"><span data-i18n="studio_about_author">Author</span> · Robby69400 · Sonic Team</p>
+                            </div>
+                            <p class="community-project-copy" data-i18n="community_sonic_summary">
+                                A high-capacity F4HWN fork with 1K, 4K and 10K channel editions, USB/UART support, multiboot, plus a dedicated POCSAG receiver variant.
+                            </p>
+                            <div class="community-firmware-meta">
+                                <span class="community-firmware-model" data-model="uv-k1">UV-K1</span>
+                                <span class="community-firmware-model" data-model="uv-k5-v3">UV-K5 V3</span>
+                                <span class="community-firmware-feature" data-feature="multiboot" data-i18n="community_feature_multiboot">Multiboot</span>
+                            </div>
+                            <div class="community-project-links">
+                                <a class="community-link primary" href="https://github.com/Robby69400/Sonic/tree/main/.DOWNLOAD_HERE"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_downloads">Downloads</a>
+                                <a class="community-link" href="https://github.com/Robby69400/Sonic"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_source">Source code</a>
+                                <a class="community-link" href="https://github.com/Robby69400/Sonic/blob/main/Sonic_Manual.md"
+                                   target="_blank" rel="noopener noreferrer" data-i18n="community_documentation">Documentation</a>
+                            </div>
+                        </article>
+                    </div>
+                </section>
 
                 <section class="community-contribute">
                     <div>
@@ -1140,16 +1349,16 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=81"></script>
-<script src="locales/fr.js?v=81"></script>
-<script src="locales/it.js?v=81"></script>
-<script src="locales/es.js?v=81"></script>
-<script src="locales/de.js?v=81"></script>
-<script src="locales/pt.js?v=81"></script>
-<script src="locales/ru.js?v=81"></script>
-<script src="locales/pl.js?v=81"></script>
-<script src="locales/zh.js?v=81"></script>
-<script src="locales/nl.js?v=81"></script>
+<script src="locales/en.js?v=86"></script>
+<script src="locales/fr.js?v=86"></script>
+<script src="locales/it.js?v=86"></script>
+<script src="locales/es.js?v=86"></script>
+<script src="locales/de.js?v=86"></script>
+<script src="locales/pt.js?v=86"></script>
+<script src="locales/ru.js?v=86"></script>
+<script src="locales/pl.js?v=86"></script>
+<script src="locales/zh.js?v=86"></script>
+<script src="locales/nl.js?v=86"></script>
 <script src="js/studio-preferences.js?v=3"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1163,7 +1372,7 @@
 <script src="js/app-screens.js?v=8"></script>
 <script src="js/app-catalog.js?v=29"></script>
 <script src="js/app-submit.js?v=1"></script>
-<script src="js/studio.js?v=26"></script>
+<script src="js/studio.js?v=29"></script>
 <script src="js/studio-flash-counter.js?v=2"></script>
 </body>
 </html>
