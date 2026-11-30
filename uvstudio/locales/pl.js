@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.pl = {
   "appCategoryOther": "Inne",
   "appManagerSearch": "Szukaj aplikacji…",
   "appManagerNoResults": "Brak aplikacji pasujących do wyszukiwania.",
+  "appCatalogFallback": "Nie udało się odświeżyć katalogu online. Wyświetlany jest wbudowany katalog dla firmware {0}.",
+  "appCatalogRetry": "Spróbuj ponownie",
   "appManagerLocalInstall": "Zainstaluj aplikację lokalną",
   "appManagerNoInstalled": "Na tym radiu nie ma zainstalowanych aplikacji.",
   "appManagerInstalledCount": "Zainstalowane aplikacje: {0}",

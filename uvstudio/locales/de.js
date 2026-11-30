@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.de = {
   "appCategoryOther": "Sonstige",
   "appManagerSearch": "Apps suchen…",
   "appManagerNoResults": "Keine App entspricht dieser Suche.",
+  "appCatalogFallback": "Der Online-Katalog konnte nicht aktualisiert werden. Der integrierte Katalog für Firmware {0} wird angezeigt.",
+  "appCatalogRetry": "Erneut versuchen",
   "appManagerLocalInstall": "Lokale App installieren",
   "appManagerNoInstalled": "Auf diesem Funkgerät sind keine Apps installiert.",
   "appManagerInstalledCount": "{0} Apps installiert",

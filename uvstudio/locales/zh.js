@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.zh = {
   "appCategoryOther": "其他",
   "appManagerSearch": "搜索应用…",
   "appManagerNoResults": "没有符合搜索条件的应用。",
+  "appCatalogFallback": "无法刷新在线目录。正在显示固件 {0} 的内置目录。",
+  "appCatalogRetry": "重试",
   "appManagerLocalInstall": "安装本地应用",
   "appManagerNoInstalled": "此电台未安装任何应用。",
   "appManagerInstalledCount": "已安装 {0} 个应用",

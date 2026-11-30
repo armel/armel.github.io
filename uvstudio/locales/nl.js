@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.nl = {
   "appCategoryOther": "Overig",
   "appManagerSearch": "Apps zoeken…",
   "appManagerNoResults": "Geen apps gevonden voor deze zoekopdracht.",
+  "appCatalogFallback": "De onlinecatalogus kon niet worden vernieuwd. De ingebouwde catalogus voor firmware {0} wordt weergegeven.",
+  "appCatalogRetry": "Opnieuw proberen",
   "appManagerLocalInstall": "Een lokale app installeren",
   "appManagerNoInstalled": "Er zijn geen apps op deze radio geïnstalleerd.",
   "appManagerInstalledCount": "{0} apps geïnstalleerd",

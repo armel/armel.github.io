@@ -195,10 +195,11 @@ test('targets the stable versioned apps archive on GitHub', () => {
 
 test('keeps the current app catalog available when the GitHub API is unavailable', () => {
   const apps = catalog.fallbackApps();
-  assert.equal(apps.length, 23);
+  assert.equal(apps.length, 49);
   assert.equal(apps[0].label, 'ACARS RX');
-  assert.match(apps[0].url, /raw\.githubusercontent\.com\/.*\/v6\.1\.0\/ACARSRX\.app$/);
-  assert.deepEqual(catalog.fallbackApps({ version: '6.0.0', path: 'archive/apps/v6.0.0' }), []);
+  assert.equal(apps.at(-1).label, 'Tone Call');
+  assert.match(apps[0].url, /raw\.githubusercontent\.com\/.*\/v7\.0\.0\/ACARSRX\.app$/);
+  assert.deepEqual(catalog.fallbackApps({ version: '6.1.0', path: 'archive/apps/v6.1.0' }), []);
 });
 
 test('reads the app identity and version from a FAP1 header', () => {

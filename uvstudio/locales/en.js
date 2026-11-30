@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.en = {
   "appCategoryOther": "Other",
   "appManagerSearch": "Search apps…",
   "appManagerNoResults": "No apps match this search.",
+  "appCatalogFallback": "The live catalog could not be refreshed. Showing the embedded catalog for firmware {0}.",
+  "appCatalogRetry": "Retry",
   "appManagerLocalInstall": "Install a local app",
   "appManagerNoInstalled": "No apps installed on this radio.",
   "appManagerInstalledCount": "{0} apps installed",

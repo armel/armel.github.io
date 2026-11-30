@@ -4,11 +4,11 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>UV Studio by F4HWN</title>
-    <script src="js/studio-version.js?v=2.9.0"></script>
+    <script src="js/studio-version.js?v=3.0.0"></script>
 <link rel="icon" type="image/svg+xml" href="assets/uv-studio-radio.svg">
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
-<link href="css/tools.css?v=73" rel="stylesheet">
+<link href="css/tools.css?v=74" rel="stylesheet">
 <link href="css/studio.css?v=39" rel="stylesheet">
 </head>
 <body data-theme="light">
@@ -678,6 +678,10 @@
                                     <option value="" disabled selected data-i18n="app_catalog_version_placeholder">— Select a firmware version —</option>
                                 </select>
                             </div>
+                        </div>
+                        <div class="info-box app-catalog-fallback" id="appCatalogFallback" role="status" hidden>
+                            <span id="appCatalogFallbackMessage">The live catalog could not be refreshed.</span>
+                            <button type="button" class="btn" id="appCatalogRetry" data-i18n="appCatalogRetry">Retry</button>
                         </div>
                         <div class="app-category-filters" id="appCategoryFilters" role="group" data-i18n-aria-label="appManagerCategories" aria-label="Categories">
                             <button type="button" class="btn app-category active" data-category="all" data-i18n="appCategoryAll">All</button>
@@ -1349,16 +1353,16 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=86"></script>
-<script src="locales/fr.js?v=86"></script>
-<script src="locales/it.js?v=86"></script>
-<script src="locales/es.js?v=86"></script>
-<script src="locales/de.js?v=86"></script>
-<script src="locales/pt.js?v=86"></script>
-<script src="locales/ru.js?v=86"></script>
-<script src="locales/pl.js?v=86"></script>
-<script src="locales/zh.js?v=86"></script>
-<script src="locales/nl.js?v=86"></script>
+<script src="locales/en.js?v=87"></script>
+<script src="locales/fr.js?v=87"></script>
+<script src="locales/it.js?v=87"></script>
+<script src="locales/es.js?v=87"></script>
+<script src="locales/de.js?v=87"></script>
+<script src="locales/pt.js?v=87"></script>
+<script src="locales/ru.js?v=87"></script>
+<script src="locales/pl.js?v=87"></script>
+<script src="locales/zh.js?v=87"></script>
+<script src="locales/nl.js?v=87"></script>
 <script src="js/studio-preferences.js?v=3"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1370,7 +1374,7 @@
 <script src="js/flash.js?v=109"></script>
 <script src="js/flash-catalog.js?v=22"></script>
 <script src="js/app-screens.js?v=8"></script>
-<script src="js/app-catalog.js?v=29"></script>
+<script src="js/app-catalog.js?v=30"></script>
 <script src="js/app-submit.js?v=1"></script>
 <script src="js/studio.js?v=29"></script>
 <script src="js/studio-flash-counter.js?v=2"></script>
