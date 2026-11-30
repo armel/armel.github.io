@@ -1,0 +1,316 @@
+<div id="apex-icon-proposals" class="viz-carousel viz-dotted-background" aria-label="Propositions d’icône ApeXLabs" data-previous-label="Précédente" data-next-label="Suivante">
+  <section class="apex-variant" data-variant="Waterfall" aria-label="Icône waterfall pour ApeXLabs">
+    <div class="apex-stage">
+      <div class="apex-detail" aria-hidden="true">
+        <canvas class="apex-drawing" data-icon="waterfall" data-size="180"></canvas>
+        <span>Aperçu agrandi</span>
+      </div>
+      <article class="apex-card">
+        <div class="apex-card-icon" aria-hidden="true">
+          <canvas class="apex-drawing" data-icon="waterfall" data-size="58"></canvas>
+        </div>
+        <div class="apex-card-heading">
+          <span>FIRMWARE · EXPÉRIMENTAL</span>
+          <h2>ApeXLabs</h2>
+          <p>Auteur · N7SIX</p>
+        </div>
+        <p class="apex-card-copy">Un fork expérimental de F4HWN associant le waterfall, le MDC-1200 et les outils CW d’ApeX à la plateforme d’applications overlay.</p>
+        <div class="apex-tags"><span>UV-K1 · UV-K5 V3</span><span>Multiboot</span><span>Apps overlay</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="apex-variant" data-variant="Spectre RF" aria-label="Icône spectre radio pour ApeXLabs" hidden>
+    <div class="apex-stage">
+      <div class="apex-detail" aria-hidden="true">
+        <canvas class="apex-drawing" data-icon="spectrum" data-size="180"></canvas>
+        <span>Aperçu agrandi</span>
+      </div>
+      <article class="apex-card">
+        <div class="apex-card-icon" aria-hidden="true">
+          <canvas class="apex-drawing" data-icon="spectrum" data-size="58"></canvas>
+        </div>
+        <div class="apex-card-heading">
+          <span>FIRMWARE · EXPÉRIMENTAL</span>
+          <h2>ApeXLabs</h2>
+          <p>Auteur · N7SIX</p>
+        </div>
+        <p class="apex-card-copy">Un fork expérimental de F4HWN associant le waterfall, le MDC-1200 et les outils CW d’ApeX à la plateforme d’applications overlay.</p>
+        <div class="apex-tags"><span>UV-K1 · UV-K5 V3</span><span>Multiboot</span><span>Apps overlay</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="apex-variant" data-variant="Overlay" aria-label="Icône couches overlay pour ApeXLabs" hidden>
+    <div class="apex-stage">
+      <div class="apex-detail" aria-hidden="true">
+        <canvas class="apex-drawing" data-icon="overlay" data-size="180"></canvas>
+        <span>Aperçu agrandi</span>
+      </div>
+      <article class="apex-card">
+        <div class="apex-card-icon" aria-hidden="true">
+          <canvas class="apex-drawing" data-icon="overlay" data-size="58"></canvas>
+        </div>
+        <div class="apex-card-heading">
+          <span>FIRMWARE · EXPÉRIMENTAL</span>
+          <h2>ApeXLabs</h2>
+          <p>Auteur · N7SIX</p>
+        </div>
+        <p class="apex-card-copy">Un fork expérimental de F4HWN associant le waterfall, le MDC-1200 et les outils CW d’ApeX à la plateforme d’applications overlay.</p>
+        <div class="apex-tags"><span>UV-K1 · UV-K5 V3</span><span>Multiboot</span><span>Apps overlay</span></div>
+      </article>
+    </div>
+  </section>
+</div>
+
+<style>
+  #apex-icon-proposals {
+    --apex-page: light-dark(#eef1f4, #111418);
+    --apex-card: light-dark(#ffffff, #1a1f25);
+    --apex-ink: light-dark(#0891b2, #67e8f9);
+    --apex-text: light-dark(#20242a, #e9edf2);
+    --apex-muted: light-dark(#656e78, #9fa8b3);
+    --apex-line: light-dark(#dce1e6, #303740);
+    --apex-chip: light-dark(#f1f3f5, #242a31);
+    color: var(--apex-ink);
+  }
+
+  #apex-icon-proposals .apex-variant {
+    min-height: 470px;
+  }
+
+  #apex-icon-proposals .apex-stage {
+    min-height: 410px;
+    display: grid;
+    grid-template-columns: minmax(210px, 0.7fr) minmax(330px, 1.3fr);
+    align-items: center;
+    gap: 28px;
+    padding: 28px;
+    background: var(--apex-page);
+    border-radius: 18px;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  #apex-icon-proposals .apex-detail {
+    min-height: 250px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 12px;
+  }
+
+  #apex-icon-proposals .apex-detail span {
+    color: var(--apex-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  #apex-icon-proposals canvas {
+    display: block;
+    color: var(--apex-ink);
+  }
+
+  #apex-icon-proposals .apex-card {
+    display: grid;
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 14px;
+    padding: 22px;
+    color: var(--apex-text);
+    background: var(--apex-card);
+    border: 1px solid var(--apex-line);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px color-mix(in srgb, var(--apex-text) 8%, transparent);
+  }
+
+  #apex-icon-proposals .apex-card-icon {
+    width: 58px;
+    height: 58px;
+    display: grid;
+    place-items: center;
+    color: var(--apex-ink);
+    background: color-mix(in srgb, var(--apex-ink) 12%, var(--apex-card));
+    border-radius: 13px;
+  }
+
+  #apex-icon-proposals .apex-card-heading span {
+    color: var(--apex-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+  }
+
+  #apex-icon-proposals .apex-card-heading h2 {
+    margin: 5px 0 4px;
+    color: var(--apex-text);
+    font-size: 22px;
+    line-height: 1.1;
+    font-weight: 500;
+  }
+
+  #apex-icon-proposals .apex-card-heading p,
+  #apex-icon-proposals .apex-card-copy {
+    margin: 0;
+  }
+
+  #apex-icon-proposals .apex-card-heading p {
+    color: var(--apex-muted);
+    font-size: 12px;
+  }
+
+  #apex-icon-proposals .apex-card-copy,
+  #apex-icon-proposals .apex-tags {
+    grid-column: 1 / -1;
+  }
+
+  #apex-icon-proposals .apex-card-copy {
+    color: var(--apex-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  #apex-icon-proposals .apex-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  #apex-icon-proposals .apex-tags span {
+    padding: 6px 9px;
+    color: var(--apex-text);
+    background: var(--apex-chip);
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  @media (max-width: 620px) {
+    #apex-icon-proposals .apex-variant {
+      min-height: 700px;
+    }
+
+    #apex-icon-proposals .apex-stage {
+      min-height: 640px;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding: 20px;
+    }
+
+    #apex-icon-proposals .apex-detail {
+      min-height: 230px;
+    }
+  }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById("apex-icon-proposals");
+    if (!root) return;
+
+    function setup(canvas) {
+      const size = Number(canvas.dataset.size || 58);
+      const ratio = Math.max(1, globalThis.devicePixelRatio || 1);
+      canvas.width = Math.round(size * ratio);
+      canvas.height = Math.round(size * ratio);
+      canvas.style.width = size + "px";
+      canvas.style.height = size + "px";
+
+      const context = canvas.getContext("2d");
+      context.setTransform((size / 100) * ratio, 0, 0, (size / 100) * ratio, 0, 0);
+      context.clearRect(0, 0, 100, 100);
+      context.strokeStyle = getComputedStyle(canvas).color;
+      context.fillStyle = getComputedStyle(canvas).color;
+      context.lineWidth = 4;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      return context;
+    }
+
+    function drawWaterfall(context) {
+      const traces = [
+        [24, 10, 31],
+        [41, 8, 25],
+        [58, 6, 20],
+        [75, 5, 16]
+      ];
+      traces.forEach(([y, sidePeak, centerPeak]) => {
+        context.beginPath();
+        context.moveTo(10, y);
+        context.lineTo(25, y);
+        context.lineTo(33, y - sidePeak);
+        context.lineTo(40, y + 2);
+        context.lineTo(50, y - centerPeak);
+        context.lineTo(60, y + 2);
+        context.lineTo(68, y - sidePeak * 0.8);
+        context.lineTo(76, y);
+        context.lineTo(90, y);
+        context.stroke();
+      });
+    }
+
+    function drawSpectrum(context) {
+      context.beginPath();
+      context.moveTo(8, 69);
+      context.bezierCurveTo(16, 69, 19, 62, 25, 62);
+      context.bezierCurveTo(31, 62, 32, 69, 38, 69);
+      context.lineTo(44, 69);
+      context.lineTo(49, 24);
+      context.lineTo(54, 69);
+      context.lineTo(60, 69);
+      context.bezierCurveTo(66, 69, 67, 58, 73, 58);
+      context.bezierCurveTo(79, 58, 81, 69, 92, 69);
+      context.stroke();
+
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(51.5, 45, 20, Math.PI * 1.18, Math.PI * 1.82);
+      context.stroke();
+      context.beginPath();
+      context.arc(51.5, 45, 31, Math.PI * 1.18, Math.PI * 1.82);
+      context.stroke();
+    }
+
+    function roundedRect(context, x, y, width, height, radius) {
+      context.beginPath();
+      context.roundRect(x, y, width, height, radius);
+      context.stroke();
+    }
+
+    function drawOverlay(context) {
+      context.globalAlpha = 0.42;
+      roundedRect(context, 26, 14, 58, 48, 7);
+      context.globalAlpha = 0.68;
+      roundedRect(context, 19, 24, 58, 48, 7);
+      context.globalAlpha = 1;
+      roundedRect(context, 12, 34, 58, 48, 7);
+
+      context.beginPath();
+      context.moveTo(21, 59);
+      context.lineTo(30, 59);
+      context.lineTo(36, 48);
+      context.lineTo(43, 68);
+      context.lineTo(50, 52);
+      context.lineTo(56, 59);
+      context.lineTo(62, 59);
+      context.stroke();
+    }
+
+    function draw(canvas) {
+      const context = setup(canvas);
+      if (canvas.dataset.icon === "spectrum") {
+        drawSpectrum(context);
+      } else if (canvas.dataset.icon === "overlay") {
+        drawOverlay(context);
+      } else {
+        drawWaterfall(context);
+      }
+    }
+
+    const render = () => root.querySelectorAll(".apex-drawing").forEach(draw);
+    render();
+    const observer = new MutationObserver(render);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    globalThis.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", render);
+  })();
+</script>

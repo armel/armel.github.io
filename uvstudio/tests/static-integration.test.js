@@ -112,11 +112,50 @@ test('keeps the public version and its cache key aligned', () => {
 
 test('exposes the third-party project page through the shell router', () => {
   assert.match(html, /data-route="community" data-app="community"/);
+  assert.match(html, /id="communityNav"[\s\S]*?aria-controls="communitySubnav"/);
+  assert.match(html, /data-community-route="community\/projects" data-community-section="projects"/);
+  assert.match(html, /data-community-route="community\/firmwares" data-community-section="firmwares"/);
+  assert.match(html, /data-i18n="community_firmware_title">Firmwares<\/span>/);
+  assert.match(html, /id="community-projects"/);
+  assert.match(html, /id="community-firmwares"/);
   assert.match(html, /id="pane-community"/);
   assert.match(studioSource, /paneCommunity\.classList\.toggle\("active", app === "community"\)/);
+  assert.match(studioSource, /\^community\\\/\(projects\|firmwares\)\$/);
+  assert.match(studioSource, /target\.scrollIntoView\(\{ behavior: behavior \|\| "auto", block: "start" \}\)/);
+  assert.match(studioSource, /paneCommunity\.scrollIntoView\(\{ behavior: "auto", block: "start" \}\)/);
+  assert.match(studioSource, /window\.addEventListener\("load", restoreInitialCommunityAnchor, \{ once: true \}\)/);
+  assert.match(studioSource, /let communitySubnavExpanded = false/);
+  assert.match(studioSource, /const expanded = active && communitySubnavExpanded/);
+  assert.match(studioSource, /communitySubnavExpanded = !communitySubnavExpanded/);
+  assert.match(studioSource, /communitySubnavExpanded = item === communityNav/);
+  assert.match(studioCss, /\.nav-subitem\.active/);
   assert.match(html, /https:\/\/dobrishinov\.github\.io\/uvk1-app-bench\/web\//);
   assert.match(html, /https:\/\/github\.com\/SmartReFleX\/UV-Studio-Mobile\/releases/);
-  assert.equal((html.match(/rel="noopener noreferrer"/g) || []).length, 5);
+  assert.match(html, /https:\/\/github\.com\/briand\/uv-k1-k5v3-firmware-custom\/releases/);
+  assert.match(html, /https:\/\/github\.com\/Gogu-Qs\/GOGUFW-UV-K1-Messenger\/releases/);
+  assert.match(html, /https:\/\/github\.com\/Gogu-Qs\/GOGUFW-UV-K1-Messenger\/wiki/);
+  assert.match(html, /https:\/\/github\.com\/Robby69400\/Sonic\/tree\/main\/\.DOWNLOAD_HERE/);
+  assert.match(html, /https:\/\/github\.com\/EthanYan6\/Dondji\/releases/);
+  assert.match(html, /https:\/\/github\.com\/N7SIX\/UV-K1Series_ApeX-Edition_v7\.6\.0\/releases/);
+  assert.equal((html.match(/class="community-firmware-feature" data-feature="multiboot"/g) || []).length, 4);
+  assert.equal((html.match(/class="community-firmware-feature" data-feature="overlay"/g) || []).length, 3);
+  assert.match(html, /community-project-icon-sonic[\s\S]*?viewBox="0 0 48 48"/);
+  assert.doesNotMatch(html, /M3 12h2c1\.5 0 1\.5-6 3-6s1\.5 12 3 12/);
+  assert.match(html, /community-project-icon-apex[\s\S]*?viewBox="0 0 100 100"[\s\S]*?<rect x="10" y="10" width="80" height="80" rx="10">/);
+  assert.doesNotMatch(html, /community-project-icon-apex[\s\S]*?opacity=/);
+  assert.doesNotMatch(html, /M3 18h18M5 15V9M9 15V6/);
+  const firmwareCards = html.match(/<article class="community-project community-firmware[\s\S]*?<\/article>/g) || [];
+  assert.equal(firmwareCards.length, 5);
+  firmwareCards.forEach(card => {
+    assert.match(card, /community-project-copy[\s\S]*?F4HWN/);
+    assert.equal((card.match(/class="community-firmware-model" data-model="uv-k1"/g) || []).length, 1);
+    assert.equal((card.match(/class="community-firmware-model" data-model="uv-k5-v3"/g) || []).length, 1);
+  });
+  assert.equal((html.match(/class="community-firmware-model"/g) || []).length, 10);
+  assert.match(html, /<h3>ApeXLabs<\/h3>/);
+  assert.doesNotMatch(html, /<h3>ApeX · ApeXLabs<\/h3>/);
+  assert.doesNotMatch(html, /community-feature-scope/);
+  assert.equal((html.match(/rel="noopener noreferrer"/g) || []).length, 19);
 });
 
 test('reconnects every runtime tool and refreshes device inventories', () => {
@@ -504,7 +543,7 @@ test('keeps Labs-only tools together in the sidebar', () => {
   assert.match(studioCss, /\.nav-item-labs \.tag\s*\{[^}]*margin-right:\s*0/);
   assert.match(studioCss, /\.nav-item:disabled > svg,\s*\.nav-item:disabled \.nav-item-label\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(studioCss, /\.nav-item:disabled \.tag\s*\{[^}]*opacity:\s*1[^}]*filter:\s*none/s);
-  assert.match(html, /css\/studio\.css\?v=29/);
+  assert.match(html, /css\/studio\.css\?v=39/);
 });
 
 test('adapts tool badges to the connected firmware generation', () => {
