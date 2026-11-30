@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.ru = {
   "appCategoryOther": "Другое",
   "appManagerSearch": "Поиск приложений…",
   "appManagerNoResults": "По вашему запросу приложений не найдено.",
+  "appCatalogFallback": "Не удалось обновить онлайн-каталог. Показан встроенный каталог для прошивки {0}.",
+  "appCatalogRetry": "Повторить",
   "appManagerLocalInstall": "Установить локальное приложение",
   "appManagerNoInstalled": "На этой радиостанции нет установленных приложений.",
   "appManagerInstalledCount": "Установлено приложений: {0}",

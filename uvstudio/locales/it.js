@@ -540,6 +540,8 @@ window.UVSTUDIO_LOCALES.it = {
   "appCategoryOther": "Altro",
   "appManagerSearch": "Cerca app…",
   "appManagerNoResults": "Nessuna app corrisponde alla ricerca.",
+  "appCatalogFallback": "Impossibile aggiornare il catalogo online. Viene mostrato il catalogo integrato per il firmware {0}.",
+  "appCatalogRetry": "Riprova",
   "appManagerLocalInstall": "Installa un’app locale",
   "appManagerNoInstalled": "Nessuna app installata su questa radio.",
   "appManagerInstalledCount": "{0} app installate",

@@ -25,19 +25,28 @@
   const API_ROOT = `https://api.github.com/repos/${REPO}/contents`;
   const RAW_ROOT = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
   const FALLBACK_VERSION = {
-    version: '6.1.0',
-    directory: 'v6.1.0',
-    path: 'archive/apps/v6.1.0'
+    version: '7.0.0',
+    directory: 'v7.0.0',
+    path: 'archive/apps/v7.0.0'
   };
   const FALLBACK_APP_FILES = [
-    ['ACARSRX.app', 4516], ['APRSDIGI.app', 3960],
-    ['APRSRX.app', 7987], ['APRSTX.app', 7373], ['Beacon.app', 2970],
-    ['Beam.app', 1434], ['Breakout.app', 3072], ['BroadcastFM.app', 2458],
-    ['Cube3D.app', 3789], ['CWDecode.app', 4608], ['CWKeyer.app', 3789],
-    ['EPIRB406.app', 4608], ['FoxHunt.app', 2662], ['Minesweeper.app', 3891],
-    ['Plasma.app', 2355], ['RapidRoll.app', 3584], ['SigFinder.app', 3584],
-    ['Snake.app', 3072], ['SpaceImpact.app', 4506], ['Spectrum3D.app', 4096],
-    ['SSTV.app', 5734], ['SystemInfo.app', 5325], ['Tetris.app', 3891]
+    ['ACARSRX.app', 4032], ['AFScope.app', 5566], ['AFSpectro.app', 4324],
+    ['AISRX.app', 4487], ['APRSDIGI.app', 3552], ['APRSEdit.app', 7102],
+    ['APRSRX.app', 7840], ['APRSTX.app', 7321], ['ATISDSCRX.app', 5522],
+    ['ATISRX.app', 3492], ['Beacon.app', 4107], ['Beam.app', 1404],
+    ['Breakout.app', 3043], ['BroadcastFM.app', 2435], ['ChannelBook.app', 4946],
+    ['Cube3D.app', 3744], ['CWDecode.app', 4651], ['CWKeyer.app', 3935],
+    ['CWMem.app', 4846], ['CWMemEdit.app', 1971], ['CWQSOAuto.app', 6434],
+    ['CWTrainer.app', 6883], ['CWUSB.app', 4519], ['EPIRB406.app', 5022],
+    ['FlashMap.app', 4935], ['FoxHunt.app', 3269], ['GeoNav.app', 3963],
+    ['HellMaze.app', 5086], ['KISSTNC.app', 4027], ['Minesweeper.app', 3926],
+    ['POCSAGRX.app', 4184], ['Plasma.app', 2389], ['QRMap.app', 2931],
+    ['RapidRoll.app', 3559], ['Resistor.app', 3205], ['Scan406.app', 4564],
+    ['SigFinder.app', 3669], ['Snake.app', 3102], ['Sokoban.app', 4396],
+    ['SondeM10.app', 4580], ['SondeM20.app', 4674], ['SondeMRZ.app', 4434],
+    ['SondeRS41.app', 4510], ['SpaceImpact.app', 4485], ['Spectrum3D.app', 4275],
+    ['SSTV.app', 6466], ['SystemInfo.app', 5316], ['Tetris.app', 3968],
+    ['ToneCall.app', 2912]
   ];
 
   // Presentation metadata deliberately lives in UV Studio, not in the radio or
@@ -521,6 +530,9 @@
     const resultCountEl = document.getElementById('appCatalogResultCount');
     const firmwareHintEl = document.getElementById('appCatalogFirmwareHint');
     const emptyEl = document.getElementById('appCatalogEmpty');
+    const fallbackNoticeEl = document.getElementById('appCatalogFallback');
+    const fallbackMessageEl = document.getElementById('appCatalogFallbackMessage');
+    const retryButton = document.getElementById('appCatalogRetry');
     const catalogTabEl = document.getElementById('appCatalogTab');
     const catalogTabCountEl = document.getElementById('appCatalogTabCount');
     const localBuildEl = document.getElementById('appCatalogLocalBuild');
@@ -539,6 +551,7 @@
     let versions = [];
     let loaded = false;
     let loading = false;
+    let fallbackActive = false;
     let appLoadSeq = 0;
     let metadataLoadSeq = 0;
     let compatibilityLoadSeq = 0;
@@ -616,6 +629,14 @@
     function showCatalog() {
       section.hidden = false;
       if (divider) divider.hidden = false;
+    }
+
+    function updateFallbackNotice() {
+      if (!fallbackNoticeEl) return;
+      fallbackNoticeEl.hidden = !fallbackActive;
+      if (fallbackMessageEl) {
+        fallbackMessageEl.textContent = t('appCatalogFallback', FALLBACK_VERSION.version);
+      }
     }
 
     function categoryLabel(category) {
@@ -1219,14 +1240,14 @@
       if (localBuildChangeButton) localBuildChangeButton.hidden = !localDirectory;
     }
 
-    async function fetchApps(versionEntry) {
+    async function fetchApps(versionEntry, allowEmbeddedFallback = true) {
       if (versionEntry.local) return listApps(localItems);
       try {
         const response = await fetch(contentsURL(versionEntry.path), { cache: 'no-cache' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return listApps(await response.json());
       } catch (error) {
-        const fallback = fallbackApps(versionEntry);
+        const fallback = allowEmbeddedFallback ? fallbackApps(versionEntry) : [];
         if (fallback.length) return fallback;
         throw error;
       }
@@ -1296,11 +1317,11 @@
       });
     }
 
-    async function loadApps(versionEntry) {
+    async function loadApps(versionEntry, knownApps) {
       const seq = ++appLoadSeq;
       resetSelect(appSelect, 'app_catalog_app_placeholder');
       appSelect.disabled = true;
-      const apps = await fetchApps(versionEntry);
+      const apps = knownApps === undefined ? await fetchApps(versionEntry) : knownApps;
       if (seq !== appLoadSeq) return;
       currentVersionEntry = versionEntry;
       currentApps = apps;
@@ -1317,17 +1338,24 @@
       return apps;
     }
 
-    async function load() {
-      if (loading || loaded) return;
+    async function load(force = false) {
+      if (loading || (loaded && !force)) return;
       loading = true;
+      if (retryButton) retryButton.disabled = true;
       try {
+        let latestApps;
+        let usingFallback = false;
         try {
           const response = await fetch(contentsURL(APPS_PATH), { cache: 'no-cache' });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           versions = listVersions(await response.json());
           if (!versions.length) throw new Error('No app versions');
+          latestApps = await fetchApps(versions[0], false);
         } catch (error) {
+          console.warn('The live app catalog is unavailable; using the embedded fallback.', error);
+          usingFallback = true;
           versions = [{ ...FALLBACK_VERSION }];
+          latestApps = fallbackApps(versions[0]);
         }
 
         resetSelect(versionSelect, 'app_catalog_version_placeholder');
@@ -1338,15 +1366,20 @@
           versionSelect.appendChild(option);
         });
         versionSelect.value = versions[0].directory;
-        const latestApps = await loadApps(versions[0]);
+        await loadApps(versions[0], latestApps);
+        fallbackActive = usingFallback;
+        updateFallbackNotice();
         showCatalog();
         loaded = true;
         void publishLatestAppVersions(versions[0], latestApps);
         void publishCompatibleAppVersions();
       } catch (error) {
+        fallbackActive = false;
+        updateFallbackNotice();
         hideCatalog();
       } finally {
         loading = false;
+        if (retryButton) retryButton.disabled = false;
       }
     }
 
@@ -1464,6 +1497,7 @@
       });
     });
     if (catalogTabEl) catalogTabEl.addEventListener('click', () => { void load(); });
+    if (retryButton) retryButton.addEventListener('click', () => { void load(true); });
     if (communityTabEl) communityTabEl.addEventListener('click', openApps);
 
     appSelect.addEventListener('change', () => {
@@ -1517,6 +1551,7 @@
       if (selectedVersion) versionSelect.value = selectedVersion;
       if (selectedApp) appSelect.value = selectedApp;
       updateLocalBuildButton();
+      updateFallbackNotice();
       renderCatalogCards();
     });
 
@@ -1530,7 +1565,10 @@
     window.addEventListener('uvstudio:toolviewchange', event => {
       if (event.detail && event.detail.view === 'apps') openApps();
     });
-    window.addEventListener('online', openApps);
+    window.addEventListener('online', () => {
+      void load(fallbackActive);
+      void loadCommunity();
+    });
 
     const paneTools = document.getElementById('pane-tools');
     const appsView = document.getElementById('apps-content');

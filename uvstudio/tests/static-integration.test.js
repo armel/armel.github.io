@@ -188,6 +188,9 @@ test('loads the app catalog after the installer API and exposes both selectors',
   assert.ok(flash > 0 && catalog > flash);
   assert.match(html, /id="appCatalogVersionSelect"/);
   assert.match(html, /id="appCatalogSelect"/);
+  assert.match(html, /id="appCatalogFallback"[^>]+role="status"[^>]+hidden/);
+  assert.match(html, /id="appCatalogRetry"[^>]+data-i18n="appCatalogRetry"/);
+  assert.match(appCatalogSource, /retryButton\.addEventListener\('click'.*load\(true\)/);
   assert.match(flashSource, /loadAppFromURL,/);
   assert.match(flashSource, /uvstudio:appselect/);
 });
@@ -277,7 +280,8 @@ test('provides a catalog and compact installed-app manager without new firmware 
   assert.match(toolsCss, /\.app-catalog-tag\s*\{[^}]*color:\s*color-mix\(in oklab, var\(--app-category-color\) 78%[^}]*background:\s*color-mix\(in oklab, var\(--app-category-color\) 12%/s);
   assert.match(toolsCss, /\.app-category\.btn\[data-category="radio"\]\s*\{\s*--app-category-color:\s*#3b82f6/);
   assert.match(toolsCss, /\.app-category\.btn\.active\s*\{[^}]*var\(--app-category-color\) 84%[^}]*var\(--app-category-color\) 14%/s);
-  assert.match(appCatalogSource, /catalogTabEl\.addEventListener\('click', \(\) => \{ void load\(\); \}\);\s*if \(communityTabEl\) communityTabEl\.addEventListener\('click', openApps\);/);
+  assert.match(appCatalogSource, /catalogTabEl\.addEventListener\('click', \(\) => \{ void load\(\); \}\)/);
+  assert.match(appCatalogSource, /communityTabEl\.addEventListener\('click', openApps\)/);
   assert.match(toolsCss, /\.apps-table-wrap tr\.app-slot-empty\s*\{\s*display:\s*none/);
   assert.doesNotMatch(html, /id="appEmptyReadBtn"/);
   assert.match(flashSource, /appRefreshBtn\.disabled = !serialSupported \|\| busy \|\| orderDirty/);
@@ -311,7 +315,7 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=73/);
+  assert.match(html, /css\/tools\.css\?v=74/);
   assert.match(html, /js\/flash\.js\?v=109/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);

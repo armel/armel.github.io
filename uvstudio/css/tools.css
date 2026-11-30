@@ -1291,6 +1291,21 @@ display: none !important;
   align-items: end;
   gap: 12px;
 }
+#pane-tools .app-catalog-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-left-color: var(--warning, #c77700);
+}
+#pane-tools .app-catalog-fallback[hidden] { display: none; }
+#pane-tools .app-catalog-fallback span { flex: 1 1 240px; }
+#pane-tools .app-catalog-fallback .btn {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+}
 #pane-tools label.app-catalog-search {
   position: relative;
   margin: 0;
