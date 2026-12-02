@@ -3,17 +3,19 @@
 /*
  * F4HWN external-flash map.
  *
- * Maintenance rule: physical ranges are inclusive. Update FLASH_MAP.meta.updated,
+ * Maintenance rule: physical ranges are inclusive. Update the selected map's
+ * meta.updated value,
  * the constants/ranges below, and the bilingual labels together. The UI, sizes,
  * slot boundaries and overview proportions are generated from this data.
  */
 
-const FLASH_MAP = {
+const FLASH_MAP_K1 = {
   meta: {
-    updated: "2026-10-25",
+    updated: "2026-12-02",
     flashSize: 0x200000,
     eraseSize: 0x1000,
     programSize: 0x100,
+    ticks: [0x000000, 0x080000, 0x100000, 0x180000, 0x1FFFFF],
   },
   multiboot: {
     slotBase: 0x020000,
@@ -204,15 +206,26 @@ const FLASH_MAP = {
 
 const I18N = {
   fr: {
-    eyebrow: "F4HWN · Référence développeur",
-    title: "Carte de la Flash externe",
-    subtitle: "PY25Q16 · 2 Mio · offsets physiques 0x000000 à 0x1FFFFF",
+    models: {
+      k1: {
+        eyebrow: "F4HWN · UV-K1 / UV-K5 V3 · Référence développeur",
+        title: "Carte de la Flash externe UV-K1 / UV-K5 V3",
+        subtitle: "PY25Q16 · 2 Mio · offsets physiques 0x000000 à 0x1FFFFF",
+        sourceIntro: "cette carte est dérivée des constantes et des accès physiques du firmware.",
+        mappingWarning: "Cette carte décrit l’allocation de la v7 : 0x012000–0x017FFF reste libre, le journal RX/TX occupe 0x018000–0x01FFFF, les 64 slots d’apps vont jusqu’à 0x181FFF, l’extension Apps (100 slots au plus) s’arrête à 0x1C9FFF, les assets firmware occupent 0x1CA000–0x1DDFFF, puis Sonic 4K occupe 0x1DE000–0x1FFFFF.",
+      },
+      k10: {
+        eyebrow: "F4HWN · UV-K10 Pro · Référence développeur",
+        title: "Carte de la Flash externe UV-K10 Pro",
+        subtitle: "BY25Q32ES · 4 Mio · offsets physiques 0x000000 à 0x3FFFFF",
+        sourceIntro: "cette carte officielle est issue d’un travail collaboratif entre Armel (F4HWN) et Johan (F4WAT), consolidant le portage F4HWN UV-K10 Pro et le relevé de la Flash d’origine.",
+        mappingWarning: "Allocation officielle UV-K10 Pro compactée : la banque de config 0 reste en 0x000000 et la calibration usine en 0x020000 reste protégée. La moitié F4HWN commence par le logo en 0x200000 ; les apps occupent ensuite 0x2EC000–0x3EBFFF, soit 128 slots actifs. Les assets terminent la Flash en 0x3EC000–0x3FFFFF et aucune zone Sonic n’est réservée. Le firmware K10 et UV Studio utilisent ces adresses.",
+      },
+    },
     overviewTitle: "Vue globale",
     overviewSubtitle: "Effacement par secteurs de 4 Kio · programmation par pages de 256 octets",
     updated: "Mise à jour :",
     sourceTitle: "Sources :",
-    sourceIntro: "cette carte est dérivée des constantes et des accès physiques du firmware.",
-    mappingWarning: "Cette carte décrit l’allocation de la v7 : 0x012000–0x017FFF reste libre, le journal RX/TX occupe 0x018000–0x01FFFF, les 64 slots d’apps vont jusqu’à 0x181FFF, l’extension Apps (100 slots au plus) s’arrête à 0x1C9FFF, les assets firmware occupent 0x1CA000–0x1DDFFF, puis Sonic 4K occupe 0x1DE000–0x1FFFFF.",
     address: "Adresses inclusives",
     size: "Taille",
     content: "Contenu",
@@ -221,18 +234,29 @@ const I18N = {
     header: "Secteur header",
     image: "Image",
     spare: "Réserve",
-    legend: { shared: "Données partagées", profile: "Config par profil", slot: "Images multiboot", apps: "Apps actives", "apps-reserve": "Extension Apps réservée", assets: "Assets firmware", sonic: "Réservé Sonic 4K", log: "Journal RX/TX", free: "Non attribué" },
+    legend: { cal: "Calibration usine", stock: "Données stock", shared: "Données partagées", profile: "Config par profil", slot: "Images multiboot", apps: "Apps actives", "apps-reserve": "Extension Apps réservée", assets: "Assets firmware", sonic: "Réservé Sonic 4K", log: "Journal RX/TX", free: "Non attribué" },
   },
   en: {
-    eyebrow: "F4HWN · Developer reference",
-    title: "External Flash map",
-    subtitle: "PY25Q16 · 2 MiB · physical offsets 0x000000 to 0x1FFFFF",
+    models: {
+      k1: {
+        eyebrow: "F4HWN · UV-K1 / UV-K5 V3 · Developer reference",
+        title: "UV-K1 / UV-K5 V3 external Flash map",
+        subtitle: "PY25Q16 · 2 MiB · physical offsets 0x000000 to 0x1FFFFF",
+        sourceIntro: "this map is derived from the firmware constants and physical accesses.",
+        mappingWarning: "This map describes the v7 allocation: 0x012000–0x017FFF remains free, the RX/TX log occupies 0x018000–0x01FFFF, the 64 app slots end at 0x181FFF, app expansion (100 slots at most) stops at 0x1C9FFF, firmware assets occupy 0x1CA000–0x1DDFFF, then Sonic 4K occupies 0x1DE000–0x1FFFFF.",
+      },
+      k10: {
+        eyebrow: "F4HWN · UV-K10 Pro · Developer reference",
+        title: "UV-K10 Pro external Flash map",
+        subtitle: "BY25Q32ES · 4 MiB · physical offsets 0x000000 to 0x3FFFFF",
+        sourceIntro: "this official map is the result of a collaboration between Armel (F4HWN) and Johan (F4WAT), consolidating the UV-K10 Pro F4HWN port and the factory Flash survey.",
+        mappingWarning: "Official compacted UV-K10 Pro allocation: config bank 0 stays at 0x000000 and factory calibration at 0x020000 remains protected. The F4HWN half starts with the logo at 0x200000; apps then occupy 0x2EC000–0x3EBFFF, providing 128 active slots. Assets end the Flash at 0x3EC000–0x3FFFFF and no Sonic area is reserved. The K10 firmware and UV Studio use these addresses.",
+      },
+    },
     overviewTitle: "Overview",
     overviewSubtitle: "4 KiB erase sectors · 256-byte program pages",
     updated: "Updated:",
     sourceTitle: "Sources:",
-    sourceIntro: "this map is derived from the firmware constants and physical accesses.",
-    mappingWarning: "This map describes the v7 allocation: 0x012000–0x017FFF remains free, the RX/TX log occupies 0x018000–0x01FFFF, the 64 app slots end at 0x181FFF, app expansion (100 slots at most) stops at 0x1C9FFF, firmware assets occupy 0x1CA000–0x1DDFFF, then Sonic 4K occupies 0x1DE000–0x1FFFFF.",
     address: "Inclusive addresses",
     size: "Size",
     content: "Contents",
@@ -241,9 +265,35 @@ const I18N = {
     header: "Header sector",
     image: "Image",
     spare: "Spare",
-    legend: { shared: "Shared data", profile: "Per-profile config", slot: "Multiboot images", apps: "Active apps", "apps-reserve": "Reserved app expansion", assets: "Firmware assets", sonic: "Reserved for Sonic 4K", log: "RX/TX log", free: "Unallocated" },
+    legend: { cal: "Factory calibration", stock: "Stock data", shared: "Shared data", profile: "Per-profile config", slot: "Multiboot images", apps: "Active apps", "apps-reserve": "Reserved app expansion", assets: "Firmware assets", sonic: "Reserved for Sonic 4K", log: "RX/TX log", free: "Unallocated" },
   },
 };
+
+const FLASH_MAPS = { k1: FLASH_MAP_K1, k10: FLASH_MAP_K10 };
+
+const SOURCE_LINKS = {
+  k1: [
+    ["App/driver/eeprom_compat.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/driver/eeprom_compat.c"],
+    ["App/settings.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/settings.c"],
+    ["App/driver/mb_flash.h", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/driver/mb_flash.h"],
+    ["App/apps/app_overlay.h", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/apps/app_overlay.h"],
+    ["App/fw_assets.h", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/fw_assets.h"],
+    ["App/ui/welcome.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/ui/welcome.c"],
+    ["App/app/rxtx_log.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/app/rxtx_log.c"],
+    ["Sonic/App/radio.h", "https://github.com/Robby69400/Sonic/blob/main/App/radio.h"],
+  ],
+  k10: [
+    ["Portage F4HWN UV-K10 Pro", "https://github.com/armel/uv-k10pro-firmware-custom"],
+    ["App/driver/eeprom_compat.c", "https://github.com/armel/uv-k10pro-firmware-custom/blob/main/App/driver/eeprom_compat.c"],
+    ["App/driver/mb_flash.h", "https://github.com/armel/uv-k10pro-firmware-custom/blob/main/App/driver/mb_flash.h"],
+    ["App/apps/app_overlay.h", "https://github.com/armel/uv-k10pro-firmware-custom/blob/main/App/apps/app_overlay.h"],
+    ["App/fw_assets.h", "https://github.com/armel/uv-k10pro-firmware-custom/blob/main/App/fw_assets.h"],
+    ["K10 Pro teardown · flash_mapping.md", "https://github.com/jdenoy/k10pro-teardown/blob/main/flash_mapping.md"],
+  ],
+};
+
+let model;
+let FLASH_MAP;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -280,36 +330,66 @@ function getInitialLanguage() {
   return navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
 }
 
-function validateFlashMap() {
+function getInitialModel() {
+  const query = new URLSearchParams(window.location.search).get("model");
+  if (query === "k1" || query === "k10") return query;
+  let stored = null;
+  try {
+    stored = window.localStorage.getItem("f4hwn-flash-map-model");
+  } catch (_) {
+    // The selector still works when storage is unavailable on file:// pages.
+  }
+  return stored === "k10" ? "k10" : "k1";
+}
+
+function validateFlashMap(map, mapName) {
   let expectedStart = 0;
-  for (const zone of FLASH_MAP.overview) {
+  for (const zone of map.overview) {
     if (zone.start !== expectedStart || zone.end < zone.start) {
-      throw new Error(`Invalid overview range near ${zone.id}: expected ${hex(expectedStart)}, found ${hex(zone.start)}–${hex(zone.end)}`);
+      throw new Error(`Invalid ${mapName} overview range near ${zone.id}: expected ${hex(expectedStart)}, found ${hex(zone.start)}–${hex(zone.end)}`);
     }
     expectedStart = zone.end + 1;
   }
-  if (expectedStart !== FLASH_MAP.meta.flashSize) {
-    throw new Error(`Overview covers ${hex(expectedStart)} bytes instead of ${hex(FLASH_MAP.meta.flashSize)}`);
+  if (expectedStart !== map.meta.flashSize) {
+    throw new Error(`${mapName} overview covers ${hex(expectedStart)} bytes instead of ${hex(map.meta.flashSize)}`);
   }
 }
 
 function renderOverview(language) {
-  const bar = $("#memory-bar");
-  bar.replaceChildren();
-  for (const zone of FLASH_MAP.overview) {
-    const bytes = rangeSize(zone.start, zone.end);
-    const button = make("button", `memory-segment kind-${zone.kind}`);
-    button.type = "button";
-    button.style.flexGrow = String(bytes);
-    button.dataset.target = zone.target;
-    button.title = `${text(zone.short, language)} · ${hex(zone.start)}–${hex(zone.end)} · ${formatSize(bytes, language)}`;
-    button.append(make("strong", "", text(zone.short, language)), make("span", "", formatSize(bytes, language)));
-    bar.append(button);
+  const mapContainer = $("#memory-bar");
+  mapContainer.replaceChildren();
+
+  const rowSize = 0x200000;
+  const rowCount = FLASH_MAP.meta.flashSize / rowSize;
+  for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+    const rowStart = rowIndex * rowSize;
+    const rowEnd = rowStart + rowSize - 1;
+    const group = make("div", "memory-row-group");
+    const row = make("div", "memory-row");
+
+    for (const zone of FLASH_MAP.overview.filter((entry) => entry.start >= rowStart && entry.end <= rowEnd)) {
+      const bytes = rangeSize(zone.start, zone.end);
+      const button = make("button", `memory-segment kind-${zone.kind}`);
+      button.type = "button";
+      button.style.flexGrow = String(bytes);
+      button.dataset.target = zone.target;
+      button.title = `${text(zone.short, language)} · ${hex(zone.start)}–${hex(zone.end)} · ${formatSize(bytes, language)}`;
+      button.append(make("strong", "", text(zone.short, language)), make("span", "", formatSize(bytes, language)));
+      row.append(button);
+    }
+
+    const ticks = make("div", "address-ticks mono");
+    for (const offset of [0, 0x080000, 0x100000, 0x180000, 0x1FFFFF]) {
+      ticks.append(make("span", "", hex(rowStart + offset)));
+    }
+    group.append(row, ticks);
+    mapContainer.append(group);
   }
 
   const legend = $("#map-legend");
   legend.replaceChildren();
-  for (const kind of ["shared", "profile", "slot", "apps", "apps-reserve", "assets", "sonic", "log", "free"]) {
+  const kindsInMap = new Set(FLASH_MAP.overview.map((zone) => zone.kind));
+  for (const kind of ["cal", "stock", "shared", "profile", "slot", "apps", "apps-reserve", "assets", "sonic", "log", "free"].filter((entry) => kindsInMap.has(entry))) {
     const item = make("span", "legend-item");
     item.append(make("i", `legend-swatch kind-${kind}`), document.createTextNode(I18N[language].legend[kind]));
     legend.append(item);
@@ -386,7 +466,10 @@ function renderSections(language) {
     const heading = make("div", "panel-heading");
     const titleGroup = make("div", "");
     titleGroup.append(make("h3", "", text(section.title, language)));
-    heading.append(titleGroup, make("span", "panel-range", `${hex(section.range[0])}–${hex(section.range[1])}`));
+    const rangeLabel = section.multiRange
+      ? `${section.rows.length} ${language === "fr" ? "zones" : "areas"} · ${formatSize(section.rows.reduce((sum, [start, end]) => sum + rangeSize(start, end), 0), language)}`
+      : `${hex(section.range[0])}–${hex(section.range[1])}`;
+    heading.append(titleGroup, make("span", "panel-range", rangeLabel));
     panel.append(heading);
 
     if (section.slotSection) renderSlots(panel, language);
@@ -412,15 +495,33 @@ function bindSegmentNavigation() {
 
 function applyTranslations(language) {
   document.documentElement.lang = language;
-  document.title = language === "fr" ? "Carte de la Flash externe F4HWN" : "F4HWN External Flash Map";
+  const modelCopy = I18N[language].models[model];
+  document.title = modelCopy.title;
   $$('[data-i18n]').forEach((element) => {
-    element.textContent = I18N[language][element.dataset.i18n];
+    const key = element.dataset.i18n;
+    element.textContent = modelCopy[key] ?? I18N[language][key];
   });
   $$("[data-language]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.language === language));
   });
+  const toggle = $("#model-toggle");
+  toggle.checked = model === "k10";
+  toggle.setAttribute("aria-checked", String(toggle.checked));
+  $$("[data-model-label]").forEach((label) => {
+    label.classList.toggle("active", label.dataset.modelLabel === model);
+  });
   $("#map-updated").dateTime = FLASH_MAP.meta.updated;
   $("#map-updated").textContent = FLASH_MAP.meta.updated;
+
+  const sources = $("#source-links");
+  sources.replaceChildren();
+  for (const [label, href] of SOURCE_LINKS[model]) {
+    const item = document.createElement("li");
+    const link = make("a", "", label);
+    link.href = href;
+    item.append(link);
+    sources.append(item);
+  }
 }
 
 function render(language) {
@@ -431,7 +532,9 @@ function render(language) {
 }
 
 let language = getInitialLanguage();
-validateFlashMap();
+model = getInitialModel();
+FLASH_MAP = FLASH_MAPS[model];
+for (const [mapName, map] of Object.entries(FLASH_MAPS)) validateFlashMap(map, mapName);
 render(language);
 
 $$("[data-language]").forEach((button) => {
@@ -444,4 +547,18 @@ $$("[data-language]").forEach((button) => {
     }
     render(language);
   });
+});
+
+$("#model-toggle").addEventListener("change", (event) => {
+  model = event.currentTarget.checked ? "k10" : "k1";
+  FLASH_MAP = FLASH_MAPS[model];
+  try {
+    window.localStorage.setItem("f4hwn-flash-map-model", model);
+  } catch (_) {
+    // Keep the selected model for this page even if persistence is unavailable.
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set("model", model);
+  window.history.replaceState(null, "", url);
+  render(language);
 });

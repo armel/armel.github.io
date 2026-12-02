@@ -16,9 +16,19 @@
         <h1 data-i18n="title"></h1>
         <p class="subtitle" data-i18n="subtitle"></p>
       </div>
-      <div class="language-switch" role="group" aria-label="Language">
-        <button type="button" data-language="fr">FR</button>
-        <button type="button" data-language="en">EN</button>
+      <div class="header-controls">
+        <div class="model-switcher">
+          <span id="model-k1-label" data-model-label="k1">UV-K1 / UV-K5 V3</span>
+          <label class="model-switch">
+            <input id="model-toggle" type="checkbox" role="switch" aria-labelledby="model-k1-label model-k10-label">
+            <span class="model-slider" aria-hidden="true"></span>
+          </label>
+          <span id="model-k10-label" data-model-label="k10">UV-K10 Pro</span>
+        </div>
+        <div class="language-switch" role="group" aria-label="Language">
+          <button type="button" data-language="fr">FR</button>
+          <button type="button" data-language="en">EN</button>
+        </div>
       </div>
     </header>
 
@@ -31,10 +41,7 @@
           </div>
           <span class="updated"><span data-i18n="updated"></span> <time id="map-updated"></time></span>
         </div>
-        <div id="memory-bar" class="memory-bar"></div>
-        <div class="address-ticks mono" aria-hidden="true">
-          <span>0x000000</span><span>0x080000</span><span>0x100000</span><span>0x180000</span><span>0x1FFFFF</span>
-        </div>
+        <div id="memory-bar" class="memory-map"></div>
         <div id="map-legend" class="legend"></div>
       </section>
 
@@ -43,20 +50,12 @@
 
     <footer class="page-footer">
       <p><strong data-i18n="sourceTitle"></strong> <span data-i18n="sourceIntro"></span></p>
-      <ul>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/driver/eeprom_compat.c">App/driver/eeprom_compat.c</a></li>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/settings.c">App/settings.c</a></li>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/driver/mb_flash.h">App/driver/mb_flash.h</a></li>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/apps/app_overlay.h">App/apps/app_overlay.h</a></li>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/fw_assets.h">App/fw_assets.h</a></li>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/ui/welcome.c">App/ui/welcome.c</a></li>
-        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/app/rxtx_log.c">App/app/rxtx_log.c</a></li>
-        <li><a href="https://github.com/Robby69400/Sonic/blob/main/App/radio.h">Sonic/App/radio.h</a></li>
-      </ul>
+      <ul id="source-links"></ul>
       <p class="mapping-note" data-i18n="mappingWarning"></p>
     </footer>
   </div>
 
+  <script src="flash-map-k10.js"></script>
   <script src="flash-map.js"></script>
 </body>
 </html>
