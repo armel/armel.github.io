@@ -9,7 +9,7 @@
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
 <link href="css/tools.css?v=74" rel="stylesheet">
-<link href="css/studio.css?v=39" rel="stylesheet">
+<link href="css/studio.css?v=40" rel="stylesheet">
 </head>
 <body data-theme="light">
 
@@ -55,6 +55,9 @@
             <span class="flash-counter-icon" aria-hidden="true">🔥</span>
             <span class="flash-counter-value" id="flashCounterValue">—</span>
             <span class="flash-counter-unit" data-i18n="studio_flash_counter_unit">flashed</span>
+        </div>
+        <div class="studio-radio-model" id="studioRadioModel" role="status" aria-live="polite" hidden>
+            <span id="studioRadioModelText"></span>
         </div>
         <div class="studio-serial-status" id="studioSerialStatus"
              data-state="disconnected" role="status" aria-live="polite"
@@ -408,11 +411,11 @@
               </div>
               <div class="action-view active" id="dump-content" role="tabpanel" aria-labelledby="calibration-dump-tab" data-action-panel="dump">
                 <section class="section">
-                    <p class="tab-description" id="dumpDescription">Read the calibration data from your UV-K5 V3 or UV-K1 radio, then download it as a file.</p>
+                    <p class="tab-description" id="dumpDescription">Detect the radio model, read its matching calibration data, then download a model-bound backup.</p>
                     <div class="output-actions">
                         <button id="dumpBtn">Read calibration data</button>
                         <div class="download-link" id="dumpDownload">
-                            <a href="#" id="dumpLink" download="calibration.dat"><svg class="dl-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span id="downloadText">Download calibration.dat</span></a>
+                            <a href="#" id="dumpLink" download="calibration.dat"><svg class="dl-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span id="downloadText">Download calibration backup</span></a>
                         </div>
                     </div>
                 </section>
@@ -420,7 +423,7 @@
 
               <div class="action-view" id="restore-content" role="tabpanel" aria-labelledby="calibration-restore-tab" data-action-panel="restore" hidden>
                 <section class="section" aria-labelledby="labelCalibFile">
-                    <label id="labelCalibFile" for="calibFile">Calibration Backup (.dat)</label>
+                    <label id="labelCalibFile" for="calibFile">Calibration backup (.dat)</label>
                     <div class="file-input-wrapper">
                         <input type="file" id="calibFile" accept=".dat" />
                         <div class="file-input-label" id="calibFileLabel">
@@ -1353,30 +1356,33 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=87"></script>
-<script src="locales/fr.js?v=87"></script>
-<script src="locales/it.js?v=87"></script>
-<script src="locales/es.js?v=87"></script>
-<script src="locales/de.js?v=87"></script>
-<script src="locales/pt.js?v=87"></script>
-<script src="locales/ru.js?v=87"></script>
-<script src="locales/pl.js?v=87"></script>
-<script src="locales/zh.js?v=87"></script>
-<script src="locales/nl.js?v=87"></script>
+<script src="locales/en.js?v=90"></script>
+<script src="locales/fr.js?v=90"></script>
+<script src="locales/it.js?v=90"></script>
+<script src="locales/es.js?v=90"></script>
+<script src="locales/de.js?v=90"></script>
+<script src="locales/pt.js?v=90"></script>
+<script src="locales/ru.js?v=90"></script>
+<script src="locales/pl.js?v=90"></script>
+<script src="locales/zh.js?v=90"></script>
+<script src="locales/nl.js?v=90"></script>
 <script src="js/studio-preferences.js?v=3"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
 <script src="js/runtime-protocol.js?v=2"></script>
 <script src="js/rf-log.js?v=4"></script>
-    <script src="js/k5viewer.js?v=40"></script>
+    <script src="js/k5viewer.js?v=41"></script>
 <script src="js/keypad-detach.js?v=1"></script>
-<script src="js/firmware-package.js?v=1"></script>
-<script src="js/flash.js?v=109"></script>
+<script src="js/firmware-package.js?v=2"></script>
+<script src="js/calibration-package.js?v=3"></script>
+<script src="js/radio-profiles.js?v=2"></script>
+<script src="js/bootloader-protocol.js?v=1"></script>
+<script src="js/flash.js?v=113"></script>
 <script src="js/flash-catalog.js?v=22"></script>
 <script src="js/app-screens.js?v=8"></script>
 <script src="js/app-catalog.js?v=30"></script>
 <script src="js/app-submit.js?v=1"></script>
-<script src="js/studio.js?v=29"></script>
-<script src="js/studio-flash-counter.js?v=2"></script>
+<script src="js/studio.js?v=31"></script>
+<script src="js/studio-flash-counter.js?v=3"></script>
 </body>
 </html>

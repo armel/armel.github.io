@@ -1,0 +1,233 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..', 'js');
+const profileSource = fs.readFileSync(path.join(root, 'radio-profiles.js'), 'utf8');
+const protocolSource = fs.readFileSync(path.join(root, 'bootloader-protocol.js'), 'utf8');
+
+function loadModules() {
+  const events = [];
+  class TestCustomEvent {
+    constructor(type, options) {
+      this.type = type;
+      this.detail = options?.detail;
+    }
+  }
+  const context = {
+    window: { dispatchEvent: event => events.push(event) },
+    CustomEvent: TestCustomEvent,
+    TextDecoder,
+    TextEncoder
+  };
+  vm.runInNewContext(profileSource, context);
+  vm.runInNewContext(protocolSource, context);
+  return {
+    profiles: context.window.UVStudioRadioProfiles,
+    protocol: context.window.UVStudioBootloaderProtocol,
+    events
+  };
+}
+
+function commandPayload(type, data) {
+  const bytes = data || new Uint8Array(0);
+  const payload = new Uint8Array(4 + bytes.length);
+  const view = new DataView(payload.buffer);
+  view.setUint16(0, type, true);
+  view.setUint16(2, bytes.length, true);
+  payload.set(bytes, 4);
+  return payload;
+}
+
+function beaconData(version) {
+  const data = new Uint8Array(32);
+  data.set(Uint8Array.from({ length: 16 }, (_, index) => index));
+  data.set(new TextEncoder().encode(version), 16);
+  return data;
+}
+
+test('maps each bootloader beacon to one central radio profile', () => {
+  const { profiles } = loadModules();
+  assert.equal(profiles.fromBootloaderBeacon(0x0518).id, 'k1k5v3');
+  assert.equal(profiles.fromBootloaderBeacon(0x02c0).id, 'k10pro');
+  assert.equal(profiles.fromBootloaderBeacon(0xffff), null);
+});
+
+test('confirms the model family with the bootloader major version', () => {
+  const { profiles } = loadModules();
+  assert.equal(profiles.matchesBootloaderVersion('k1k5v3', '7.03.01'), true);
+  assert.equal(profiles.matchesBootloaderVersion('k1k5v3', '8.02.05'), false);
+  assert.equal(profiles.matchesBootloaderVersion('k10pro', '8.02.05'), true);
+  assert.equal(profiles.matchesBootloaderVersion('k10pro', '9.00.00'), true);
+  assert.equal(profiles.matchesBootloaderVersion('k10pro', '7.03.01'), false);
+});
+
+test('uses the established CRC for each radio family', () => {
+  const { profiles, protocol } = loadModules();
+  const canonical = new TextEncoder().encode('123456789');
+  assert.equal(protocol.calculateCrc(profiles.profiles.k1k5v3, canonical), 0x31c3);
+  assert.equal(protocol.calculateCrc(profiles.profiles.k10pro, canonical), 0x906e);
+});
+
+test('auto-detects UV-K1 and UV-K5 V3 beacons', () => {
+  const { profiles, protocol } = loadModules();
+  const profile = profiles.profiles.k1k5v3;
+  const packet = protocol.encodePacket(
+    profile,
+    commandPayload(profile.bootloader.commands.beacon, beaconData('7.00.07'))
+  );
+  const buffer = [0x00, 0x55, ...packet];
+  const message = protocol.consumePacket(buffer);
+  const beacon = protocol.parseBeacon(message);
+  assert.equal(message.profile.id, 'k1k5v3');
+  assert.equal(message.msgType, 0x0518);
+  assert.equal(new TextDecoder().decode(message.data.slice(16, 23)), '7.00.07');
+  assert.equal(beacon.version, '7.00.07');
+  assert.equal(buffer.length, 0);
+});
+
+test('auto-detects UV-K10 Pro beacons', () => {
+  const { profiles, protocol } = loadModules();
+  const profile = profiles.profiles.k10pro;
+  const packet = protocol.encodePacket(
+    profile,
+    commandPayload(profile.bootloader.commands.beacon, beaconData('8.02.05'))
+  );
+  const message = protocol.consumePacket(Array.from(packet));
+  const beacon = protocol.parseBeacon(message);
+  assert.equal(message.profile.id, 'k10pro');
+  assert.equal(message.msgType, 0x02c0);
+  assert.equal(message.crcValid, true);
+  assert.equal(beacon.version, '8.02.05');
+});
+
+test('rejects a beacon whose payload no longer matches its CRC', () => {
+  const { profiles, protocol } = loadModules();
+  const profile = profiles.profiles.k10pro;
+  const packet = protocol.encodePacket(
+    profile,
+    commandPayload(profile.bootloader.commands.beacon, beaconData('8.02.05'))
+  );
+  packet[8] ^= 0x01;
+  assert.equal(protocol.consumePacket(Array.from(packet)), null);
+});
+
+test('normalizes and validates a UV-K10 Pro application image', () => {
+  const { profiles, protocol } = loadModules();
+  const profile = profiles.profiles.k10pro;
+  const image = new Uint8Array(1025).fill(0xff);
+  const view = new DataView(image.buffer);
+  view.setUint32(0, 0x20003e00, true);
+  view.setUint32(4, profile.bootloader.appBase + 0xd5, true);
+
+  const prepared = protocol.prepareFirmware(profile, image);
+  assert.equal(prepared.originalLength, 1025);
+  assert.equal(prepared.totalBlocks, 480);
+  assert.equal(prepared.image.length, 0x1e000);
+  assert.equal(prepared.image[1024], 0xff);
+  assert.equal(prepared.image.at(-1), 0xff);
+});
+
+test('extracts the K10 application from a full internal-flash dump', () => {
+  const { profiles, protocol } = loadModules();
+  const profile = profiles.profiles.k10pro;
+  const dump = new Uint8Array(0x20000).fill(0xff);
+  const view = new DataView(dump.buffer);
+  view.setUint32(0x2000, 0x20003e00, true);
+  view.setUint32(0x2004, profile.bootloader.appBase + 0xd5, true);
+
+  const prepared = protocol.prepareFirmware(profile, dump);
+  assert.equal(prepared.slicedFullDump, true);
+  assert.equal(prepared.image.length, 0x1e000);
+});
+
+test('defines the dedicated K10 RFPARA calibration profile', () => {
+  const { profiles } = loadModules();
+  const profile = profiles.profiles.k10pro;
+  assert.equal(profile.features.firmwareFlash, true);
+  assert.equal(profile.features.calibrationDump, true);
+  assert.equal(profile.features.calibrationRestore, true);
+  assert.equal(profile.features.logoDump, true);
+  assert.equal(profile.features.logoUpload, true);
+  assert.equal(profile.features.externalFlash, false);
+  assert.equal(profile.features.factoryRestore, false);
+  assert.equal(profile.runtimeModelId, 2);
+  assert.equal(profile.calibration.transport, 'k10-rfpara');
+  assert.equal(profile.calibration.formatId, 2);
+  assert.equal(profile.calibration.physicalBase, 0x020000);
+  assert.equal(profile.calibration.size, 0x2200);
+  assert.equal(profile.calibration.sectorSpan, 0x3000);
+  assert.equal(profile.calibration.chunkSize, 128);
+  assert.equal(profile.storage.externalFlashSize, 0x400000);
+  assert.equal(profile.storage.appRegionBase, 0x302000);
+  assert.equal(profile.logo.transport, 'eeprom');
+  assert.equal(profile.logo.logicalOffset, 0xc000);
+  assert.equal(profile.logo.physicalBase, 0x211000);
+  assert.equal(profile.logo.headerSize, 8);
+  assert.equal(profile.logo.bitmapSize, 1024);
+  assert.equal(profile.logo.chunkSize, 16);
+  assert.equal(profile.logo.downloadName, 'uv-k10pro-logo.png');
+  assert.deepEqual(
+    Array.from(profile.storage.protectedRanges, range => [range.start, range.end]),
+    [[0x020000, 0x023000]]
+  );
+});
+
+test('keeps the legacy K1 and K5 V3 calibration format unchanged', () => {
+  const { profiles } = loadModules();
+  const profile = profiles.profiles.k1k5v3;
+  assert.equal(profile.features.calibrationDump, true);
+  assert.equal(profile.features.calibrationRestore, true);
+  assert.equal(profile.features.logoDump, true);
+  assert.equal(profile.features.logoUpload, true);
+  assert.equal(profile.runtimeModelId, 1);
+  assert.equal(profile.calibration.transport, 'eeprom');
+  assert.equal(profile.calibration.size, 512);
+  assert.equal(profile.calibration.chunkSize, 16);
+  assert.equal(profile.calibration.downloadName, 'calibration.dat');
+  assert.equal(profile.storage.externalFlashSize, 0x200000);
+  assert.equal(profile.storage.appRegionBase, 0x102000);
+  assert.equal(profile.logo.transport, 'eeprom');
+  assert.equal(profile.logo.logicalOffset, 0xc000);
+  assert.equal(profile.logo.physicalBase, 0x011000);
+  assert.equal(profile.logo.headerSize, 8);
+  assert.equal(profile.logo.bitmapSize, 1024);
+  assert.equal(profile.logo.chunkSize, 16);
+  assert.equal(profile.logo.downloadName, 'logo.png');
+});
+
+test('detects an explicit K10 runtime identity without using firmware version text', () => {
+  const { profiles } = loadModules();
+  const data = new Uint8Array(36);
+  data[18] = 2;
+  data[19] = 2;
+  assert.equal(profiles.fromRuntimeDeviceInfo(data).id, 'k10pro');
+
+  data[18] = 1;
+  data[19] = 1;
+  assert.equal(profiles.fromRuntimeDeviceInfo(data).id, 'k1k5v3');
+
+  data[18] = 0;
+  data[19] = 0;
+  assert.equal(profiles.fromRuntimeDeviceInfo(data), null);
+});
+
+test('publishes the detected profile for every model-dependent consumer', () => {
+  const { profiles, events } = loadModules();
+  const selected = profiles.activate('k10pro', 'bootloader');
+  assert.equal(profiles.active(), selected);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, 'uvstudio:radioprofiledetected');
+  assert.equal(events[0].detail.profile.id, 'k10pro');
+  assert.equal(events[0].detail.source, 'bootloader');
+
+  profiles.clear('serial-disconnect');
+  assert.equal(profiles.active(), null);
+  assert.equal(events.length, 2);
+  assert.equal(events[1].detail.profile, null);
+  assert.equal(events[1].detail.source, 'serial-disconnect');
+});

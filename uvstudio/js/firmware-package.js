@@ -25,7 +25,11 @@
   const PACK_HEADER_SIZE = 32;
   const BUILD_ID_SIZE = 16;
   const ZONE_SIZE = 0x4000;           // 16 KiB asset zone per firmware slot
-  const IMAGE_MAX = 0x1D800;          // 118 KiB application region
+  // Largest application region supported by UV Studio. UV-K1 / UV-K5 V3
+  // still stop at 118 KiB; the detected bootloader profile enforces that
+  // model-specific limit. UV-K10 Pro has an 8 KiB bootloader and therefore a
+  // 120 KiB application region.
+  const IMAGE_MAX = 0x1E000;
 
   // CRC-32 (zlib/PNG), the same as the firmware MB_Crc32Bytes.
   function crc32(bytes) {

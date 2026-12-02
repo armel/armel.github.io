@@ -50,6 +50,18 @@ test('splits a firmware package into image and asset pack', () => {
   assert.equal(result.pack[0], 0x46); // "F" of FWA1
 });
 
+test('accepts a package filling the UV-K10 Pro 120 KiB application region', () => {
+  const image = Buffer.alloc(0x1E000, 0xFF);
+  const result = pkg.splitFirmwarePackage(buildPackage(image, Buffer.alloc(1, 0x22)));
+  assert.equal(pkg.IMAGE_MAX, 0x1E000);
+  assert.equal(result.image.length, image.length);
+});
+
+test('rejects a package larger than every supported application region', () => {
+  const bytes = buildPackage(Buffer.alloc(pkg.IMAGE_MAX + 1, 0xFF), Buffer.alloc(1, 0x22));
+  assert.throws(() => pkg.splitFirmwarePackage(bytes), /layout/);
+});
+
 test('rejects a damaged package instead of flashing it as a binary', () => {
   const bytes = buildPackage(Buffer.alloc(4096, 1), Buffer.alloc(512, 2));
   bytes[100] ^= 0xFF;

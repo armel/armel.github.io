@@ -182,6 +182,42 @@ test('loads the shared RF Log protocol before both consumers', () => {
   assert.ok(runtime > 0 && runtime < rf && rf < viewer && viewer < tools);
 });
 
+test('loads radio profiles and bootloader detection before firmware tools', () => {
+  const profiles = html.indexOf('js/radio-profiles.js');
+  const bootloader = html.indexOf('js/bootloader-protocol.js');
+  const tools = html.indexOf('js/flash.js');
+  assert.ok(profiles > 0 && profiles < bootloader && bootloader < tools);
+});
+
+test('selects a dedicated K10 flash path without replacing the K1 implementation', () => {
+  assert.match(flashSource, /async function flashFirmware\(fw, options = \{\}\)[\s\S]*detectBootloaderRadioProfile\(\)[\s\S]*radioProfile\.id === 'k10pro'[\s\S]*flashFirmwareK10[\s\S]*flashFirmwareK1/);
+  assert.match(flashSource, /async function flashFirmwareK1[\s\S]*await waitForDeviceInfo\(\)[\s\S]*await performHandshake\(devInfo\.blVersion\)[\s\S]*await programFirmware\(fw/);
+  assert.match(flashSource, /async function flashFirmwareK10[\s\S]*waitForK10DeviceInfo[\s\S]*prepareFirmware[\s\S]*performK10Handshake[\s\S]*programK10Firmware/);
+  assert.match(flashSource, /matchesBootloaderVersion\(beacon\.profile, beacon\.version\)/);
+});
+
+test('shows the detected radio model and selects model-specific calibration', () => {
+  assert.match(html, /id="studioRadioModel"[^>]*hidden[\s\S]*id="studioRadioModelText"/);
+  assert.match(studioCss, /\.studio-radio-model\[hidden\] \{ display: none; \}/);
+  assert.doesNotMatch(html, /studio-radio-model-icon/);
+  assert.doesNotMatch(studioCss, /\.studio-radio-model::before/);
+  assert.match(studioSource, /uvstudio:radioprofiledetected[\s\S]*renderRadioModel\(event\.detail\?\.profile\)/);
+  assert.match(studioSource, /radioModelText\.textContent = label/);
+  assert.match(flashSource, /function activeRadioSupports\(feature\)/);
+  assert.doesNotMatch(flashSource, /radioProfileRegistry\?\.clear\('serial-disconnect'\)/);
+  assert.match(flashSource, /activeRadioSupports\('calibrationDump'\)/);
+  assert.match(flashSource, /activeRadioSupports\('calibrationRestore'\)/);
+  assert.match(flashSource, /readK10Calibration/);
+  assert.match(flashSource, /response\.data\.length < 7 \+ len/);
+  assert.match(flashSource, /response\.data\.slice\(7, 7 \+ len\)/);
+  assert.match(flashSource, /detectCalibrationProfile/);
+  assert.match(flashSource, /fromRuntimeDeviceInfo/);
+  assert.match(flashSource, /MSG_K10_CAL_COMMIT = 0x0778/);
+  assert.doesNotMatch(html, /calibrationProfileNotice/);
+  assert.match(flashSource, /activeRadioSupports\('externalFlash'\)/);
+  assert.match(flashSource, /activeRadioSupports\('factoryRestore'\)/);
+});
+
 test('loads the app catalog after the installer API and exposes both selectors', () => {
   const flash = html.indexOf('js/flash.js');
   const catalog = html.indexOf('js/app-catalog.js');
@@ -206,6 +242,72 @@ test('exposes 64 app slots for v7 while retaining earlier capacities', () => {
   assert.match(toolsCss, /\.apps-table-wrap \.slots-table thead th\s*\{[^}]*position:\s*sticky/s);
   assert.match(toolsCss, /\.apps-table-wrap \.slots-table tbody tr\s*\{[^}]*height:\s*50px/s);
   assert.match(toolsCss, /\.apps-table-wrap \.slots-table tbody td\s*\{[^}]*height:\s*50px[^}]*padding-top:\s*8px/s);
+});
+
+test('selects the physical overlay-app region from the detected radio profile', () => {
+  const start = flashSource.indexOf('let appStorageProfile =');
+  const end = flashSource.indexOf('\n\nconst MSG_APP_INFO', start);
+  assert.ok(start >= 0 && end > start);
+
+  const k1 = { id: 'k1k5v3', storage: { appRegionBase: 0x102000 } };
+  const k10 = { id: 'k10pro', storage: { appRegionBase: 0x302000 } };
+  const context = {
+    radioProfileRegistry: { profiles: { k1k5v3: k1 } },
+    APP_SLOT_STRIDE: 0x2000
+  };
+  vm.runInNewContext(
+    `${flashSource.slice(start, end)};
+     this.selectProfile = appSelectStorageProfile;
+     this.slotAddress = appSlotAddress;`,
+    context
+  );
+
+  context.selectProfile({ runtimeProfile: k10 });
+  assert.equal(context.slotAddress(0), 0x302000);
+  assert.equal(context.slotAddress(63), 0x380000);
+
+  context.selectProfile({ runtimeProfile: k1 });
+  assert.equal(context.slotAddress(0), 0x102000);
+
+  context.selectProfile({ runtimeProfile: null });
+  assert.equal(context.slotAddress(0), 0x102000);
+  assert.match(flashSource, /async function appsProbe\(fw\) \{\s*appSelectStorageProfile\(fw\)/);
+});
+
+test('selects boot-logo storage from the detected radio profile', () => {
+  const start = flashSource.indexOf('function logoStorageForDevice');
+  const end = flashSource.indexOf('\n\n// RF Log export timings', start);
+  assert.ok(start >= 0 && end > start);
+
+  const common = {
+    transport: 'eeprom', logicalOffset: 0xc000,
+    headerSize: 8, bitmapSize: 1024, chunkSize: 16,
+    width: 128, height: 64
+  };
+  const k1 = { id: 'k1k5v3', logo: { ...common, physicalBase: 0x011000 } };
+  const k10 = { id: 'k10pro', logo: { ...common, physicalBase: 0x211000 } };
+  const context = {
+    radioProfileRegistry: { profiles: { k1k5v3: k1 } },
+    LOGO_HEADER_SIZE: 8,
+    LOGO_BITMAP_SIZE: 1024,
+    LOGO_WIDTH: 128,
+    LOGO_HEIGHT: 64
+  };
+  vm.runInNewContext(
+    `${flashSource.slice(start, end)};
+     this.selectLogo = logoStorageForDevice;
+     this.transferSize = logoTransferSize;`,
+    context
+  );
+
+  assert.equal(context.selectLogo({ runtimeProfile: k10 }).physicalBase, 0x211000);
+  assert.equal(context.selectLogo({ runtimeProfile: k1 }).physicalBase, 0x011000);
+  assert.equal(context.selectLogo({ runtimeProfile: null }).physicalBase, 0x011000);
+  assert.equal(context.transferSize(k10.logo), 1040);
+  assert.doesNotMatch(flashSource, /const LOGO_EEPROM_OFFSET/);
+  assert.equal((flashSource.match(/logoStorageForDevice\(devInfo\)/g) || []).length, 2);
+  assert.match(flashSource, /let offset = logoStorage\.logicalOffset/);
+  assert.match(flashSource, /logoDumpLink\.download = logoStorage\.downloadName/);
 });
 
 test('provides a catalog and compact installed-app manager without new firmware commands', () => {
@@ -294,7 +396,8 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
   assert.match(html, /id="appOrderCancelBtn"[^>]+data-i18n="appOrderCancel"/);
   assert.match(html, /id="appOrderApplyBtn"[^>]+data-i18n="appOrderApply"/);
   assert.match(html, /id="appRenumberBtn"[^>]+data-i18n="appRenumber"[^>]+hidden/);
-  assert.match(flashSource, /const APP_REGION_BASE = 0x102000/);
+  assert.doesNotMatch(flashSource, /const APP_REGION_BASE/);
+  assert.match(flashSource, /function appSlotAddress\(slot\) \{\s*return appRegionBase\(\) \+ slot \* APP_SLOT_STRIDE/);
   assert.match(flashSource, /const APP_SLOT_STRIDE = 0x2000/);
   assert.match(flashSource, /const MSG_APP_READ = 0x0760, MSG_APP_READ_RESP = 0x0761/);
   assert.match(flashSource, /async function appReadSlotImage/);
@@ -316,7 +419,7 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=74/);
-  assert.match(html, /js\/flash\.js\?v=109/);
+  assert.match(html, /js\/flash\.js\?v=113/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -547,7 +650,7 @@ test('keeps Labs-only tools together in the sidebar', () => {
   assert.match(studioCss, /\.nav-item-labs \.tag\s*\{[^}]*margin-right:\s*0/);
   assert.match(studioCss, /\.nav-item:disabled > svg,\s*\.nav-item:disabled \.nav-item-label\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(studioCss, /\.nav-item:disabled \.tag\s*\{[^}]*opacity:\s*1[^}]*filter:\s*none/s);
-  assert.match(html, /css\/studio\.css\?v=39/);
+  assert.match(html, /css\/studio\.css\?v=40/);
 });
 
 test('adapts tool badges to the connected firmware generation', () => {
@@ -667,7 +770,7 @@ test('adapts tool badges to the connected firmware generation', () => {
   assert.equal(context.externalFlashNavigationTag.hidden, true);
   assert.equal(context.factoryResetNavigationTag.hidden, true);
   assert.match(flashSource, /await requestDeviceInfo\(\{ timeoutMs: 1500 \}\)/);
-  assert.match(flashSource, /const name = logDeviceInfo\(resp\.data\);\s+applyFirmwareNavigationPolicy\(name\)/);
+  assert.match(flashSource, /const name = logDeviceInfo\(resp\.data\);[\s\S]*fromRuntimeDeviceInfo\(resp\.data\)[\s\S]*applyFirmwareNavigationPolicy\(name\)/);
   assert.match(flashSource, /appInfo\(APP_SLOT_FIRST, NAVIGATION_PROBE_TIMEOUT_MS\)/);
   assert.match(flashSource, /deviceInfo\.timestamp, NAVIGATION_PROBE_TIMEOUT_MS, 0/);
   assert.match(studioSource, /item\.dataset\.capabilityDisabled === "true"/);
@@ -686,10 +789,12 @@ test('adapts tool badges to the connected firmware generation', () => {
 
 test('detects the firmware profile when Live Viewer owns the serial port', () => {
   assert.match(html, /js\/runtime-protocol\.js\?v=2/);
-  assert.match(html, /js\/k5viewer\.js\?v=40/);
+  assert.match(html, /js\/k5viewer\.js\?v=41/);
   assert.match(viewerSource, /PROFILE_MSG_DEVICE_INFO_REQUEST = 0x0514/);
   assert.match(viewerSource, /PROFILE_MSG_APP_INFO = 0x0730/);
   assert.match(viewerSource, /PROFILE_MSG_EXTERNAL_FLASH_READ = 0x0738/);
+  assert.match(viewerSource, /fromRuntimeDeviceInfo\(deviceInfo\)/);
+  assert.match(viewerSource, /viewer-runtime-device-info/);
   assert.match(viewerSource, /void detectViewerFirmwareProfile\(connectionSession\)/);
   assert.match(viewerSource, /if \(reconnected\) \{\s*firstFrameAfterReconnect = false;\s*void detectViewerFirmwareProfile\(serialSession\)/);
   assert.doesNotMatch(viewerSource, /setState\('connected', \{ reason: 'auto-reconnect' \}\);\s*void detectViewerFirmwareProfile/);
@@ -927,7 +1032,7 @@ test('provides verified two-stage factory restore workflows for UV-K1 and UV-K5 
   assert.match(html, /id="factoryResetK1Btn"[^>]+data-factory-reset-target="k1"/);
   assert.match(html, /id="factoryResetK5V3Btn"[^>]+data-factory-reset-target="k5v3"/);
   assert.match(html, /id="factoryResetModal"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(flashSource, /factoryResetButtons\.forEach\(button => \{ button\.disabled = busy; \}\)/);
+  assert.match(flashSource, /factoryResetButtons\.forEach\(button => \{ button\.disabled = busy \|\| !activeRadioSupports\('factoryRestore'\); \}\)/);
   assert.match(flashSource, /showFactoryResetModal\('unsupported', target\)/);
   assert.match(flashSource, /const FACTORY_STATE_A = 0x100000/);
   assert.match(flashSource, /const FACTORY_STATE_B = 0x101000/);
@@ -1197,9 +1302,10 @@ test('translates radio help and exposes every global serial status label', () =>
   assert.match(html, /data-i18n-aria-label="radio_led_state"/);
 });
 
-test('requires one reusable runtime connection for every menu except Flash and About', () => {
+test('opens Flash and Calibration before acquiring their operation-owned serial connection', () => {
   assert.match(studioSource, /const isFirmwareFlash = app === "tools" && toolView === "flash"/);
-  assert.match(studioSource, /const requiresRuntimeSerial = Boolean\(serialOwner\) && !isFirmwareFlash/);
+  assert.match(studioSource, /toolView === "flash" \|\| toolView === "calibration"/);
+  assert.match(studioSource, /const requiresRuntimeSerial = Boolean\(serialOwner\) && !connectsOnAction/);
   assert.match(studioSource, /activate\(item, \{ ensureSerial: true \}\)/);
   assert.match(studioSource, /await ensureRuntimeSerial\("tools"\)/);
   assert.match(viewerSource, /uvstudio:serialrequired/);
@@ -1217,6 +1323,7 @@ test('requires one reusable runtime connection for every menu except Flash and A
     flashSource.indexOf('\nfunction flashAddress')
   );
   assert.doesNotMatch(calibrationDump, /await disconnect\(\)/);
+  assert.match(flashSource, /if \(type === 'error'\)[\s\S]{0,160}logDiv\.classList\.add\('visible'\)/);
 });
 
 function loadToolsHardwareDisconnect(state) {
@@ -1366,7 +1473,8 @@ test('flashes the firmware image, then writes the asset pack of the package', ()
   assert.ok(html.indexOf('js/firmware-package.js') < html.indexOf('js/flash.js'));
   assert.match(html, /<button id="flashAssetsBtn" disabled hidden>/);
   assert.match(toolsCss, /#pane-tools #flashAssetsBtn\[hidden\]/);
-  // The install button only exists for a pack left pending by a flash.
+  // The v3.0.0 recovery button only exists for a pack left pending by a flash.
+  assert.match(flashSource, /const assets = pendingFirmwareAssets;/);
   assert.match(flashSource, /flashAssetsBtn\.hidden = !pendingFirmwareAssets/);
   assert.match(flashSource, /navigator\.serial\.getPorts\(\)[\s\S]{0,300}FW_VCP_INFO/);
   // Under the Flash button, the three steps carry their own gauges.
@@ -1375,9 +1483,9 @@ test('flashes the firmware image, then writes the asset pack of the package', ()
   assert.match(flashSource, /setFlashStep\('assets', 'done', 'flash_step_done'\);\s*setFlashStepsComplete\(true\);/);
   assert.equal((html.match(/class="flash-step" data-step="(?:image|restart|assets)"/g) || []).length, 3);
   assert.match(flashSource, /flashSteps\.hidden = !firmwareAssets/);
-  assert.match(flashSource, /flashFirmware\(fw, assets \? \{ onProgress: fraction => setFlashStepProgress\('image', fraction\) \} : \{\}\)/);
+  assert.match(flashSource, /await flashFirmware\(\s*fw,[\s\S]{0,180}setFlashStepProgress\('image', fraction\)/);
   assert.match(flashSource, /if \(!report\) hideProgressSoon\(\)/);
-  assert.match(flashSource, /await flashFirmware\(fw, [^;]+\);[\s\S]{0,120}await installAssetsAfterFlash\(assets\);/);
+  assert.match(flashSource, /await flashFirmware\(\s*fw,[\s\S]{0,180}\);\s*if \(assets\)[\s\S]{0,120}await installAssetsAfterFlash\(assets\);/);
   assert.match(flashSource, /if \(assets\) await slotWriteAssets\(slot, assets, ts\);/);
   // A firmware with assets is not written into a slot the running firmware
   // cannot give them to: it would boot to a blank screen.
@@ -1746,7 +1854,7 @@ test('logs the USB identity of each opened port', () => {
   vm.runInNewContext(`${flashSource.slice(start, end)}; this.run = logPortIdentity;`, context);
   context.run({ getInfo: () => ({ usbVendorId: 0x36B7, usbProductId: 0xFFFF }) });
   context.run({ getInfo: () => ({ usbVendorId: 0x1A86, usbProductId: 0x7523 }) });
-  context.run({ getInfo: () => ({}) });   // not a USB port: nothing to say
+  context.run({ getInfo: () => ({}) });
   assert.deepEqual(lines, [['USB 36b7:ffff', 'info'], ['USB 1a86:7523', 'info']]);
   assert.match(flashSource, /await port\.open\(\{ baudRate: BAUDRATE, bufferSize: 65536 \}\);\s*logPortIdentity\(port\);/);
   assert.match(flashSource, /port = candidate;\s*logPortIdentity\(port\);/);

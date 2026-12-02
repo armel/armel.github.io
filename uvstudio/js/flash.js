@@ -14,6 +14,9 @@
 
 // ========== CONSTANTS ==========
 const BAUDRATE = 38400;
+const radioProfileRegistry = window.UVStudioRadioProfiles;
+const bootloaderProtocol = window.UVStudioBootloaderProtocol;
+const calibrationPackage = window.UVStudioCalibrationPackage;
 
 // Message types
 const MSG_NOTIFY_DEV_INFO = 0x0518;
@@ -27,6 +30,18 @@ const MSG_READ_EEPROM_RESP = 0x051C;
 const MSG_WRITE_EEPROM = 0x051D;
 const MSG_WRITE_EEPROM_RESP = 0x051E;
 const MSG_REBOOT = 0x05DD;
+// UV-K10 Pro dedicated RFPARA protocol. It is intentionally disjoint from
+// the legacy 512-byte EEPROM calibration commands used by UV-K1 / UV-K5 V3.
+const MSG_K10_CAL_INFO = 0x0770;
+const MSG_K10_CAL_INFO_RESP = 0x0771;
+const MSG_K10_CAL_READ = 0x0772;
+const MSG_K10_CAL_READ_RESP = 0x0773;
+const MSG_K10_CAL_BEGIN = 0x0774;
+const MSG_K10_CAL_BEGIN_RESP = 0x0775;
+const MSG_K10_CAL_WRITE = 0x0776;
+const MSG_K10_CAL_WRITE_RESP = 0x0777;
+const MSG_K10_CAL_COMMIT = 0x0778;
+const MSG_K10_CAL_COMMIT_RESP = 0x0779;
 // Full external-flash dump (F4HWN 0x0738 raw physical read; multiboot builds).
 const MSG_READ_FLASH = 0x0738;
 const MSG_READ_FLASH_RESP = 0x0739;
@@ -43,10 +58,13 @@ const OBFUS_TBL = new Uint8Array([
   0x21, 0x35, 0xd5, 0x40, 0x13, 0x03, 0xe9, 0x80
 ]);
 
-// Calibration memory layout
-const CALIB_SIZE = 512; // bytes
+// Legacy EEPROM chunking remains shared with the logo transport.
 const CHUNK_SIZE = 16;
 let CALIB_OFFSET = 0x1E00; // Default for firmware < v5.0.0
+const K10_CAL_MAGIC = 0x31434b55; // "UKC1"
+const K10_CAL_PROTOCOL_VERSION = 1;
+const K10_CAL_TIMEOUT_MS = 2500;
+const K10_CAL_COMMIT_TIMEOUT_MS = 15000;
 
 // Full external SPI flash (PY25Q16, 2 MiB). Dumped by raw physical address in
 // 128-byte chunks (the firmware 0x0739 reply payload is capped at 128 bytes).
@@ -90,20 +108,38 @@ const FACTORY_TARGETS = Object.freeze({
   })
 });
 
-// Boot logo memory layout (mirrors firmware App/ui/welcome.c)
-// Layout in flash sector starting at PY25Q16 0x011000, exposed via EEPROM
-// compat at 0x00C000:
+// Boot logo format (mirrors firmware App/ui/welcome.c). The detected radio
+// profile selects its physical sector: 0x011000 on UV-K1/K5 V3, 0x211000 on
+// UV-K10 Pro. Both are exposed by their firmware at EEPROM offset 0x00C000.
 //   [0x00..0x07] 8-byte magic header "F4HWNLGO"
 //   [0x08..0x407] 1024-byte bitmap, ST7565-native column-major LSB-top
-const LOGO_EEPROM_OFFSET = 0xC000;
 const LOGO_HEADER_SIZE = 8;
 const LOGO_BITMAP_SIZE = 1024;
-const LOGO_TOTAL_SIZE = LOGO_HEADER_SIZE + LOGO_BITMAP_SIZE; // 1032
-// Padded to a CHUNK_SIZE multiple so we can stream by 16-byte chunks like calib.
-const LOGO_PADDED_SIZE = Math.ceil(LOGO_TOTAL_SIZE / CHUNK_SIZE) * CHUNK_SIZE; // 1040
 const LOGO_MAGIC = new Uint8Array([0x46, 0x34, 0x48, 0x57, 0x4E, 0x4C, 0x47, 0x4F]); // "F4HWNLGO"
 const LOGO_WIDTH = 128;
 const LOGO_HEIGHT = 64;
+
+// Old K1/K5 runtime replies do not contain a model identity, so they retain
+// the historical K1 profile. Fusion on the K10 reports an explicit identity
+// and selects the +2 MiB physical logo sector before any transfer starts.
+function logoStorageForDevice(deviceInfo) {
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.profiles?.k1k5v3;
+  const logo = profile?.logo;
+  if (logo?.transport !== 'eeprom' ||
+      !Number.isInteger(logo.logicalOffset) ||
+      !Number.isInteger(logo.physicalBase) ||
+      logo.headerSize !== LOGO_HEADER_SIZE ||
+      logo.bitmapSize !== LOGO_BITMAP_SIZE ||
+      logo.width !== LOGO_WIDTH || logo.height !== LOGO_HEIGHT ||
+      !Number.isInteger(logo.chunkSize) || logo.chunkSize <= 0) {
+    throw new Error('Boot logo storage profile unavailable.');
+  }
+  return logo;
+}
+
+function logoTransferSize(logo) {
+  return Math.ceil((logo.headerSize + logo.bitmapSize) / logo.chunkSize) * logo.chunkSize;
+}
 
 // RF Log export timings. History pages are emitted by the firmware at most
 // once per display/update cycle, normally every 500 ms.
@@ -788,18 +824,20 @@ if (calibFileInput) {
     if (!file) return;
     const fr = new FileReader();
     fr.onload = (ev) => {
-      const buf = new Uint8Array(ev.target.result);
-      if (buf.length !== CALIB_SIZE) {
-        log(t('calibInvalidSize', buf.length), 'error');
+      try {
+        calibData = calibrationPackage.parse(new Uint8Array(ev.target.result));
+      } catch (error) {
+        calibData = null;
+        log(t('error', error?.message ?? String(error)), 'error');
+        updateRestoreButton();
         return;
       }
-      calibData = buf;
       if (calibFileName) {
         calibFileName.textContent = file.name;
         calibFileName.classList.add('has-file');
       }
       if (calibFileLabel) calibFileLabel.classList.add('has-file');
-      log(t('calibLoaded', file.name, calibData.length), 'success');
+      log(t('calibLoaded', file.name, calibData.payload.length), 'success');
       updateRestoreButton();
     };
     fr.readAsArrayBuffer(file);
@@ -1106,6 +1144,11 @@ function resetFlashSteps() {
   setFlashStepsComplete(false);
 }
 
+function activeRadioSupports(feature) {
+  const profile = radioProfileRegistry?.active();
+  return !profile || profile.features?.[feature] !== false;
+}
+
 function updateActionButtons() {
   const busy = Boolean(activeOperationToken) || toolsReconnect.isActive() ||
     toolsReconnect.isAttempting() || slotUpdateDownloadPending;
@@ -1116,15 +1159,15 @@ function updateActionButtons() {
     flashAssetsBtn.hidden = !pendingFirmwareAssets;
     flashAssetsBtn.disabled = !serialSupported || busy || !pendingFirmwareAssets;
   }
-  if (dumpBtn) dumpBtn.disabled = !serialSupported || busy;
-  if (restoreBtn) restoreBtn.disabled = !serialSupported || busy || !calibData;
-  if (logoUploadBtn) logoUploadBtn.disabled = !serialSupported || busy || !logoBitmap;
-  if (logoDumpBtn) logoDumpBtn.disabled = !serialSupported || busy;
-  if (flashDumpBtn) flashDumpBtn.disabled = !serialSupported || busy;
-  if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy || !flashRestoreData;
+  if (dumpBtn) dumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('calibrationDump');
+  if (restoreBtn) restoreBtn.disabled = !serialSupported || busy || !calibData || !activeRadioSupports('calibrationRestore');
+  if (logoUploadBtn) logoUploadBtn.disabled = !serialSupported || busy || !logoBitmap || !activeRadioSupports('logoUpload');
+  if (logoDumpBtn) logoDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('logoDump');
+  if (flashDumpBtn) flashDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('externalFlash');
+  if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy || !flashRestoreData || !activeRadioSupports('externalFlash');
   // Keep this entry point clickable when Web Serial is unavailable so the user
   // receives an explanation instead of a button that silently ignores clicks.
-  factoryResetButtons.forEach(button => { button.disabled = busy; });
+  factoryResetButtons.forEach(button => { button.disabled = busy || !activeRadioSupports('factoryRestore'); });
   if (rfLogExportBtn) rfLogExportBtn.disabled = !serialSupported || busy;
   if (slotNameInput) slotNameInput.disabled = busy || !slotImage;
   if (slotWriteBtn) slotWriteBtn.disabled = !serialSupported || busy || !slotImage || !slotNameValid;
@@ -1158,6 +1201,8 @@ window.addEventListener('beforeunload', event => {
   event.preventDefault();
   event.returnValue = '';
 });
+
+window.addEventListener('uvstudio:radioprofiledetected', updateActionButtons);
 
 async function disconnect() {
   return toolsSerial.release('operation-complete');
@@ -1518,7 +1563,10 @@ flashBtn.addEventListener('click', async () => {
     resetFlashSteps();
     if (assets) setFlashStep('image', 'active');
     // With assets, the steps carry the progress instead of the global gauge.
-    await flashFirmware(fw, assets ? { onProgress: fraction => setFlashStepProgress('image', fraction) } : {});
+    await flashFirmware(
+      fw,
+      assets ? { onProgress: fraction => setFlashStepProgress('image', fraction) } : {}
+    );
     if (assets) {
       setFlashStep('image', 'done', 'flash_step_done');
       await installAssetsAfterFlash(assets);
@@ -1535,7 +1583,38 @@ flashBtn.addEventListener('click', async () => {
   }
 });
 
+// Detect the hardware family before selecting any model-specific operation.
+// The established K1/K5 path below remains unchanged; K10 uses its own path.
 async function flashFirmware(fw, options = {}) {
+  const radioProfile = await detectBootloaderRadioProfile();
+  radioProfileRegistry.activate(radioProfile, 'bootloader');
+  if (radioProfile.id === 'k10pro') {
+    await flashFirmwareK10(fw, options, radioProfile);
+  } else {
+    await flashFirmwareK1(fw, options);
+  }
+}
+
+async function detectBootloaderRadioProfile() {
+  if (!radioProfileRegistry || !bootloaderProtocol) {
+    throw new Error('UV Studio bootloader profiles are unavailable.');
+  }
+  readBuffer = [];
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const message = bootloaderProtocol.consumePacket(readBuffer);
+    const beacon = bootloaderProtocol.parseBeacon(message);
+    if (beacon && radioProfileRegistry.matchesBootloaderVersion(beacon.profile, beacon.version)) {
+      return beacon.profile;
+    }
+    await sleep(10);
+  }
+  throw new Error(t('timeoutNoDevice'));
+}
+
+// Original UV-K1 / UV-K5 V3 implementation. Keep this path isolated from the
+// K10 codec so adding a radio cannot change the proven legacy write sequence.
+async function flashFirmwareK1(fw, options = {}) {
   hideChirpDriverOffer();
   // options.onProgress(fraction) replaces the global gauge: a firmware with
   // assets shows its progress in the flash steps, and is not done yet here.
@@ -1739,6 +1818,378 @@ async function programFirmware(fw, report) {
   }
 }
 
+// ========== UV-K10 PRO FACTORY BOOTLOADER ==========
+async function sendK10BootloaderMessage(message, radioProfile) {
+  await writer.write(bootloaderProtocol.encodePacket(radioProfile, message));
+}
+
+async function waitForK10BootloaderMessage(radioProfile, predicate, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const message = bootloaderProtocol.consumePacket(readBuffer, radioProfile);
+    if (message && predicate(message)) return message;
+    await sleep(10);
+  }
+  throw new Error(t('timeoutNoDevice'));
+}
+
+async function flashFirmwareK10(fw, options, radioProfile) {
+  hideChirpDriverOffer();
+  const report = options.onProgress || null;
+  if (!report) {
+    if (progressContainer) progressContainer.style.display = 'block';
+    updateProgress(0);
+  }
+
+  readBuffer = [];
+  log(t('bufferEmpty'), 'info');
+  await sleep(1000);
+  log(t('bufferContains', readBuffer.length), 'info');
+
+  log(t('establishing'), 'info');
+  const devInfo = await waitForK10DeviceInfo(radioProfile);
+  const prepared = bootloaderProtocol.prepareFirmware(radioProfile, fw);
+  log(`${radioProfile.label} · ${t('deviceDetected')}`, 'success');
+  log(t('uidLabel', arrayToHex(devInfo.uid)), 'info');
+  log(t('blVersionLabel', devInfo.blVersion), 'info');
+
+  log(t('handshake'), 'info');
+  await performK10Handshake(devInfo.blVersion, radioProfile);
+  log(t('handshakeComplete'), 'success');
+
+  await programK10Firmware(
+    prepared.image,
+    report || (fraction => updateProgress(fraction * 100)),
+    radioProfile
+  );
+
+  if (report) report(1);
+  else updateProgress(100);
+  log(t(report ? 'fwAssetsImageDone' : 'programmingComplete'), 'success');
+  if (options.count !== false) {
+    try { window.UVStudioFlashCounter?.increment(); } catch (e) {}
+  }
+  if (!report) hideProgressSoon();
+}
+
+async function waitForK10DeviceInfo(radioProfile) {
+  const beacon = radioProfile.bootloader.commands.beacon;
+  let count = 0;
+  let lastMessage = null;
+  log(t('waiting'), 'info');
+  while (count < 5) {
+    lastMessage = await waitForK10BootloaderMessage(
+      radioProfile,
+      message => message.msgType === beacon,
+      5000
+    );
+    count++;
+    log(t('validMessage', count), 'success');
+  }
+
+  const beaconInfo = bootloaderProtocol.parseBeacon(lastMessage);
+  if (!beaconInfo ||
+      !radioProfileRegistry.matchesBootloaderVersion(radioProfile, beaconInfo.version)) {
+    throw new Error(t('timeoutNoDevice'));
+  }
+  return { uid: beaconInfo.uid, blVersion: beaconInfo.version };
+}
+
+async function performK10Handshake(blVersion, radioProfile) {
+  const commands = radioProfile.bootloader.commands;
+  const versionPrefix = blVersion.substring(0, 4) || '*';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await waitForK10BootloaderMessage(
+      radioProfile,
+      message => message.msgType === commands.beacon,
+      1500
+    );
+    if (attempt === 0) log(t('sendingBlVersion'), 'info');
+    const unlock = createMessage(commands.unlock, 4);
+    const versionBytes = new TextEncoder().encode(versionPrefix);
+    unlock.set(versionBytes.slice(0, 4), 4);
+    await sendK10BootloaderMessage(unlock, radioProfile);
+    await sleep(50);
+  }
+  log(t('waitingStop'), 'info');
+  await sleep(200);
+}
+
+async function writeK10Block(radioProfile, transferId, blockIndex, totalBlocks, block) {
+  const commands = radioProfile.bootloader.commands;
+  const message = createMessage(commands.write, 12 + block.length);
+  const view = new DataView(message.buffer);
+  view.setUint32(4, transferId, true);
+  view.setUint16(8, blockIndex, true);
+  view.setUint16(10, totalBlocks, true);
+  message.set(block, 16);
+
+  let lastError = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await sendK10BootloaderMessage(message, radioProfile);
+    try {
+      const response = await waitForK10BootloaderMessage(
+        radioProfile,
+        candidate => {
+          if (candidate.msgType !== commands.writeAck || candidate.data.length < 8) return false;
+          const ack = new DataView(
+            candidate.data.buffer,
+            candidate.data.byteOffset,
+            candidate.data.byteLength
+          );
+          return ack.getUint32(0, true) === transferId &&
+            ack.getUint16(4, true) === blockIndex;
+        },
+        blockIndex === 0 ? 30000 : 5000
+      );
+      const ack = new DataView(
+        response.data.buffer,
+        response.data.byteOffset,
+        response.data.byteLength
+      );
+      const status = ack.getUint16(6, true);
+      if (status === 0) return;
+      lastError = new Error(t('pageError', blockIndex + 1, totalBlocks, status));
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < 3) log(t('pageTimeout', blockIndex + 1, totalBlocks), 'error');
+  }
+  throw lastError || new Error(t('tooManyErrors', blockIndex));
+}
+
+async function programK10Firmware(fw, report, radioProfile) {
+  const blockSize = radioProfile.bootloader.blockSize;
+  const totalBlocks = Math.ceil(fw.length / blockSize);
+  const transferIdBytes = new Uint32Array(1);
+  crypto.getRandomValues(transferIdBytes);
+  const transferId = transferIdBytes[0];
+  log(t('programming', totalBlocks), 'info');
+
+  for (let blockIndex = 0; blockIndex < totalBlocks; blockIndex++) {
+    report(blockIndex / totalBlocks);
+    const offset = blockIndex * blockSize;
+    const block = fw.slice(offset, offset + blockSize);
+    await writeK10Block(radioProfile, transferId, blockIndex, totalBlocks, block);
+    if ((blockIndex + 1) % 10 === 0 || blockIndex === totalBlocks - 1) {
+      log(t('pageOk', blockIndex + 1, totalBlocks), 'success');
+    }
+  }
+}
+
+async function waitForK10CalibrationResponse(type, predicate, timeoutMs) {
+  let revision = serialReadRevision;
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    for (;;) {
+      const buffered = readBuffer.length;
+      const response = fetchMessage(readBuffer);
+      if (response && response.msgType === type && (!predicate || predicate(response))) {
+        return response;
+      }
+      if (response === null && readBuffer.length === buffered) break;
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return null;
+    const received = await waitForSerialRead(revision, remaining);
+    revision = serialReadRevision;
+    if (!received) return null;
+  }
+}
+
+async function exchangeK10Calibration(message, responseType, predicate, timeoutMs) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await sendMessage(message);
+    const response = await waitForK10CalibrationResponse(
+      responseType, predicate, timeoutMs
+    );
+    if (response) return response;
+  }
+  throw new Error('UV-K10 Pro calibration protocol timeout.');
+}
+
+function k10CalibrationStatus(response, statusOffset, operation) {
+  if (response.data.length <= statusOffset) {
+    throw new Error(`Invalid UV-K10 Pro calibration ${operation} reply.`);
+  }
+  const status = response.data[statusOffset];
+  if (status !== 0) {
+    throw new Error(`UV-K10 Pro calibration ${operation} failed (status ${status}).`);
+  }
+}
+
+async function requestK10CalibrationInfo(deviceInfo, options = {}) {
+  const message = createMessage(MSG_K10_CAL_INFO, 4);
+  new DataView(message.buffer).setUint32(4, deviceInfo.timestamp, true);
+  await sendMessage(message);
+  const response = await waitForK10CalibrationResponse(
+    MSG_K10_CAL_INFO_RESP,
+    candidate => candidate.data.length >= 25,
+    options.timeoutMs || K10_CAL_TIMEOUT_MS
+  );
+  if (!response) {
+    if (options.optional) return null;
+    throw new Error('The connected UV-K10 Pro firmware does not expose the calibration protocol.');
+  }
+
+  const view = new DataView(
+    response.data.buffer, response.data.byteOffset, response.data.byteLength
+  );
+  k10CalibrationStatus(response, 24, 'info');
+  const info = Object.freeze({
+    magic: view.getUint32(0, true),
+    protocol: response.data[4],
+    modelId: response.data[5],
+    formatId: response.data[6],
+    physicalBase: view.getUint32(8, true),
+    size: view.getUint32(12, true),
+    sectorSpan: view.getUint32(16, true),
+    crc32: view.getUint32(20, true)
+  });
+  const profile = radioProfileRegistry.profiles.k10pro;
+  if (info.magic !== K10_CAL_MAGIC || info.protocol !== K10_CAL_PROTOCOL_VERSION ||
+      info.modelId !== profile.runtimeModelId ||
+      info.formatId !== profile.calibration.formatId ||
+      info.physicalBase !== profile.calibration.physicalBase ||
+      info.size !== profile.calibration.size ||
+      info.sectorSpan !== profile.calibration.sectorSpan) {
+    throw new Error('The connected radio returned an incompatible K10 calibration map.');
+  }
+  return info;
+}
+
+async function detectCalibrationProfile(deviceInfo) {
+  if (deviceInfo.runtimeProfile) return {
+    profile: deviceInfo.runtimeProfile,
+    info: deviceInfo.runtimeProfile.id === 'k10pro'
+      ? await requestK10CalibrationInfo(deviceInfo)
+      : null
+  };
+
+  const active = radioProfileRegistry?.active();
+  if (active?.id === 'k10pro') {
+    return { profile: active, info: await requestK10CalibrationInfo(deviceInfo) };
+  }
+
+  // Old K1/K5 firmware leaves the two identity bytes at zero. Probe the K10
+  // protocol before applying that legacy fallback; a timeout alone never
+  // overrides an already detected K10 profile.
+  const info = await requestK10CalibrationInfo(deviceInfo, {
+    optional: true,
+    timeoutMs: 700
+  });
+  if (info) {
+    const profile = radioProfileRegistry.activate('k10pro', 'runtime-calibration');
+    return { profile, info };
+  }
+  const profile = radioProfileRegistry.activate('k1k5v3', 'legacy-runtime');
+  return { profile, info: null };
+}
+
+async function readK10Calibration(profile, info, timestamp) {
+  const data = new Uint8Array(profile.calibration.size);
+  const chunkSize = profile.calibration.chunkSize;
+  for (let offset = 0; offset < data.length; offset += chunkSize) {
+    const len = Math.min(chunkSize, data.length - offset);
+    updateProgress(Math.round((offset / data.length) * 100));
+    const message = createMessage(MSG_K10_CAL_READ, 10);
+    const view = new DataView(message.buffer);
+    view.setUint32(4, offset, true);
+    view.setUint16(8, len, true);
+    view.setUint32(10, timestamp, true);
+    const response = await exchangeK10Calibration(
+      message,
+      MSG_K10_CAL_READ_RESP,
+      candidate => candidate.data.length >= 7 &&
+        new DataView(candidate.data.buffer, candidate.data.byteOffset,
+          candidate.data.byteLength).getUint32(0, true) === offset,
+      K10_CAL_TIMEOUT_MS
+    );
+    k10CalibrationStatus(response, 6, 'read');
+    const responseView = new DataView(
+      response.data.buffer, response.data.byteOffset, response.data.byteLength
+    );
+    const responseSize = responseView.getUint16(4, true);
+    // fetchMessage keeps the two transport CRC bytes at the end of `data`.
+    // Validate that the declared payload is present, then copy only that
+    // payload instead of treating the CRC as calibration bytes.
+    if (responseSize !== len || response.data.length < 7 + len) {
+      throw new Error(`Invalid UV-K10 Pro calibration chunk at 0x${offset.toString(16)}.`);
+    }
+    data.set(response.data.slice(7, 7 + len), offset);
+  }
+  const crc = calibrationPackage.crc32(data);
+  if (crc !== info.crc32) {
+    throw new Error('UV-K10 Pro calibration CRC mismatch after backup.');
+  }
+  return data;
+}
+
+async function restoreK10Calibration(profile, backup, timestamp) {
+  const payload = backup.payload;
+  const expectedCrc = backup.payloadCrc32;
+  const begin = createMessage(MSG_K10_CAL_BEGIN, 12);
+  const beginView = new DataView(begin.buffer);
+  beginView.setUint32(4, payload.length, true);
+  beginView.setUint32(8, expectedCrc, true);
+  beginView.setUint32(12, timestamp, true);
+  const beginResponse = await exchangeK10Calibration(
+    begin, MSG_K10_CAL_BEGIN_RESP,
+    candidate => candidate.data.length >= 5 &&
+      new DataView(candidate.data.buffer, candidate.data.byteOffset,
+        candidate.data.byteLength).getUint32(0, true) === expectedCrc,
+    K10_CAL_COMMIT_TIMEOUT_MS
+  );
+  k10CalibrationStatus(beginResponse, 4, 'stage erase');
+
+  const chunkSize = profile.calibration.chunkSize;
+  for (let offset = 0; offset < payload.length; offset += chunkSize) {
+    const len = Math.min(chunkSize, payload.length - offset);
+    updateProgress(Math.round((offset / payload.length) * 95));
+    const message = createMessage(MSG_K10_CAL_WRITE, 10 + len);
+    const view = new DataView(message.buffer);
+    view.setUint32(4, offset, true);
+    view.setUint16(8, len, true);
+    view.setUint32(10, timestamp, true);
+    message.set(payload.slice(offset, offset + len), 14);
+    const response = await exchangeK10Calibration(
+      message,
+      MSG_K10_CAL_WRITE_RESP,
+      candidate => candidate.data.length >= 7 &&
+        new DataView(candidate.data.buffer, candidate.data.byteOffset,
+          candidate.data.byteLength).getUint32(0, true) === offset,
+      K10_CAL_TIMEOUT_MS
+    );
+    k10CalibrationStatus(response, 6, 'stage write');
+    const responseView = new DataView(
+      response.data.buffer, response.data.byteOffset, response.data.byteLength
+    );
+    if (responseView.getUint16(4, true) !== len) {
+      throw new Error(`Incomplete UV-K10 Pro calibration write at 0x${offset.toString(16)}.`);
+    }
+  }
+
+  updateProgress(96);
+  const commit = createMessage(MSG_K10_CAL_COMMIT, 8);
+  const commitView = new DataView(commit.buffer);
+  commitView.setUint32(4, expectedCrc, true);
+  commitView.setUint32(8, timestamp, true);
+  const commitResponse = await exchangeK10Calibration(
+    commit, MSG_K10_CAL_COMMIT_RESP,
+    candidate => candidate.data.length >= 5,
+    K10_CAL_COMMIT_TIMEOUT_MS
+  );
+  k10CalibrationStatus(commitResponse, 4, 'commit');
+  const actualCrc = new DataView(
+    commitResponse.data.buffer,
+    commitResponse.data.byteOffset,
+    commitResponse.data.byteLength
+  ).getUint32(0, true);
+  if (actualCrc !== expectedCrc) {
+    throw new Error('UV-K10 Pro calibration verification failed after restore.');
+  }
+}
+
 // ========== DUMP CALIBRATION ==========
 dumpBtn.addEventListener('click', async () => {
   const operation = beginToolsOperation('dump-calibration', false);
@@ -1753,55 +2204,61 @@ dumpBtn.addEventListener('click', async () => {
     await sleep(1000);
 
     const devInfo = await requestDeviceInfo();
+    const { profile, info } = await detectCalibrationProfile(devInfo);
     log(t('dumpingData'), 'info');
 
-    const dumpedData = new Uint8Array(CALIB_SIZE);
-    let offset = CALIB_OFFSET;
+    let dumpedData;
+    if (profile.id === 'k10pro') {
+      dumpedData = await readK10Calibration(profile, info, devInfo.timestamp);
+    } else {
+      dumpedData = new Uint8Array(profile.calibration.size);
+      let offset = CALIB_OFFSET;
 
-    for (let i = 0; i < CALIB_SIZE; i += CHUNK_SIZE) {
-      const pct = Math.round((i / CALIB_SIZE) * 100);
-      updateProgress(pct);
+      for (let i = 0; i < dumpedData.length; i += profile.calibration.chunkSize) {
+        const chunkSize = profile.calibration.chunkSize;
+        updateProgress(Math.round((i / dumpedData.length) * 100));
 
-      const msg = createMessage(MSG_READ_EEPROM, 8);
-      const view = new DataView(msg.buffer);
-      view.setUint16(4, offset, true);
-      view.setUint16(6, CHUNK_SIZE, true);
-      view.setUint32(8, devInfo.timestamp, true);
-      await sendMessage(msg);
+        const msg = createMessage(MSG_READ_EEPROM, 8);
+        const view = new DataView(msg.buffer);
+        view.setUint16(4, offset, true);
+        view.setUint16(6, chunkSize, true);
+        view.setUint32(8, devInfo.timestamp, true);
+        await sendMessage(msg);
 
-      let gotResponse = false;
-      for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
-        await sleep(10);
-        const resp = fetchMessage(readBuffer);
-        if (!resp) continue;
+        let gotResponse = false;
+        for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
+          await sleep(10);
+          const resp = fetchMessage(readBuffer);
+          if (!resp) continue;
 
-        if (resp.msgType === MSG_READ_EEPROM_RESP) {
-          const dv = new DataView(resp.data.buffer);
-          const respOffset = dv.getUint16(0, true);
-          const respSize = resp.data[2];
-
-          if (respOffset === offset && respSize === CHUNK_SIZE) {
-            for (let j = 0; j < CHUNK_SIZE; j++) {
-              dumpedData[i + j] = resp.data[4 + j];
+          if (resp.msgType === MSG_READ_EEPROM_RESP) {
+            const dv = new DataView(
+              resp.data.buffer, resp.data.byteOffset, resp.data.byteLength
+            );
+            const respOffset = dv.getUint16(0, true);
+            const respSize = resp.data[2];
+            if (respOffset === offset && respSize === chunkSize) {
+              dumpedData.set(resp.data.slice(4, 4 + chunkSize), i);
+              gotResponse = true;
+              offset += chunkSize;
             }
-            gotResponse = true;
-            offset += CHUNK_SIZE;
           }
         }
-      }
 
-      if (!gotResponse) {
-        throw new Error(t('eepromError', offset.toString(16)));
+        if (!gotResponse) {
+          throw new Error(t('eepromError', offset.toString(16)));
+        }
       }
     }
 
     updateProgress(100);
     log(t('dumpComplete'), 'success');
 
-    const blob = new Blob([dumpedData], { type: 'application/octet-stream' });
+    const backup = calibrationPackage.create(profile, dumpedData);
+    const blob = new Blob([backup], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     dumpLink.href = url;
-    dumpLink.download = 'calibration.dat';
+    dumpLink.download = profile.calibration.downloadName;
     dumpDownload.style.display = 'flex';
     log(t('dumpSaved'), 'success');
 
@@ -2289,11 +2746,15 @@ async function runFactoryReset(targetKey) {
 }
 
 factoryResetButtons.forEach(button => {
-  button.addEventListener('click', () => void runFactoryReset(button.dataset.factoryResetTarget));
+  button.addEventListener('click', () => {
+    if (!activeRadioSupports('factoryRestore')) return;
+    void runFactoryReset(button.dataset.factoryResetTarget);
+  });
 });
 
 // ========== DUMP FULL EXTERNAL FLASH (2 MiB) ==========
 if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
+  if (!activeRadioSupports('externalFlash')) return;
   const operation = beginToolsOperation('dump-flash', false);
   if (!operation) return;
   if (flashDumpDownload) flashDumpDownload.style.display = 'none';
@@ -2342,6 +2803,7 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
 
 // ========== RESTORE EXTERNAL FLASH ==========
 if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
+  if (!activeRadioSupports('externalFlash')) return;
   if (!flashRestoreData) return;
 
   const operation = beginToolsOperation('restore-flash', true);
@@ -2418,6 +2880,7 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
 
 // ========== RESTORE CALIBRATION ==========
 restoreBtn.addEventListener('click', async () => {
+  if (!activeRadioSupports('calibrationRestore')) return;
   if (!calibData) return;
   const operation = beginToolsOperation('restore-calibration', true);
   if (!operation) return;
@@ -2430,46 +2893,60 @@ restoreBtn.addEventListener('click', async () => {
     await sleep(1000);
 
     const devInfo = await requestDeviceInfo();
+    const { profile } = await detectCalibrationProfile(devInfo);
+    if (calibData.modelId !== profile.runtimeModelId ||
+        calibData.formatId !== profile.calibration.formatId ||
+        calibData.payload.length !== profile.calibration.size ||
+        (profile.id === 'k10pro' &&
+         calibData.physicalBase !== profile.calibration.physicalBase)) {
+      throw new Error(`This calibration backup is not for ${profile.label}.`);
+    }
     log(t('restoringData'), 'info');
 
-    let offset = CALIB_OFFSET;
-
-    for (let i = 0; i < CALIB_SIZE; i += CHUNK_SIZE) {
-      const pct = Math.round((i / CALIB_SIZE) * 100);
-      updateProgress(pct);
-
-      const msg = createMessage(MSG_WRITE_EEPROM, 24);
-      const view = new DataView(msg.buffer);
-      view.setUint16(4, offset, true);
-      view.setUint16(6, CHUNK_SIZE, true);
-      msg[7] = 1;
-      view.setUint32(8, devInfo.timestamp, true);
-      
-      for (let j = 0; j < CHUNK_SIZE; j++) {
-        msg[12 + j] = calibData[i + j];
+    if (profile.id === 'k10pro') {
+      if (!window.confirm(t('calibrationRestoreConfirm', profile.label))) {
+        progressContainer.style.display = 'none';
+        updateProgress(0);
+        return;
       }
-      
-      await sendMessage(msg);
+      await restoreK10Calibration(profile, calibData, devInfo.timestamp);
+    } else {
+      let offset = CALIB_OFFSET;
+      const payload = calibData.payload;
+      const chunkSize = profile.calibration.chunkSize;
 
-      let gotResponse = false;
-      for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
-        await sleep(10);
-        const resp = fetchMessage(readBuffer);
-        if (!resp) continue;
+      for (let i = 0; i < payload.length; i += chunkSize) {
+        updateProgress(Math.round((i / payload.length) * 100));
 
-        if (resp.msgType === MSG_WRITE_EEPROM_RESP) {
-          const dv = new DataView(resp.data.buffer);
-          const respOffset = dv.getUint16(0, true);
+        const msg = createMessage(MSG_WRITE_EEPROM, 8 + chunkSize);
+        const view = new DataView(msg.buffer);
+        view.setUint16(4, offset, true);
+        view.setUint16(6, chunkSize, true);
+        msg[7] = 1;
+        view.setUint32(8, devInfo.timestamp, true);
+        msg.set(payload.slice(i, i + chunkSize), 12);
+        await sendMessage(msg);
 
-          if (respOffset === offset) {
-            gotResponse = true;
-            offset += CHUNK_SIZE;
+        let gotResponse = false;
+        for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
+          await sleep(10);
+          const resp = fetchMessage(readBuffer);
+          if (!resp) continue;
+
+          if (resp.msgType === MSG_WRITE_EEPROM_RESP) {
+            const dv = new DataView(
+              resp.data.buffer, resp.data.byteOffset, resp.data.byteLength
+            );
+            if (dv.getUint16(0, true) === offset) {
+              gotResponse = true;
+              offset += chunkSize;
+            }
           }
         }
-      }
 
-      if (!gotResponse) {
-        throw new Error(t('eepromError', offset.toString(16)));
+        if (!gotResponse) {
+          throw new Error(t('eepromError', offset.toString(16)));
+        }
       }
     }
 
@@ -2513,9 +2990,11 @@ async function requestDeviceInfo(options = {}) {
     if (resp.msgType === MSG_DEV_INFO_RESP) {
       // Log raw device info data (and keep the firmware string to name it later)
       const name = logDeviceInfo(resp.data);
+      const runtimeProfile = radioProfileRegistry?.fromRuntimeDeviceInfo(resp.data) || null;
+      if (runtimeProfile) radioProfileRegistry.activate(runtimeProfile, 'runtime-device-info');
       applyFirmwareNavigationPolicy(name);
       log(t('deviceDetected'), 'success');
-      return { timestamp: ts, name };
+      return { timestamp: ts, name, runtimeProfile };
     }
   }
   throw new Error(t('timeoutNoDevice'));
@@ -2707,27 +3186,29 @@ if (logoUploadBtn) {
       await sleep(1000);
 
       const devInfo = await requestDeviceInfo();
+      const logoStorage = logoStorageForDevice(devInfo);
+      const transferSize = logoTransferSize(logoStorage);
       log(t('logoUploading'), 'info');
 
       // Build full payload: 8-byte magic + 1024-byte bitmap, padded to 16-byte chunks.
-      const payload = new Uint8Array(LOGO_PADDED_SIZE);
+      const payload = new Uint8Array(transferSize);
       payload.fill(0xFF);
       payload.set(LOGO_MAGIC, 0);
-      payload.set(logoBitmap, LOGO_HEADER_SIZE);
+      payload.set(logoBitmap, logoStorage.headerSize);
 
-      let offset = LOGO_EEPROM_OFFSET;
-      for (let i = 0; i < LOGO_PADDED_SIZE; i += CHUNK_SIZE) {
-        const pct = Math.round((i / LOGO_PADDED_SIZE) * 100);
+      let offset = logoStorage.logicalOffset;
+      for (let i = 0; i < transferSize; i += logoStorage.chunkSize) {
+        const pct = Math.round((i / transferSize) * 100);
         updateProgress(pct);
 
-        const msg = createMessage(MSG_WRITE_EEPROM, 24);
+        const msg = createMessage(MSG_WRITE_EEPROM, 8 + logoStorage.chunkSize);
         const view = new DataView(msg.buffer);
         view.setUint16(4, offset, true);
-        view.setUint16(6, CHUNK_SIZE, true);
+        view.setUint16(6, logoStorage.chunkSize, true);
         msg[7] = 1;
         view.setUint32(8, devInfo.timestamp, true);
 
-        for (let j = 0; j < CHUNK_SIZE; j++) {
+        for (let j = 0; j < logoStorage.chunkSize; j++) {
           msg[12 + j] = payload[i + j];
         }
 
@@ -2743,7 +3224,7 @@ if (logoUploadBtn) {
             const respOffset = dv.getUint16(0, true);
             if (respOffset === offset) {
               gotResponse = true;
-              offset += CHUNK_SIZE;
+              offset += logoStorage.chunkSize;
             }
           }
         }
@@ -2790,19 +3271,21 @@ if (logoDumpBtn) {
       await sleep(1000);
 
       const devInfo = await requestDeviceInfo();
+      const logoStorage = logoStorageForDevice(devInfo);
+      const transferSize = logoTransferSize(logoStorage);
       log(t('logoDumping'), 'info');
 
-      const dumped = new Uint8Array(LOGO_PADDED_SIZE);
-      let offset = LOGO_EEPROM_OFFSET;
+      const dumped = new Uint8Array(transferSize);
+      let offset = logoStorage.logicalOffset;
 
-      for (let i = 0; i < LOGO_PADDED_SIZE; i += CHUNK_SIZE) {
-        const pct = Math.round((i / LOGO_PADDED_SIZE) * 100);
+      for (let i = 0; i < transferSize; i += logoStorage.chunkSize) {
+        const pct = Math.round((i / transferSize) * 100);
         updateProgress(pct);
 
         const msg = createMessage(MSG_READ_EEPROM, 8);
         const view = new DataView(msg.buffer);
         view.setUint16(4, offset, true);
-        view.setUint16(6, CHUNK_SIZE, true);
+        view.setUint16(6, logoStorage.chunkSize, true);
         view.setUint32(8, devInfo.timestamp, true);
         await sendMessage(msg);
 
@@ -2815,12 +3298,12 @@ if (logoDumpBtn) {
             const dv = new DataView(resp.data.buffer);
             const respOffset = dv.getUint16(0, true);
             const respSize = resp.data[2];
-            if (respOffset === offset && respSize === CHUNK_SIZE) {
-              for (let j = 0; j < CHUNK_SIZE; j++) {
+            if (respOffset === offset && respSize === logoStorage.chunkSize) {
+              for (let j = 0; j < logoStorage.chunkSize; j++) {
                 dumped[i + j] = resp.data[4 + j];
               }
               gotResponse = true;
-              offset += CHUNK_SIZE;
+              offset += logoStorage.chunkSize;
             }
           }
         }
@@ -2834,13 +3317,13 @@ if (logoDumpBtn) {
 
       // Verify magic header (informational only, do not abort if missing).
       let magicOk = true;
-      for (let i = 0; i < LOGO_HEADER_SIZE; i++) {
+      for (let i = 0; i < logoStorage.headerSize; i++) {
         if (dumped[i] !== LOGO_MAGIC[i]) { magicOk = false; break; }
       }
       log(magicOk ? t('logoMagicOk') : t('logoMagicMissing'), magicOk ? 'success' : 'info');
 
       // Extract bitmap and render
-      const bitmap = dumped.slice(LOGO_HEADER_SIZE, LOGO_HEADER_SIZE + LOGO_BITMAP_SIZE);
+      const bitmap = dumped.slice(logoStorage.headerSize, logoStorage.headerSize + logoStorage.bitmapSize);
       if (logoDumpedCanvas) {
         bitmapToCanvas(bitmap, logoDumpedCanvas);
         logoDumpedCanvas.toBlob((blob) => {
@@ -2848,7 +3331,7 @@ if (logoDumpBtn) {
           const url = URL.createObjectURL(blob);
           if (logoDumpLink) {
             logoDumpLink.href = url;
-            logoDumpLink.download = 'logo.png';
+            logoDumpLink.download = logoStorage.downloadName;
           }
           if (logoDumpDownload) logoDumpDownload.style.display = 'flex';
         }, 'image/png');
@@ -3003,6 +3486,13 @@ function log(message, type = '') {
   if (logDiv) {
     logDiv.appendChild(entry);
     logDiv.scrollTop = logDiv.scrollHeight;
+    if (type === 'error') {
+      logDiv.classList.add('visible');
+      if (logToggle) {
+        logToggle.textContent = t('logHide');
+        logToggle.setAttribute('aria-expanded', 'true');
+      }
+    }
   } else {
     console.log(message);
   }
@@ -3962,7 +4452,6 @@ const APP_V6_SLOT_COUNT = 48;     // firmware capacity after v6.1.0 and before v
 const APP_LEGACY_SLOT_COUNT = 16; // firmware capacity through v6.1.0
 const APP_SLOT_FIRST = 0;         // first physical slot index
 const appSlotLabel = (s) => String(s + 1);   // physical slot -> user-facing number
-const APP_REGION_BASE = 0x102000; // physical external-flash address of slot 0
 const APP_SLOT_STRIDE = 0x2000;   // complete slot: metadata/assets + code sectors
 const APP_IMG_OFFSET = 0x1000;    // code starts after the header sector
 const APP_HDR_SIZE = 64;
@@ -3973,6 +4462,27 @@ const APP_FLAG_COMMITTED = 1;
 const APP_WRITE_CHUNK = 128;      // keep the whole command under the 256 B VCP ring
 const APP_READ_CHUNK = 128;       // firmware reply stays below MAX_REPLY_SIZE
 const APP_ERASE_EXACT = 1;        // discard target settings when restoring a complete slot
+
+// Old K1/K5 runtime replies do not carry a model identity. They deliberately
+// retain the historical K1 profile as their fallback; an explicit K10 runtime
+// identity selects its +2 MiB Apps region before any physical/raw access.
+let appStorageProfile = radioProfileRegistry?.profiles?.k1k5v3 || null;
+function appSelectStorageProfile(deviceInfo) {
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.profiles?.k1k5v3;
+  if (!Number.isInteger(profile?.storage?.appRegionBase)) {
+    throw new Error('Overlay app storage profile unavailable.');
+  }
+  appStorageProfile = profile;
+  return profile;
+}
+function appRegionBase() {
+  const base = appStorageProfile?.storage?.appRegionBase;
+  if (!Number.isInteger(base)) throw new Error('Overlay app storage profile unavailable.');
+  return base;
+}
+function appSlotAddress(slot) {
+  return appRegionBase() + slot * APP_SLOT_STRIDE;
+}
 
 const MSG_APP_INFO = 0x0730, MSG_APP_INFO_RESP = 0x0731;
 const MSG_APP_ERASE = 0x0732, MSG_APP_ERASE_RESP = 0x0733;
@@ -4293,6 +4803,7 @@ function appCancelOrder() {
 // slot-0 info when supported, or null so the caller aborts. The navigation owns
 // the user-facing compatibility state; `fw` is retained for diagnostic logging.
 async function appsProbe(fw) {
+  appSelectStorageProfile(fw);
   try {
     try { return await appInfo(APP_SLOT_FIRST); }
     catch (e1) {
@@ -4389,10 +4900,6 @@ async function appCheckCompat(info) {
     info.compat = 0;
   }
   return info;
-}
-
-function appSlotAddress(slot) {
-  return APP_REGION_BASE + slot * APP_SLOT_STRIDE;
 }
 
 async function appReadSlotImage(slot, timestamp) {

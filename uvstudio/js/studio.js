@@ -3,6 +3,8 @@
     const ROUTE_STORAGE_KEY = "uvstudio.activeSection";
     const items = Array.from(document.querySelectorAll(".nav-item[data-route]"));
     const sectionName = document.getElementById("sectionName");
+    const radioModel = document.getElementById("studioRadioModel");
+    const radioModelText = document.getElementById("studioRadioModelText");
     const serialStatus = document.getElementById("studioSerialStatus");
     const serialStatusText = document.getElementById("studioSerialText");
     const serialDisconnect = document.getElementById("studioSerialDisconnect");
@@ -98,6 +100,14 @@
                 lastSerialSnapshot.state === "reconnecting";
             serialDisconnect.hidden = !held || Boolean(operation);
         }
+    }
+
+    function renderRadioModel(profile) {
+        if (!radioModel || !radioModelText) return;
+        const label = profile?.label || "";
+        radioModel.hidden = !label;
+        radioModelText.textContent = label;
+        radioModel.title = label;
     }
 
     function applyNavigationDisabledState() {
@@ -289,7 +299,13 @@
         const view = item.dataset.view;
         const serialOwner = app === "viewer" || app === "tools" ? app : null;
         const isFirmwareFlash = app === "tools" && toolView === "flash";
-        const requiresRuntimeSerial = Boolean(serialOwner) && !isFirmwareFlash;
+        // Calibration can be opened offline. Its Read/Restore buttons acquire
+        // the port themselves, once the operation and its log are visible.
+        // Asking for the port here used to leave the user on the previous page
+        // when opening the connection failed, which looked like a dead click.
+        const connectsOnAction = app === "tools" &&
+            (toolView === "flash" || toolView === "calibration");
+        const requiresRuntimeSerial = Boolean(serialOwner) && !connectsOnAction;
 
         applyBranding();
         if (item !== currentItem && serialController?.isNavigationBlocked()) {
@@ -429,6 +445,10 @@
         });
     });
 
+    window.addEventListener("uvstudio:radioprofiledetected", event => {
+        renderRadioModel(event.detail?.profile);
+    });
+
     window.addEventListener("uvstudio:navigationcapabilitieschange", () => {
         applyNavigationDisabledState();
     });
@@ -476,6 +496,7 @@
         };
 
     applyBranding();
+    renderRadioModel(window.UVStudioRadioProfiles?.active());
     renderSerialStatus(lastSerialSnapshot);
     applyNavigationDisabledState();
     void activate(initial.item, {
