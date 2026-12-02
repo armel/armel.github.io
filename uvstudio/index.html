@@ -503,7 +503,7 @@
               </div>
               <div class="action-view active" id="flash-dump-content" role="tabpanel" aria-labelledby="flash-dump-tab" data-action-panel="dump">
                 <section class="section">
-                    <p class="tab-description" id="flashDumpDescription">Read the entire 2 MiB external SPI flash by physical address. Reading can take several minutes over serial; when it is complete, download the raw binary image.</p>
+                    <p class="tab-description" id="flashDumpDescription">Read the entire external SPI flash by physical address. Reading can take several minutes over serial; when it is complete, download the raw binary image.</p>
                     <div class="output-actions">
                         <button id="flashDumpBtn">Read external flash</button>
                         <div class="download-link" id="flashDumpDownload">
@@ -515,7 +515,7 @@
 
               <div class="action-view" id="flash-restore-content" role="tabpanel" aria-labelledby="flash-restore-tab" data-action-panel="restore" hidden>
                 <section class="section">
-                    <p class="tab-description" id="flashRestoreDescription">Restore a full 2 MiB external flash image (.bin) previously backed up. The device-specific calibration sector is preserved; the rest of the chip, including the logo and firmware slots, is erased, rewritten and verified.</p>
+                    <p class="tab-description" id="flashRestoreDescription">Restore a full external flash image (.bin) previously backed up. Device-specific calibration is preserved; the rest of the chip, including the logo and firmware slots, is erased, rewritten and verified.</p>
                 </section>
                 <section class="section" aria-labelledby="labelFlashFile">
                     <label id="labelFlashFile" for="flashFile">External Flash Backup (.bin)</label>
@@ -538,6 +538,7 @@
                 <div class="factory-reset-actions">
                     <button id="factoryResetK1Btn" class="btn danger" type="button" data-factory-reset-target="k1" aria-live="polite">Restore UV-K1</button>
                     <button id="factoryResetK5V3Btn" class="btn danger" type="button" data-factory-reset-target="k5v3" aria-live="polite">Restore UV-K5 V3</button>
+                    <button id="factoryResetK10ProBtn" class="btn danger" type="button" data-factory-reset-target="k10pro" aria-live="polite">Restore UV-K10 Pro</button>
                 </div>
             </div>
 

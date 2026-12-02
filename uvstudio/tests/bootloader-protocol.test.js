@@ -153,28 +153,72 @@ test('defines the dedicated K10 RFPARA calibration profile', () => {
   assert.equal(profile.features.calibrationRestore, true);
   assert.equal(profile.features.logoDump, true);
   assert.equal(profile.features.logoUpload, true);
-  assert.equal(profile.features.externalFlash, false);
-  assert.equal(profile.features.factoryRestore, false);
+  assert.equal(profile.features.externalFlash, true);
+  assert.equal(profile.features.factoryRestore, true);
   assert.equal(profile.runtimeModelId, 2);
   assert.equal(profile.calibration.transport, 'k10-rfpara');
   assert.equal(profile.calibration.formatId, 2);
   assert.equal(profile.calibration.physicalBase, 0x020000);
-  assert.equal(profile.calibration.size, 0x2200);
-  assert.equal(profile.calibration.sectorSpan, 0x3000);
+  assert.equal(profile.calibration.size, 0x1000);
+  assert.equal(profile.calibration.sectorSpan, 0x1000);
   assert.equal(profile.calibration.chunkSize, 128);
   assert.equal(profile.storage.externalFlashSize, 0x400000);
-  assert.equal(profile.storage.appRegionBase, 0x302000);
+  assert.equal(profile.storage.externalFlashDownloadName, 'uv-k10pro-external-flash.bin');
+  assert.equal(profile.storage.managedRegionBase, 0x200000);
+  assert.equal(profile.storage.bootLogoBase, 0x200000);
+  assert.equal(profile.storage.bootLogoSize, 0x1000);
+  assert.equal(profile.storage.rxtxLogBase, 0x201000);
+  assert.equal(profile.storage.rxtxLogSize, 0x8000);
+  assert.equal(profile.storage.alignmentBase, 0x209000);
+  assert.equal(profile.storage.alignmentSize, 0x1000);
+  assert.equal(profile.storage.firmwareSlotBase, 0x20a000);
+  assert.equal(profile.storage.firmwareSlotStride, 0x20000);
+  assert.equal(profile.storage.firmwareSlotCount, 5);
+  assert.equal(profile.storage.configBankBase, 0x2aa000);
+  assert.equal(profile.storage.configBankStride, 0x10000);
+  assert.equal(profile.storage.configBankCount, 4);
+  assert.equal(profile.storage.stateBase, 0x2ea000);
+  assert.equal(profile.storage.stateSectorSize, 0x1000);
+  assert.equal(profile.storage.stateCopyCount, 2);
+  assert.equal(profile.storage.appRegionBase, 0x2ec000);
+  assert.equal(profile.storage.appActiveSlotCount, 128);
+  assert.equal(profile.storage.appSlotCapacity, 128);
+  assert.equal(profile.storage.appSlotStride, 0x2000);
+  assert.equal(profile.storage.assetRegionBase, 0x3ec000);
+  assert.equal(profile.storage.assetSlotSize, 0x4000);
+  assert.equal(profile.storage.assetSlotCount, 5);
   assert.equal(profile.logo.transport, 'eeprom');
   assert.equal(profile.logo.logicalOffset, 0xc000);
-  assert.equal(profile.logo.physicalBase, 0x211000);
+  assert.equal(profile.logo.physicalBase, 0x200000);
   assert.equal(profile.logo.headerSize, 8);
   assert.equal(profile.logo.bitmapSize, 1024);
   assert.equal(profile.logo.chunkSize, 16);
   assert.equal(profile.logo.downloadName, 'uv-k10pro-logo.png');
   assert.deepEqual(
     Array.from(profile.storage.protectedRanges, range => [range.start, range.end]),
-    [[0x020000, 0x023000]]
+    [[0x020000, 0x021000]]
   );
+  assert.equal(profile.storage.bootLogoBase + profile.storage.bootLogoSize,
+    profile.storage.rxtxLogBase);
+  assert.equal(profile.storage.rxtxLogBase + profile.storage.rxtxLogSize,
+    profile.storage.alignmentBase);
+  assert.equal(profile.storage.alignmentBase + profile.storage.alignmentSize,
+    profile.storage.firmwareSlotBase);
+  assert.equal(profile.storage.firmwareSlotBase +
+    profile.storage.firmwareSlotCount * profile.storage.firmwareSlotStride,
+    profile.storage.configBankBase);
+  assert.equal(profile.storage.configBankBase +
+    profile.storage.configBankCount * profile.storage.configBankStride,
+    profile.storage.stateBase);
+  assert.equal(profile.storage.stateBase +
+    profile.storage.stateCopyCount * profile.storage.stateSectorSize,
+    profile.storage.appRegionBase);
+  assert.equal(profile.storage.appRegionBase +
+    profile.storage.appSlotCapacity * profile.storage.appSlotStride,
+    profile.storage.assetRegionBase);
+  assert.equal(profile.storage.assetRegionBase +
+    profile.storage.assetSlotCount * profile.storage.assetSlotSize,
+    profile.storage.externalFlashSize);
 });
 
 test('keeps the legacy K1 and K5 V3 calibration format unchanged', () => {

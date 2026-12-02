@@ -5,7 +5,7 @@
     "use strict";
 
     const LEGACY_K1_SIZE = 0x0200;
-    const K10_RFPARA_SIZE = 0x2200;
+    const K10_RFPARA_SIZE = 0x1000;
     const K10_MODEL_ID = 2;
     const K10_FORMAT_ID = 2;
     const K10_PHYSICAL_BASE = 0x020000;
@@ -34,7 +34,7 @@
         }
         // Calibration backups are deliberately raw and editable. The radio
         // model is selected from the detected hardware and the unambiguous
-        // payload size (512 bytes for K1/K5, 0x2200 for K10). The CRC needed by
+        // payload size (512 bytes for K1/K5, 4096 bytes for K10). The CRC needed by
         // the K10 restore protocol is recalculated from the edited bytes.
         return data.slice();
     }

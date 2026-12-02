@@ -231,12 +231,14 @@ test('loads the app catalog after the installer API and exposes both selectors',
   assert.match(flashSource, /uvstudio:appselect/);
 });
 
-test('exposes 64 app slots for v7 while retaining earlier capacities', () => {
+test('exposes 128 app slots only for K10 while retaining K1 and legacy capacities', () => {
   assert.match(flashSource, /const APP_SLOT_COUNT = 64/);
   assert.match(flashSource, /const APP_V6_SLOT_COUNT = 48/);
   assert.match(flashSource, /const APP_LEGACY_SLOT_COUNT = 16/);
   assert.match(flashSource, /appCompareVersions\(version, '7\.0\.0'\) >= 0/);
   assert.match(flashSource, /appCompareVersions\(version, '6\.1\.0'\) > 0/);
+  assert.match(flashSource, /profile\?\.storage\?\.appActiveSlotCount/);
+  assert.match(flashSource, /appSlotCountForFirmware\(fw\.name, fw\.runtimeProfile\)/);
   assert.match(html, /class="slots-table-wrap apps-table-wrap">\s*<table class="slots-table" id="appsTable"/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*max-height:\s*442px[^}]*overflow:\s*auto/s);
   assert.match(toolsCss, /\.apps-table-wrap \.slots-table thead th\s*\{[^}]*position:\s*sticky/s);
@@ -250,7 +252,7 @@ test('selects the physical overlay-app region from the detected radio profile', 
   assert.ok(start >= 0 && end > start);
 
   const k1 = { id: 'k1k5v3', storage: { appRegionBase: 0x102000 } };
-  const k10 = { id: 'k10pro', storage: { appRegionBase: 0x302000 } };
+  const k10 = { id: 'k10pro', storage: { appRegionBase: 0x2ec000 } };
   const context = {
     radioProfileRegistry: { profiles: { k1k5v3: k1 } },
     APP_SLOT_STRIDE: 0x2000
@@ -263,8 +265,9 @@ test('selects the physical overlay-app region from the detected radio profile', 
   );
 
   context.selectProfile({ runtimeProfile: k10 });
-  assert.equal(context.slotAddress(0), 0x302000);
-  assert.equal(context.slotAddress(63), 0x380000);
+  assert.equal(context.slotAddress(0), 0x2ec000);
+  assert.equal(context.slotAddress(63), 0x36a000);
+  assert.equal(context.slotAddress(127), 0x3ea000);
 
   context.selectProfile({ runtimeProfile: k1 });
   assert.equal(context.slotAddress(0), 0x102000);
@@ -285,7 +288,7 @@ test('selects boot-logo storage from the detected radio profile', () => {
     width: 128, height: 64
   };
   const k1 = { id: 'k1k5v3', logo: { ...common, physicalBase: 0x011000 } };
-  const k10 = { id: 'k10pro', logo: { ...common, physicalBase: 0x211000 } };
+  const k10 = { id: 'k10pro', logo: { ...common, physicalBase: 0x200000 } };
   const context = {
     radioProfileRegistry: { profiles: { k1k5v3: k1 } },
     LOGO_HEADER_SIZE: 8,
@@ -300,7 +303,7 @@ test('selects boot-logo storage from the detected radio profile', () => {
     context
   );
 
-  assert.equal(context.selectLogo({ runtimeProfile: k10 }).physicalBase, 0x211000);
+  assert.equal(context.selectLogo({ runtimeProfile: k10 }).physicalBase, 0x200000);
   assert.equal(context.selectLogo({ runtimeProfile: k1 }).physicalBase, 0x011000);
   assert.equal(context.selectLogo({ runtimeProfile: null }).physicalBase, 0x011000);
   assert.equal(context.transferSize(k10.logo), 1040);
@@ -553,6 +556,9 @@ test('checks installed apps against the detected Labs catalog', () => {
   assert.equal(context.slotCount('F4HWN Fusion v6.2.0'), 48);
   assert.equal(context.slotCount('F4HWN Fusion v6.99.0'), 48);
   assert.equal(context.slotCount('F4HWN Fusion v7.0'), 64);
+  assert.equal(context.slotCount('F4HWN Fusion v7.0', {
+    id: 'k10pro', storage: { appActiveSlotCount: 128 }
+  }), 128);
   assert.equal(context.slotCount('F4HWN Fusion v7.0.0'), 64);
   assert.equal(context.slotCount('F4HWN Fusion v7.1.0'), 64);
   assert.equal(context.slotCount('unknown firmware'), 16);
@@ -995,6 +1001,10 @@ test('keeps full external flash transfers responsive and retryable', () => {
   assert.match(helpers, /attempt <= retries/);
   assert.match(flashSource, /activeOperationName === 'dump-flash'/);
   assert.match(flashSource, /activeOperationName === 'restore-flash'/);
+  assert.match(flashSource, /externalFlashStorageForDevice\(devInfo\)/);
+  assert.match(flashSource, /const flashSize = storage\.externalFlashSize/);
+  assert.match(flashSource, /externalFlashSectorProtected\(sector, storage\)/);
+  assert.match(flashSource, /storage\.externalFlashDownloadName/);
 });
 
 test('uses sector CRC32 to skip matching flash and accelerate verification', () => {
@@ -1023,7 +1033,7 @@ test('uses the shared modal UI to confirm external flash restoration', () => {
   assert.doesNotMatch(flashSource, /window\.confirm\(t\('flashRestoreConfirm'\)\)/);
 });
 
-test('provides verified two-stage factory restore workflows for UV-K1 and UV-K5 V3', () => {
+test('provides verified two-stage factory restore workflows for K1, K5 V3 and K10 Pro', () => {
   assert.match(html, /class="nav-item nav-item-labs"[^>]+data-route="factory-reset"[^>]+data-tool-view="factory-reset"/);
   assert.match(html, /data-section-i18n="studio_nav_factory_reset"[\s\S]+data-i18n="studio_nav_labs_only"/);
   assert.match(html, /id="factory-reset-content"[^>]+role="region"/);
@@ -1031,18 +1041,20 @@ test('provides verified two-stage factory restore workflows for UV-K1 and UV-K5 
   assert.match(html, /class="factory-reset-actions"/);
   assert.match(html, /id="factoryResetK1Btn"[^>]+data-factory-reset-target="k1"/);
   assert.match(html, /id="factoryResetK5V3Btn"[^>]+data-factory-reset-target="k5v3"/);
+  assert.match(html, /id="factoryResetK10ProBtn"[^>]+data-factory-reset-target="k10pro"/);
   assert.match(html, /id="factoryResetModal"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(flashSource, /factoryResetButtons\.forEach\(button => \{ button\.disabled = busy \|\| !activeRadioSupports\('factoryRestore'\); \}\)/);
+  assert.match(flashSource, /factoryTargetSupportsActiveRadio\(button\.dataset\.factoryResetTarget\)/);
   assert.match(flashSource, /showFactoryResetModal\('unsupported', target\)/);
-  assert.match(flashSource, /const FACTORY_STATE_A = 0x100000/);
-  assert.match(flashSource, /const FACTORY_STATE_B = 0x101000/);
+  assert.match(flashSource, /deferredSectors: Object\.freeze\(\[0x100000, 0x101000\]\)/);
   assert.match(flashSource, /label: 'UV-K1'[\s\S]+K1_External_Flash_Factory_Reconstructed\.bin[\s\S]+quansheng\.k1\.stock\.firmware\.v7\.03\.01\.bin/);
   assert.match(flashSource, /label: 'UV-K5 V3'[\s\S]+K5V3_External_Flash_Factory_Reconstructed\.bin[\s\S]+quansheng\.k5v3\.stock\.firmware\.v7\.00\.11\.bin/);
-  assert.match(flashSource, /for \(let address = 0; address < FLASH_TOTAL_SIZE; address \+= FLASH_SECTOR_SIZE\)/);
-  assert.match(flashSource, /address === FLASH_CALIBRATION_SECTOR/);
-  assert.match(flashSource, /regularSectors\.concat\(\[FACTORY_STATE_A, FACTORY_STATE_B\]\)/);
-  assert.match(flashSource, /await restoreFactoryExternalFlash\(factoryFlash, devInfo\.timestamp, crcSupported\)/);
-  assert.match(flashSource, /fetchVerifiedBinary\(target\.flashUrl, FACTORY_FLASH_SIZE, target\.flashSha256\)/);
+  assert.match(flashSource, /label: 'UV-K10 Pro'[\s\S]+K10Pro_External_Flash_Factory_Reconstructed\.bin[\s\S]+quansheng\.uv-k10pro\.stock\.application\.bin/);
+  assert.match(flashSource, /deferredSectors: Object\.freeze\(\[0x2ea000, 0x2eb000\]\)/);
+  assert.match(flashSource, /address < storage\.externalFlashSize/);
+  assert.match(flashSource, /externalFlashSectorProtected\(address, storage\)/);
+  assert.match(flashSource, /regularSectors\.concat\(\[\.\.\.deferred\]/);
+  assert.match(flashSource, /await restoreFactoryExternalFlash\(factoryFlash, target, storage, devInfo\.timestamp, crcSupported\)/);
+  assert.match(flashSource, /fetchVerifiedBinary\(target\.flashUrl, target\.flashSize, target\.flashSha256\)/);
   assert.match(flashSource, /fetchVerifiedBinary\(target\.firmwareUrl, target\.firmwareSize, target\.firmwareSha256\)/);
   assert.match(flashSource, /await showFactoryResetModal\('dfu'\)/);
   assert.match(flashSource, /await flashFirmware\(stockFirmware, \{ count: false, offerChirpDriver: false \}\)/);
@@ -1053,12 +1065,14 @@ test('provides verified two-stage factory restore workflows for UV-K1 and UV-K5 
   assert.doesNotMatch(factoryWorkflow, /MSG_REBOOT/);
 });
 
-test('ships the verified UV-K1 and UV-K5 V3 factory recovery images', () => {
+test('ships the verified UV-K1, UV-K5 V3 and UV-K10 Pro factory recovery images', () => {
   const factoryFlash = fs.readFileSync(path.join(root, 'assets', 'factory', 'K1_External_Flash_Factory_Reconstructed.bin'));
   const factoryK5V3Flash = fs.readFileSync(path.join(root, 'assets', 'factory', 'K5V3_External_Flash_Factory_Reconstructed.bin'));
   const factoryLogo = fs.readFileSync(path.join(root, 'assets', 'factory', 'quansheng.stock.logo.png'));
   const stockFirmware = fs.readFileSync(path.join(root, 'assets', 'factory', 'quansheng.k1.stock.firmware.v7.03.01.bin'));
   const stockK5V3Firmware = fs.readFileSync(path.join(root, 'assets', 'factory', 'quansheng.k5v3.stock.firmware.v7.00.11.bin'));
+  const factoryK10Flash = fs.readFileSync(path.join(root, 'assets', 'factory', 'K10Pro_External_Flash_Factory_Reconstructed.bin'));
+  const stockK10Firmware = fs.readFileSync(path.join(root, 'assets', 'factory', 'quansheng.uv-k10pro.stock.application.bin'));
   const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 
   assert.equal(factoryFlash.length, 0x200000);
@@ -1088,6 +1102,11 @@ test('ships the verified UV-K1 and UV-K5 V3 factory recovery images', () => {
   assert.equal(sha256(stockFirmware), '55ec0daffc5668bdb41dcc118475d7e6e23ad953d70f57a9bca64a6202734ba0');
   assert.equal(stockK5V3Firmware.length, 71712);
   assert.equal(sha256(stockK5V3Firmware), 'f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb');
+  assert.equal(factoryK10Flash.length, 0x400000);
+  assert.equal(sha256(factoryK10Flash), 'e3049f7774440992f6149599b48b502394cf7fa4682220ecab6217923e5d1c75');
+  assert.ok(factoryK10Flash.subarray(0x020000, 0x021000).every(byte => byte === 0xff));
+  assert.equal(stockK10Firmware.length, 122880);
+  assert.equal(sha256(stockK10Firmware), '73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168');
 });
 
 test('provides an equivalent on-demand file protocol fallback', () => {
@@ -1099,7 +1118,9 @@ test('provides an equivalent on-demand file protocol fallback', () => {
     ['assets/factory/K1_External_Flash_Factory_Reconstructed.bin', 'K1_External_Flash_Factory_Reconstructed.bin'],
     ['assets/factory/K5V3_External_Flash_Factory_Reconstructed.bin', 'K5V3_External_Flash_Factory_Reconstructed.bin'],
     ['assets/factory/quansheng.k1.stock.firmware.v7.03.01.bin', 'quansheng.k1.stock.firmware.v7.03.01.bin'],
-    ['assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin', 'quansheng.k5v3.stock.firmware.v7.00.11.bin']
+    ['assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin', 'quansheng.k5v3.stock.firmware.v7.00.11.bin'],
+    ['assets/factory/K10Pro_External_Flash_Factory_Reconstructed.bin', 'K10Pro_External_Flash_Factory_Reconstructed.bin'],
+    ['assets/factory/quansheng.uv-k10pro.stock.application.bin', 'quansheng.uv-k10pro.stock.application.bin']
   ]) {
     const expected = fs.readFileSync(path.join(root, 'assets', 'factory', filename));
     const decoded = Buffer.from(context.window.UVStudioFactoryAssets[url], 'base64');
@@ -1249,6 +1270,8 @@ test('uses one consistent vocabulary for maintenance actions in every locale', (
     assert.equal('factoryResetBtn' in dictionary, false, `${file}: obsolete single-model action`);
     assert.ok(dictionary.factoryResetK1Btn, `${file}: UV-K1 factory action`);
     assert.ok(dictionary.factoryResetK5V3Btn, `${file}: UV-K5 V3 factory action`);
+    assert.ok(dictionary.factoryResetK10ProBtn, `${file}: UV-K10 Pro factory action`);
+    assert.match(dictionary.factoryResetWrongModel, /\{0\}[\s\S]*\{1\}/, `${file}: model mismatch placeholders`);
     [
       'factoryResetTitle',
       'factoryResetConfirm',

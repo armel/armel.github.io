@@ -66,9 +66,9 @@ const K10_CAL_PROTOCOL_VERSION = 1;
 const K10_CAL_TIMEOUT_MS = 2500;
 const K10_CAL_COMMIT_TIMEOUT_MS = 15000;
 
-// Full external SPI flash (PY25Q16, 2 MiB). Dumped by raw physical address in
-// 128-byte chunks (the firmware 0x0739 reply payload is capped at 128 bytes).
-const FLASH_TOTAL_SIZE = 0x200000;
+// Full external SPI flash. Its capacity and protected calibration sectors come
+// from the detected radio profile (2 MiB on K1/K5 V3, 4 MiB on K10 Pro).
+// Transfers use 128-byte chunks because the 0x0739 reply payload is capped.
 const FLASH_DUMP_CHUNK = 128;
 // Restore programs sector-by-sector: erase one 4 KiB sector, then write it in
 // 128-byte chunks (the firmware 0x073C command buffer caps the payload).
@@ -79,37 +79,93 @@ const FLASH_ERASE_TIMEOUT_MS = 3000;
 const FLASH_CRC_PROBE_TIMEOUT_MS = 1000;
 const FLASH_COMMAND_RETRIES = 3;
 const NAVIGATION_PROBE_TIMEOUT_MS = 1000;
-// Calibration is device-specific. Restore deliberately leaves its entire erase
-// sector untouched; the boot logo begins in the following sector at 0x011000.
-const FLASH_CALIBRATION_SECTOR = 0x010000;
-
-// Factory recovery assets for UV-K1 and UV-K5 V3. Every image is checked before
-// any sector is erased. The external images differ only in factory boot-message
-// line 2 (UV-K1 / UV-K5); calibration remains device-specific and untouched.
-const FACTORY_FLASH_SIZE = 0x200000;
-const FACTORY_STATE_A = 0x100000;
-const FACTORY_STATE_B = 0x101000;
+// Factory recovery assets. Every image is checked before any sector is erased.
+// Calibration remains device-specific and is always excluded by the profile.
 const FACTORY_TARGETS = Object.freeze({
   k1: Object.freeze({
     label: 'UV-K1',
+    profileId: 'k1k5v3',
     flashUrl: 'assets/factory/K1_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x200000,
     flashSha256: 'a2383aa050dc0963fee7b7c99692b8330d9455a6bbb2bb7498b2bba4174c9d55',
     firmwareUrl: 'assets/factory/quansheng.k1.stock.firmware.v7.03.01.bin',
     firmwareSize: 71268,
-    firmwareSha256: '55ec0daffc5668bdb41dcc118475d7e6e23ad953d70f57a9bca64a6202734ba0'
+    firmwareSha256: '55ec0daffc5668bdb41dcc118475d7e6e23ad953d70f57a9bca64a6202734ba0',
+    deferredSectors: Object.freeze([0x100000, 0x101000])
   }),
   k5v3: Object.freeze({
     label: 'UV-K5 V3',
+    profileId: 'k1k5v3',
     flashUrl: 'assets/factory/K5V3_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x200000,
     flashSha256: 'b85c8066a1b0885d1cf3e430533f45c9c8ea91c8b936a94aba99221fd1bff79b',
     firmwareUrl: 'assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin',
     firmwareSize: 71712,
-    firmwareSha256: 'f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb'
+    firmwareSha256: 'f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb',
+    deferredSectors: Object.freeze([0x100000, 0x101000])
+  }),
+  k10pro: Object.freeze({
+    label: 'UV-K10 Pro',
+    profileId: 'k10pro',
+    flashUrl: 'assets/factory/K10Pro_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x400000,
+    flashSha256: 'e3049f7774440992f6149599b48b502394cf7fa4682220ecab6217923e5d1c75',
+    firmwareUrl: 'assets/factory/quansheng.uv-k10pro.stock.application.bin',
+    firmwareSize: 122880,
+    firmwareSha256: '73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168',
+    deferredSectors: Object.freeze([0x2ea000, 0x2eb000])
   })
 });
 
+function externalFlashStorageForDevice(deviceInfo = null) {
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.active() ||
+    radioProfileRegistry?.profiles?.k1k5v3;
+  const storage = profile?.storage;
+  if (!Number.isInteger(storage?.externalFlashSize) ||
+      storage.externalFlashSize <= 0 ||
+      storage.externalFlashSize % FLASH_SECTOR_SIZE !== 0) {
+    throw new Error('External flash storage profile unavailable.');
+  }
+  return storage;
+}
+
+function externalFlashAcceptedSizes() {
+  return new Set(Object.values(radioProfileRegistry?.profiles || {})
+    .map(profile => profile?.storage?.externalFlashSize)
+    .filter(size => Number.isInteger(size) && size > 0));
+}
+
+function externalFlashExpectedSize() {
+  const active = radioProfileRegistry?.active();
+  return active?.storage?.externalFlashSize || null;
+}
+
+function externalFlashSizeLabel(size) {
+  return `${size / 0x100000} MiB`;
+}
+
+function externalFlashImageMatchesActiveRadio(data) {
+  if (!data) return false;
+  const expected = externalFlashExpectedSize();
+  return expected ? data.length === expected : externalFlashAcceptedSizes().has(data.length);
+}
+
+function externalFlashSectorProtected(address, storage) {
+  const end = address + FLASH_SECTOR_SIZE;
+  return (storage.protectedRanges || []).some(range =>
+    address < range.end && end > range.start
+  );
+}
+
+function factoryTargetSupportsActiveRadio(targetKey) {
+  if (!activeRadioSupports('factoryRestore')) return false;
+  const profile = radioProfileRegistry?.active();
+  const target = FACTORY_TARGETS[targetKey];
+  return Boolean(target && (!profile || target.profileId === profile.id));
+}
+
 // Boot logo format (mirrors firmware App/ui/welcome.c). The detected radio
-// profile selects its physical sector: 0x011000 on UV-K1/K5 V3, 0x211000 on
+// profile selects its physical sector: 0x011000 on UV-K1/K5 V3, 0x200000 on
 // UV-K10 Pro. Both are exposed by their firmware at EEPROM offset 0x00C000.
 //   [0x00..0x07] 8-byte magic header "F4HWNLGO"
 //   [0x08..0x407] 1024-byte bitmap, ST7565-native column-major LSB-top
@@ -240,7 +296,8 @@ const flashRestoreCancelBtn = document.getElementById('flashRestoreCancelBtn');
 const flashRestoreConfirmBtn = document.getElementById('flashRestoreConfirmBtn');
 const factoryResetK1Btn = document.getElementById('factoryResetK1Btn');
 const factoryResetK5V3Btn = document.getElementById('factoryResetK5V3Btn');
-const factoryResetButtons = [factoryResetK1Btn, factoryResetK5V3Btn].filter(Boolean);
+const factoryResetK10ProBtn = document.getElementById('factoryResetK10ProBtn');
+const factoryResetButtons = [factoryResetK1Btn, factoryResetK5V3Btn, factoryResetK10ProBtn].filter(Boolean);
 const factoryResetDescription = document.getElementById('factoryResetDescription');
 const factoryResetModal = document.getElementById('factoryResetModal');
 const factoryResetTitle = document.getElementById('factoryResetTitle');
@@ -483,15 +540,18 @@ function refreshLocalizedToolsState() {
   // Dump external flash labels
   const flashDumpDesc = document.getElementById('flashDumpDescription');
   const flashDumpDownloadText = document.getElementById('flashDumpDownloadText');
-  if (flashDumpDesc) flashDumpDesc.textContent = t('flashDumpDescription');
+  const externalFlashSize = externalFlashStorageForDevice().externalFlashSize;
+  const externalFlashSizeText = externalFlashSizeLabel(externalFlashSize);
+  if (flashDumpDesc) flashDumpDesc.textContent = t('flashDumpDescription', externalFlashSizeText);
   if (flashDumpBtn) flashDumpBtn.textContent = t('flashDumpBtn');
   if (flashDumpDownloadText) flashDumpDownloadText.textContent = t('flashDumpDownloadText');
   const flashRestoreDesc = document.getElementById('flashRestoreDescription');
-  if (flashRestoreDesc) flashRestoreDesc.textContent = t('flashRestoreDescription');
+  if (flashRestoreDesc) flashRestoreDesc.textContent = t('flashRestoreDescription', externalFlashSizeText);
   if (flashRestoreBtn) flashRestoreBtn.textContent = t('flashRestoreBtn');
   if (factoryResetDescription) factoryResetDescription.textContent = t('factoryResetDescription');
   if (factoryResetK1Btn) factoryResetK1Btn.textContent = t('factoryResetK1Btn');
   if (factoryResetK5V3Btn) factoryResetK5V3Btn.textContent = t('factoryResetK5V3Btn');
+  if (factoryResetK10ProBtn) factoryResetK10ProBtn.textContent = t('factoryResetK10ProBtn');
   if (labelFlashFileEl) labelFlashFileEl.textContent = t('labelFlashFile');
   if (flashFileButton) flashFileButton.textContent = t('fileChoose');
   if (flashFileName && !flashRestoreData) {
@@ -861,10 +921,14 @@ if (flashFileInput) {
     fr.onload = (ev) => {
       if (loadSeq !== flashRestoreLoadSeq) return;
       const buf = new Uint8Array(ev.target.result);
-      // The dump produces exactly 2 MiB; require the same so a partial or wrong
-      // file can never be written over the whole chip.
-      if (buf.length !== FLASH_TOTAL_SIZE) {
-        log(t('flashInvalidSize', buf.length), 'error');
+      const activeSize = externalFlashExpectedSize();
+      const acceptedSizes = externalFlashAcceptedSizes();
+      // Accept only complete images for a supported model. When a radio is
+      // already detected, its exact capacity is required immediately.
+      if ((activeSize && buf.length !== activeSize) ||
+          (!activeSize && !acceptedSizes.has(buf.length))) {
+        const expected = activeSize || [...acceptedSizes].sort((a, b) => a - b).join(' / ');
+        log(t('flashInvalidSize', expected, buf.length), 'error');
         flashFileInput.value = '';
         return;
       }
@@ -1164,10 +1228,13 @@ function updateActionButtons() {
   if (logoUploadBtn) logoUploadBtn.disabled = !serialSupported || busy || !logoBitmap || !activeRadioSupports('logoUpload');
   if (logoDumpBtn) logoDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('logoDump');
   if (flashDumpBtn) flashDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('externalFlash');
-  if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy || !flashRestoreData || !activeRadioSupports('externalFlash');
+  if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy ||
+    !externalFlashImageMatchesActiveRadio(flashRestoreData) || !activeRadioSupports('externalFlash');
   // Keep this entry point clickable when Web Serial is unavailable so the user
   // receives an explanation instead of a button that silently ignores clicks.
-  factoryResetButtons.forEach(button => { button.disabled = busy || !activeRadioSupports('factoryRestore'); });
+  factoryResetButtons.forEach(button => {
+    button.disabled = busy || !factoryTargetSupportsActiveRadio(button.dataset.factoryResetTarget);
+  });
   if (rfLogExportBtn) rfLogExportBtn.disabled = !serialSupported || busy;
   if (slotNameInput) slotNameInput.disabled = busy || !slotImage;
   if (slotWriteBtn) slotWriteBtn.disabled = !serialSupported || busy || !slotImage || !slotNameValid;
@@ -1202,7 +1269,10 @@ window.addEventListener('beforeunload', event => {
   event.returnValue = '';
 });
 
-window.addEventListener('uvstudio:radioprofiledetected', updateActionButtons);
+window.addEventListener('uvstudio:radioprofiledetected', () => {
+  refreshLocalizedToolsState();
+  updateActionButtons();
+});
 
 async function disconnect() {
   return toolsSerial.release('operation-complete');
@@ -2504,16 +2574,18 @@ async function fetchVerifiedBinary(url, expectedSize, expectedHash) {
   return data;
 }
 
-async function restoreFactoryExternalFlash(data, timestamp, crcSupported) {
+async function restoreFactoryExternalFlash(data, target, storage, timestamp, crcSupported) {
+  const deferred = new Set(target.deferredSectors || []);
   const regularSectors = [];
-  for (let address = 0; address < FLASH_TOTAL_SIZE; address += FLASH_SECTOR_SIZE) {
-    if (address === FLASH_CALIBRATION_SECTOR ||
-        address === FACTORY_STATE_A || address === FACTORY_STATE_B) continue;
+  for (let address = 0; address < storage.externalFlashSize; address += FLASH_SECTOR_SIZE) {
+    if (externalFlashSectorProtected(address, storage) || deferred.has(address)) continue;
     regularSectors.push(address);
   }
-  // These first two sectors also contain the Labs multiboot marker. Write them
-  // last so the running firmware remains bootable for as long as possible.
-  const sectors = regularSectors.concat([FACTORY_STATE_A, FACTORY_STATE_B]);
+  // State sectors are written last so the running multiboot metadata remains
+  // valid for as long as possible during the destructive operation.
+  const sectors = regularSectors.concat([...deferred].filter(address =>
+    address < storage.externalFlashSize && !externalFlashSectorProtected(address, storage)
+  ));
 
   log(t('flashCalibrationPreserved'), 'info');
 
@@ -2713,20 +2785,28 @@ async function runFactoryReset(targetKey) {
     await sleep(1000);
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    const storage = externalFlashStorageForDevice(devInfo);
+    const detectedProfile = devInfo.runtimeProfile || radioProfileRegistry?.active();
+    if (detectedProfile?.id !== target.profileId) {
+      throw new Error(t('factoryResetWrongModel', target.label, detectedProfile?.label || '?'));
+    }
+    if (storage.externalFlashSize !== target.flashSize) {
+      throw new Error(t('flashInvalidSize', storage.externalFlashSize, target.flashSize));
+    }
     if (!(await showFactoryResetModal('confirm', target))) return;
 
     progressContainer.style.display = 'block';
     updateProgress(0);
     log(t('factoryResetDownloading', target.label), 'info');
     const [factoryFlash, stockFirmware] = await Promise.all([
-      fetchVerifiedBinary(target.flashUrl, FACTORY_FLASH_SIZE, target.flashSha256),
+      fetchVerifiedBinary(target.flashUrl, target.flashSize, target.flashSha256),
       fetchVerifiedBinary(target.firmwareUrl, target.firmwareSize, target.firmwareSha256)
     ]);
     log(t('factoryResetAssetsReady'), 'success');
 
     const crcSupported = await detectExternalFlashCrcSupport(devInfo.timestamp);
     log(t('factoryResetRestoringExternal', target.label), 'info');
-    await restoreFactoryExternalFlash(factoryFlash, devInfo.timestamp, crcSupported);
+    await restoreFactoryExternalFlash(factoryFlash, target, storage, devInfo.timestamp, crcSupported);
     log(t('factoryResetExternalComplete', target.label), 'success');
 
     if (port) await disconnect();
@@ -2747,12 +2827,12 @@ async function runFactoryReset(targetKey) {
 
 factoryResetButtons.forEach(button => {
   button.addEventListener('click', () => {
-    if (!activeRadioSupports('factoryRestore')) return;
+    if (!factoryTargetSupportsActiveRadio(button.dataset.factoryResetTarget)) return;
     void runFactoryReset(button.dataset.factoryResetTarget);
   });
 });
 
-// ========== DUMP FULL EXTERNAL FLASH (2 MiB) ==========
+// ========== DUMP FULL EXTERNAL FLASH ==========
 if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
   if (!activeRadioSupports('externalFlash')) return;
   const operation = beginToolsOperation('dump-flash', false);
@@ -2766,15 +2846,17 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
 
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    const storage = externalFlashStorageForDevice(devInfo);
+    const flashSize = storage.externalFlashSize;
     progressContainer.style.display = 'block';
     updateProgress(0);
     log(t('dumpingFlash'), 'info');
 
-    const dumpedData = new Uint8Array(FLASH_TOTAL_SIZE);
+    const dumpedData = new Uint8Array(flashSize);
 
-    for (let addr = 0; addr < FLASH_TOTAL_SIZE; addr += FLASH_DUMP_CHUNK) {
-      const len = Math.min(FLASH_DUMP_CHUNK, FLASH_TOTAL_SIZE - addr);
-      updateProgress(Math.round((addr / FLASH_TOTAL_SIZE) * 100));
+    for (let addr = 0; addr < flashSize; addr += FLASH_DUMP_CHUNK) {
+      const len = Math.min(FLASH_DUMP_CHUNK, flashSize - addr);
+      updateProgress(Math.round((addr / flashSize) * 100));
 
       dumpedData.set(await readExternalFlashChunk(addr, len, devInfo.timestamp), addr);
     }
@@ -2786,7 +2868,7 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
     if (flashDumpDownloadUrl) URL.revokeObjectURL(flashDumpDownloadUrl);
     flashDumpDownloadUrl = URL.createObjectURL(blob);
     flashDumpLink.href = flashDumpDownloadUrl;
-    flashDumpLink.download = 'external-flash.bin';
+    flashDumpLink.download = storage.externalFlashDownloadName || 'external-flash.bin';
     if (flashDumpDownload) flashDumpDownload.style.display = 'flex';
     log(t('flashDumpSaved'), 'success');
 
@@ -2816,6 +2898,11 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
 
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    const storage = externalFlashStorageForDevice(devInfo);
+    if (flashRestoreData.length !== storage.externalFlashSize) {
+      log(t('flashInvalidSize', storage.externalFlashSize, flashRestoreData.length), 'error');
+      return;
+    }
     // Destructive: rewriting the external flash replaces the logo, settings,
     // firmware slots and multiboot state. Device-specific calibration is skipped.
     // Asked only once the firmware is known to support the restore.
@@ -2832,7 +2919,7 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
     for (let sector = 0; sector < total; sector += FLASH_SECTOR_SIZE) {
       updateProgress(Math.round((sector / total) * 100));
 
-      if (sector === FLASH_CALIBRATION_SECTOR) {
+      if (externalFlashSectorProtected(sector, storage)) {
         log(t('flashCalibrationPreserved'), 'info');
         continue;
       }
@@ -4465,7 +4552,7 @@ const APP_ERASE_EXACT = 1;        // discard target settings when restoring a co
 
 // Old K1/K5 runtime replies do not carry a model identity. They deliberately
 // retain the historical K1 profile as their fallback; an explicit K10 runtime
-// identity selects its +2 MiB Apps region before any physical/raw access.
+// identity selects its compacted Apps region before any physical/raw access.
 let appStorageProfile = radioProfileRegistry?.profiles?.k1k5v3 || null;
 function appSelectStorageProfile(deviceInfo) {
   const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.profiles?.k1k5v3;
@@ -4533,7 +4620,9 @@ function appFirmwareVersionFromName(name) {
   return version.split('.').concat('0', '0').slice(0, 3).join('.');
 }
 
-function appSlotCountForFirmware(name) {
+function appSlotCountForFirmware(name, profile) {
+  const profileCount = profile?.storage?.appActiveSlotCount;
+  if (Number.isInteger(profileCount) && profileCount > 0) return profileCount;
   const version = appFirmwareVersionFromName(name);
   if (!version) return APP_LEGACY_SLOT_COUNT;
   if (appCompareVersions(version, '7.0.0') >= 0) return APP_SLOT_COUNT;
@@ -5221,7 +5310,7 @@ async function appRefreshFlow() {
       if (appManagerCompatibility) appManagerCompatibility.textContent = t('appManagerCheckingCompatibility');
       const firmwareVersion = appFirmwareVersionFromName(fw.name);
       appCurrentFirmwareName = fw.name || '';
-      appSetSlotCount(appSlotCountForFirmware(fw.name));
+      appSetSlotCount(appSlotCountForFirmware(fw.name, fw.runtimeProfile));
       if (firmwareVersion !== appCurrentFirmwareVersion) {
         appCurrentFirmwareVersion = firmwareVersion;
         appCompatibilityKnown = false;

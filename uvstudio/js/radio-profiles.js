@@ -4,6 +4,39 @@
 ;(function () {
     "use strict";
 
+    const k10Storage = Object.freeze({
+        externalFlashSize: 0x400000,
+        externalFlashDownloadName: "uv-k10pro-external-flash.bin",
+        managedRegionBase: 0x200000,
+        bootLogoBase: 0x200000,
+        bootLogoSize: 0x001000,
+        rxtxLogBase: 0x201000,
+        rxtxLogSize: 0x008000,
+        alignmentBase: 0x209000,
+        alignmentSize: 0x001000,
+        firmwareSlotBase: 0x20a000,
+        firmwareSlotStride: 0x020000,
+        firmwareSlotCount: 5,
+        configBankBase: 0x2aa000,
+        configBankStride: 0x010000,
+        configBankCount: 4,
+        stateBase: 0x2ea000,
+        stateSectorSize: 0x001000,
+        stateCopyCount: 2,
+        appRegionBase: 0x2ec000,
+        appActiveSlotCount: 128,
+        appSlotCapacity: 128,
+        appSlotStride: 0x002000,
+        assetRegionBase: 0x3ec000,
+        assetSlotSize: 0x004000,
+        assetSlotCount: 5,
+        // Preserve the complete 4 KiB RFPARA erase sector. Only the dedicated,
+        // journalled calibration restore may write it.
+        protectedRanges: Object.freeze([
+            Object.freeze({ start: 0x020000, end: 0x021000 })
+        ])
+    });
+
     const profiles = Object.freeze({
         k1k5v3: Object.freeze({
             id: "k1k5v3",
@@ -27,6 +60,7 @@
             }),
             storage: Object.freeze({
                 externalFlashSize: 0x200000,
+                externalFlashDownloadName: "external-flash.bin",
                 appRegionBase: 0x102000,
                 protectedRanges: Object.freeze([
                     Object.freeze({ start: 0x010000, end: 0x011000 })
@@ -89,24 +123,14 @@
                     writeAck: 0x02c2
                 })
             }),
-            storage: Object.freeze({
-                externalFlashSize: 0x400000,
-                // Fusion keeps the K1/K5 layout but moves its shared regions
-                // into the upper half of the 4 MiB BY25Q32 (+0x200000).
-                appRegionBase: 0x302000,
-                // RFPARA occupies 0x020000..0x0221ff. Protect every erase
-                // sector touched by it; only the journalled restore may write it.
-                protectedRanges: Object.freeze([
-                    Object.freeze({ start: 0x020000, end: 0x023000 })
-                ])
-            }),
+            storage: k10Storage,
             logo: Object.freeze({
                 transport: "eeprom",
                 formatId: 1,
                 // Fusion maps the historical 16-bit EEPROM window onto the
-                // K10 logo sector in the upper half of its 4 MiB flash.
+                // first sector of the compact K10 managed region.
                 logicalOffset: 0x00c000,
-                physicalBase: 0x211000,
+                physicalBase: k10Storage.bootLogoBase,
                 headerSize: 0x08,
                 bitmapSize: 0x0400,
                 chunkSize: 0x10,
@@ -118,8 +142,8 @@
                 transport: "k10-rfpara",
                 formatId: 2,
                 physicalBase: 0x020000,
-                size: 0x002200,
-                sectorSpan: 0x003000,
+                size: 0x001000,
+                sectorSpan: 0x001000,
                 chunkSize: 0x80,
                 downloadName: "uv-k10pro-calibration.dat",
                 descriptionKey: "dumpDescription",
@@ -131,8 +155,8 @@
                 calibrationRestore: true,
                 logoDump: true,
                 logoUpload: true,
-                externalFlash: false,
-                factoryRestore: false
+                externalFlash: true,
+                factoryRestore: true
             })
         })
     });

@@ -36,15 +36,15 @@ test('keeps K10 RFPARA backups raw, editable and model-selectable by size', () =
   const format = loadPackage();
   const profile = {
     id: 'k10pro', runtimeModelId: 2,
-    calibration: { size: 0x2200, formatId: 2, physicalBase: 0x20000 }
+    calibration: { size: 0x1000, formatId: 2, physicalBase: 0x20000 }
   };
-  const payload = Uint8Array.from({ length: 0x2200 }, (_, index) => index & 0xff);
+  const payload = Uint8Array.from({ length: 0x1000 }, (_, index) => index & 0xff);
   const file = format.create(profile, payload);
   file[0] ^= 0x5a;
   file[file.length - 1] ^= 0xa5;
   const parsed = format.parse(file);
 
-  assert.equal(file.length, 0x2200);
+  assert.equal(file.length, 0x1000);
   assert.equal(parsed.legacy, false);
   assert.equal(parsed.raw, true);
   assert.equal(parsed.modelId, 2);
@@ -56,6 +56,6 @@ test('keeps K10 RFPARA backups raw, editable and model-selectable by size', () =
 
 test('rejects calibration files that are not one of the two raw .dat sizes', () => {
   const format = loadPackage();
-  assert.throws(() => format.parse(new Uint8Array(0x2200 + 32)), /Unknown calibration backup format/);
+  assert.throws(() => format.parse(new Uint8Array(0x1000 + 32)), /Unknown calibration backup format/);
   assert.throws(() => format.parse(new Uint8Array(1024)), /Unknown calibration backup format/);
 });
