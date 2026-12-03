@@ -422,7 +422,7 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=74/);
-  assert.match(html, /js\/flash\.js\?v=113/);
+  assert.match(html, /js\/flash\.js\?v=123/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -633,7 +633,7 @@ test('exposes the responsive sidebar toggle to assistive technologies', () => {
 
 test('groups paired maintenance actions into resource views', () => {
   const views = [...html.matchAll(/data-tool-view="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(views, ['flash', 'slots', 'apps', 'external-flash', 'factory-reset', 'calibration', 'logo', 'rf-log']);
+  assert.deepEqual(views, ['flash', 'slots', 'apps', 'external-flash', 'gps-map', 'factory-reset', 'calibration', 'logo', 'rf-log']);
   views.forEach(view => assert.match(html, new RegExp(`id="${view}-content"`)));
   ['dump', 'restore', 'logo-upload', 'logo-dump', 'flash-dump', 'flash-restore'].forEach(action => {
     assert.match(html, new RegExp(`id="${action}-content"[^>]+data-action-panel=`));
@@ -795,7 +795,7 @@ test('adapts tool badges to the connected firmware generation', () => {
 
 test('detects the firmware profile when Live Viewer owns the serial port', () => {
   assert.match(html, /js\/runtime-protocol\.js\?v=2/);
-  assert.match(html, /js\/k5viewer\.js\?v=41/);
+  assert.match(html, /js\/k5viewer\.js\?v=42/);
   assert.match(viewerSource, /PROFILE_MSG_DEVICE_INFO_REQUEST = 0x0514/);
   assert.match(viewerSource, /PROFILE_MSG_APP_INFO = 0x0730/);
   assert.match(viewerSource, /PROFILE_MSG_EXTERNAL_FLASH_READ = 0x0738/);
@@ -1898,7 +1898,7 @@ test('shows each catalog app screenshot in the Live Viewer colors, with a persis
   // Its shortcuts (G, O, B, W, I change those colors) only act on the viewer
   // screen or from its detached keypad, never from the Apps view.
   assert.match(viewerSource, /if \(viewerPane && !viewerPane\.classList\.contains\('active'\) && document\.contains\(k1Keyboard\)\) return;/);
-  assert.match(toolsCss, /\.app-catalog-screen-pixels\s*\{[^}]*max-width:\s*384px[^}]*aspect-ratio:\s*12 \/ 7/s);
+  assert.match(toolsCss, /\.app-catalog-screen-pixels\s*\{[^}]*max-width:\s*384px[^}]*aspect-ratio:\s*var\(--k5-lcd-aspect, 12 \/ 7\)/s);
   assert.match(appCatalogSource, /const APP_SCREEN_CELL_W = 6;\s*const APP_SCREEN_CELL_H = 7;/);
   assert.match(toolsCss, /\.app-catalog-screen\s*\{[^}]*background:\s*var\(--k5-lcd-bg, #e5e0ec\)/s);
   assert.match(toolsCss, /\.app-catalog-cards\.hide-screens \.app-catalog-screen \{ display: none; \}/);

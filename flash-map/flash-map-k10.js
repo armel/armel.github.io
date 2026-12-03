@@ -13,7 +13,7 @@
 
 const FLASH_MAP_K10 = {
   meta: {
-    updated: "2026-12-02",
+    updated: "2026-12-03",
     flashSize: 0x400000,
     eraseSize: 0x1000,
     programSize: 0x100,
@@ -34,7 +34,8 @@ const FLASH_MAP_K10 = {
     { id: "calibration", start: 0x020000, end: 0x020FFF, kind: "cal", target: "calibration", short: { fr: "Cal", en: "Cal" } },
     { id: "stock-aprs", start: 0x021000, end: 0x04FFFF, kind: "stock", target: "stock-data", short: { fr: "Stock APRS", en: "Stock APRS" } },
     { id: "stock-res", start: 0x050000, end: 0x0A5FFF, kind: "stock", target: "stock-data", short: { fr: "Stock polices", en: "Stock fonts" } },
-    { id: "stock-free", start: 0x0A6000, end: 0x1FFFFF, kind: "free", target: "unused", short: { fr: "Vide (stock)", en: "Empty (stock)" } },
+    { id: "stock-free", start: 0x0A6000, end: 0x15FFFF, kind: "free", target: "unused", short: { fr: "Vide (stock)", en: "Empty (stock)" } },
+    { id: "gps-map", start: 0x160000, end: 0x1FFFFF, kind: "shared", target: "gps-map", short: { fr: "Carte GPS", en: "GPS map" } },
     { id: "logo", start: 0x200000, end: 0x200FFF, kind: "shared", target: "logo", short: { fr: "Logo", en: "Logo" } },
     { id: "log", start: 0x201000, end: 0x208FFF, kind: "log", target: "rxtx-log", short: { fr: "Log", en: "Log" } },
     { id: "alignment", start: 0x209000, end: 0x209FFF, kind: "free", target: "unused", short: { fr: "Align.", en: "Align." } },
@@ -222,13 +223,22 @@ const FLASH_MAP_K10 = {
       note: { fr: "Allocation cible officielle : les cinq zones d’assets terminent la Flash externe. Le firmware K10 devra utiliser ces nouvelles adresses ; le pack doit toujours venir de la même build que le firmware (build-id), sinon l’écran reste vide.", en: "Official target allocation: the five asset areas end the external Flash. The K10 firmware must be updated to use these new addresses; the pack must still come from the same build as the firmware (build-id), otherwise the screen stays blank." },
     },
     {
+      id: "gps-map", wide: true, range: [0x160000, 0x1FFFFF],
+      title: { fr: "Carte GPS hors ligne", en: "Offline GPS map" },
+      rows: [
+        [0x160000, 0x160FFF, { fr: "En-tête UVMP v5 : CRC, centre et index des cinq niveaux", en: "UVMP v5 header: CRC, centre and five-level index" }],
+        [0x161000, 0x1FFFFF, { fr: "Dalles bitmap ST7565 contiguës : 10 m, 20 m, 50 m, 100 m et 250 m par pixel", en: "Contiguous ST7565 bitmap tiles: 10 m, 20 m, 50 m, 100 m and 250 m per pixel" }],
+      ],
+      note: { fr: "Zone de 640 Kio dans la partie vide du dump stock. UV Studio écrit les cinq niveaux ensemble et valide chaque secteur avant de publier l’en-tête.", en: "640 KiB area inside the blank part of the stock dump. UV Studio writes all five levels together and verifies every sector before committing the header." },
+    },
+    {
       id: "unused", multiRange: true, range: [0x0A6000, 0x209FFF],
       title: { fr: "Zones non attribuées", en: "Unallocated areas" },
       rows: [
-        [0x0A6000, 0x1FFFFF, { fr: "Vide dans le dump stock, non utilisé par F4HWN", en: "Blank in the stock dump, not used by F4HWN" }],
+        [0x0A6000, 0x15FFFF, { fr: "Vide dans le dump stock, non utilisé par F4HWN", en: "Blank in the stock dump, not used by F4HWN" }],
         [0x209000, 0x209FFF, { fr: "Un secteur réservé pour aligner les slots d’apps sur 8 Kio", en: "One sector reserved to align app slots to 8 KiB" }],
       ],
-      note: { fr: "Deux zones non contiguës, 1388 Kio au total. Dans la moitié supérieure, un seul secteur de 4 Kio reste réservé pour obtenir une base Apps alignée sur 8 Kio ; les trous vides de la zone stock (0x010000-0x0A5FFF) restent au firmware d’origine.", en: "Two non-contiguous areas, 1388 KiB in total. In the upper half, only one 4 KiB sector remains reserved to obtain an 8-KiB-aligned app base; blank holes in the stock area (0x010000-0x0A5FFF) remain assigned to the factory firmware." },
+      note: { fr: "Deux zones non contiguës, 748 Kio au total. Dans la moitié supérieure, un seul secteur de 4 Kio reste réservé pour obtenir une base Apps alignée sur 8 Kio ; les trous vides de la zone stock (0x010000-0x0A5FFF) restent au firmware d’origine.", en: "Two non-contiguous areas, 748 KiB in total. In the upper half, only one 4 KiB sector remains reserved to obtain an 8-KiB-aligned app base; blank holes in the stock area (0x010000-0x0A5FFF) remain assigned to the factory firmware." },
     },
   ],
 };

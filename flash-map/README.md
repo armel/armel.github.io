@@ -10,8 +10,9 @@ selects either:
 The UV-K1 / UV-K5 V3 map keeps the coordinated Sonic 4K allocation. F4HWN
 stops at `0x1DDFFF`, and Sonic 4K owns `0x1DE000` through `0x1FFFFF`.
 
-The UV-K10 Pro map has no Sonic area. Its upper 2 MiB half is compacted instead
-of reproducing the gaps of the UV-K1 map:
+The UV-K10 Pro map has no Sonic area. The blank end of its stock half reserves
+the offline GPS map at `0x160000`–`0x1FFFFF` (640 KiB, five zoom levels).
+Its upper 2 MiB half is compacted instead of reproducing the UV-K1 gaps:
 
 - boot logo: `0x200000`–`0x200FFF`;
 - RX/TX log: `0x201000`–`0x208FFF`;

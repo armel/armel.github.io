@@ -1712,7 +1712,7 @@ display: none !important;
   display: block;
   width: 100%;
   max-width: 384px;
-  aspect-ratio: 12 / 7;
+  aspect-ratio: var(--k5-lcd-aspect, 12 / 7);
 }
 #pane-tools .app-catalog-screen.is-empty .app-catalog-screen-pixels {
   display: grid;

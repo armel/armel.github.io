@@ -264,6 +264,9 @@ function toggleTheme() {
 function updateCanvasSize() {
     canvas.width = WIDTH * (pixelSize - 1);
     canvas.height = HEIGHT * pixelSize;
+    document.documentElement.style.setProperty(
+        '--k5-lcd-aspect', `${canvas.width} / ${canvas.height}`
+    );
     startLcdAnimation();
 }
 

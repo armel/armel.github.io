@@ -174,6 +174,14 @@ test('adds presentation metadata without changing the app binary format', () => 
     descriptionKey: 'appDescription_geonav',
     author: 'armel'
   });
+  assert.deepEqual(catalog.appDetails('GPSMap.app'), {
+    id: 'gpsmap',
+    category: 'tools',
+    description: 'Browse offline maps installed from UVStudio, with five zoom levels and smooth keypad navigation.',
+    descriptionKey: 'appDescription_gpsmap',
+    author: 'armel',
+    label: 'GPS Map'
+  });
   assert.deepEqual(catalog.appDetails('QRMap.app'), {
     id: 'qrmap',
     category: 'tools',
@@ -249,7 +257,7 @@ test('compares app versions numerically and treats a release as newer than its p
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
   [
     'acarsrx', 'aisrx', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
-    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'epirb406', 'flashmap', 'foxhunt', 'hellmaze', 'minesweeper',
+    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'epirb406', 'flashmap', 'foxhunt', 'gpsmap', 'hellmaze', 'minesweeper',
     'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
@@ -268,7 +276,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['foxhunt', 'geonav', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam'].forEach(id => {
+  ['foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.
