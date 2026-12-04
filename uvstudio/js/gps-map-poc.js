@@ -4,8 +4,8 @@
 
     const planApi = window.UVStudioGPSMapPlan;
     const packageApi = window.UVStudioGPSMapPackage;
+    const regionApi = window.UVStudioGPSMapRegion;
     const TILE_ENDPOINT = "https://a.tile.openstreetmap.fr/osmfr";
-    const VECTOR_ENDPOINT = "https://ovp.dresel.systems/api/interpreter";
     // Exact 3x5 glyphs used by Fusion's gFont3x5 asset (columns, low bit on top).
     const FONT_3X5 = Object.freeze({
         " ": [0x00, 0x00, 0x00], "'": [0x00, 0x03, 0x00], "-": [0x04, 0x04, 0x04],
@@ -26,7 +26,7 @@
     const canvas = document.getElementById("gpsMapCanvas");
     const previewElement = document.getElementById("gpsRadioPreview");
     const previewCanvas = document.getElementById("gpsRadioPreviewCanvas");
-    if (!planApi || !packageApi || !canvas || !previewElement || !previewCanvas) return;
+    if (!planApi || !packageApi || !regionApi || !canvas || !previewElement || !previewCanvas) return;
 
     const elements = {
         latitude: document.getElementById("gpsMapLatitude"),
@@ -311,11 +311,13 @@ ${amenities}
         }
 
         async loadFeaturesForBounds(bounds, key, metersPerPixel) {
-            if (this.cache.has(key)) return this.cache.get(key);
+            const region = regionApi.regionForBounds(bounds);
+            const cacheKey = `${region}/${key}`;
+            if (this.cache.has(cacheKey)) return this.cache.get(cacheKey);
 
             this.controller?.abort();
             this.controller = new AbortController();
-            const promise = fetch(VECTOR_ENDPOINT, {
+            const promise = fetch(regionApi.endpointForRegion(region), {
                 method: "POST",
                 headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
                 body: new URLSearchParams({ data: this.makeQuery(bounds, metersPerPixel) }),
@@ -336,12 +338,12 @@ ${amenities}
                 }
                 return element;
             }));
-            this.cache.set(key, promise);
+            this.cache.set(cacheKey, promise);
             if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value);
             try {
                 return await promise;
             } catch (error) {
-                this.cache.delete(key);
+                this.cache.delete(cacheKey);
                 throw error;
             }
         }

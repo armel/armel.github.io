@@ -7,6 +7,7 @@ const test = require('node:test');
 
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'js', 'gps-map-poc.js'), 'utf8');
+const regionSource = fs.readFileSync(path.join(root, 'js', 'gps-map-region.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'css', 'gps-map.css'), 'utf8');
 
@@ -59,7 +60,15 @@ test('uses the public OSM France basemap instead of the blocked OSMF tile servic
 });
 
 test('draws the ST7565 preview from selected vector features instead of thresholding raster tiles', () => {
-  assert.match(source, /https:\/\/ovp\.dresel\.systems\/api\/interpreter/);
+  assert.match(regionSource, /https:\/\/ovp\.dresel\.systems\/api\/interpreter/);
+  assert.match(regionSource, /api-na\/interpreter/);
+  assert.match(regionSource, /api-ca\/interpreter/);
+  assert.match(regionSource, /api-sa\/interpreter/);
+  assert.match(regionSource, /api-as\/interpreter/);
+  assert.match(regionSource, /api-af\/interpreter/);
+  assert.match(regionSource, /api-oc\/interpreter/);
+  assert.match(source, /regionApi\.regionForBounds\(bounds\)/);
+  assert.match(source, /fetch\(regionApi\.endpointForRegion\(region\)/);
   assert.match(source, /way\["highway"/);
   assert.match(source, /way\["waterway"\]/);
   assert.match(source, /class VectorPreview/);
@@ -73,7 +82,8 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /denseRoadNetwork/);
   assert.match(source, /importantPaths/);
   assert.match(source, /simplify\(/);
-  assert.match(html, /gps-map-poc\.js\?v=17/);
+  assert.match(html, /gps-map-region\.js\?v=1/);
+  assert.match(html, /gps-map-poc\.js\?v=18/);
   assert.match(html, /<strong>10<\/strong><small>m\/px<\/small>/);
 });
 
