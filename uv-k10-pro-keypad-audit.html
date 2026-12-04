@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Audit comparatif de la sérigraphie et du clavier des Quansheng UV-K10 Pro et UV-K1, avec les conséquences pour le port du firmware F4HWN.">
+  <meta name="theme-color" content="#101827">
+  <title>Audit du clavier UV-K10 Pro · F4HWN</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-soft: #eef3f8;
+      --text: #152033;
+      --muted: #59677a;
+      --border: #dce3ec;
+      --accent: #1687c8;
+      --accent-dark: #096da7;
+      --accent-soft: #e8f5fc;
+      --success: #17895d;
+      --success-soft: #e9f8f1;
+      --warning: #b76b06;
+      --warning-soft: #fff5df;
+      --danger: #be3b45;
+      --danger-soft: #fff0f1;
+      --shadow: 0 18px 50px rgb(22 37 58 / .09);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 8% 0%, rgb(22 135 200 / .11), transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    a { color: var(--accent-dark); }
+    code {
+      padding: .12em .36em;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font: .9em ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+    .page { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+
+    .hero { padding: 72px 0 38px; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 15px;
+      color: var(--accent-dark);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before { content: ""; width: 22px; height: 3px; border-radius: 2px; background: var(--accent); }
+    h1 { max-width: 880px; margin: 0; font-size: clamp(36px, 7vw, 68px); line-height: 1.03; letter-spacing: -.045em; }
+    .lede { max-width: 820px; margin: 22px 0 0; color: var(--muted); font-size: clamp(18px, 2.4vw, 22px); line-height: 1.55; }
+    .meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 25px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgb(255 255 255 / .68);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+    .badge.pending::before { background: var(--warning); }
+
+    .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 8px 0 42px; }
+    .metric { padding: 23px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    .metric strong { display: block; color: var(--accent-dark); font-size: 34px; line-height: 1; letter-spacing: -.035em; }
+    .metric span { display: block; margin-top: 9px; color: var(--muted); font-size: 14px; }
+
+    main { padding-bottom: 72px; }
+    section { margin-top: 28px; padding: 30px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    section > :first-child { margin-top: 0; }
+    section > :last-child { margin-bottom: 0; }
+    h2 { margin: 0 0 12px; font-size: clamp(24px, 3vw, 32px); line-height: 1.2; letter-spacing: -.025em; }
+    h3 { margin: 27px 0 8px; font-size: 19px; line-height: 1.3; }
+    p { margin: 0 0 16px; color: var(--muted); }
+    .verdict { border-left: 5px solid var(--danger); background: linear-gradient(110deg, var(--danger-soft), var(--surface) 44%); }
+    .verdict strong { color: var(--text); }
+
+    .table-wrap { margin-top: 20px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; min-width: 720px; border-collapse: collapse; background: var(--surface); font-size: 14px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-soft); color: var(--text); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+    tr:last-child td { border-bottom: 0; }
+    td:first-child { width: 90px; color: var(--text); font-weight: 800; }
+    td:nth-child(2), td:nth-child(3) { color: var(--text); font-weight: 650; }
+    .same { color: var(--success); font-weight: 750; }
+    .moved { color: var(--warning); font-weight: 750; }
+    .changed { color: var(--danger); font-weight: 750; }
+
+    .callout { margin: 22px 0 0; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border)); border-radius: 11px; background: var(--warning-soft); color: var(--muted); }
+    .callout strong { color: var(--text); }
+    .callout.danger { border-color: color-mix(in srgb, var(--danger) 32%, var(--border)); background: var(--danger-soft); }
+
+    .mapping { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 22px 0; }
+    .key {
+      min-height: 94px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 13px;
+      border: 1px solid #273546;
+      border-radius: 12px;
+      background: linear-gradient(155deg, #263445, #121b27);
+      color: #fff;
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 5px 12px rgb(15 23 42 / .16);
+    }
+    .key b { font-size: 26px; line-height: 1; }
+    .key span { margin-top: 7px; color: #62c6ff; font-size: 13px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+    .key small { margin-top: 3px; color: #a9b5c3; font-size: 11px; }
+    .key.extra { border-color: color-mix(in srgb, var(--accent) 70%, #273546); }
+
+    .steps { display: grid; gap: 12px; margin: 20px 0 0; padding: 0; list-style: none; counter-reset: step; }
+    .steps li { position: relative; min-height: 48px; padding: 4px 0 4px 56px; color: var(--muted); counter-increment: step; }
+    .steps li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-weight: 850;
+    }
+    .steps strong { color: var(--text); }
+
+    .sources ul { margin: 12px 0 0; padding-left: 20px; color: var(--muted); }
+    .sources li { margin: 8px 0; }
+    footer { padding: 0 0 38px; color: var(--muted); font-size: 12px; text-align: center; }
+
+    @media (max-width: 760px) {
+      .hero { padding-top: 46px; }
+      .summary-grid { grid-template-columns: 1fr; }
+      section { padding: 22px 18px; }
+      .mapping { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1622;
+        --surface: #172230;
+        --surface-soft: #202d3d;
+        --text: #edf4fb;
+        --muted: #aab8c8;
+        --border: #2e3c4d;
+        --accent: #4bbcff;
+        --accent-dark: #71c9fb;
+        --accent-soft: #13334a;
+        --success: #4fd49b;
+        --success-soft: #15362c;
+        --warning: #f5ad45;
+        --warning-soft: #3a2b17;
+        --danger: #ff7b83;
+        --danger-soft: #3e2228;
+        --shadow: 0 18px 50px rgb(0 0 0 / .24);
+      }
+      body { background: radial-gradient(circle at 8% 0%, rgb(75 188 255 / .12), transparent 28rem), var(--bg); }
+      .badge { background: rgb(23 34 48 / .74); }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero page">
+    <div class="eyebrow">Audit clavier · 4 décembre 2026</div>
+    <h1>UV-K10 Pro face à l’UV-K1&nbsp;: le clavier change vraiment</h1>
+    <p class="lede">La sérigraphie du K10 Pro ne correspond pas à la table de raccourcis du K1. Le déplacement de la puissance de <code>6</code> vers <code>7</code> n’est qu’un cas parmi plusieurs.</p>
+    <div class="meta" aria-label="Niveau de confirmation">
+      <span class="badge">Sérigraphie confirmée par comparaison photo</span>
+      <span class="badge">Matrice confirmée au banc</span>
+      <span class="badge pending">Gestes du firmware stock à compléter</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="summary-grid" aria-label="Résumé chiffré">
+      <div class="metric"><strong>10/12</strong><span>touches du pavé changent visuellement de fonction secondaire</span></div>
+      <div class="metric"><strong>3</strong><span>nouvelles touches dédiées&nbsp;: A/B, V/M et Band</span></div>
+      <div class="metric"><strong>1</strong><span>table de raccourcis spécifique au K10 Pro est nécessaire</span></div>
+    </div>
+
+    <section class="verdict">
+      <h2>Verdict</h2>
+      <p><strong>Le clavier du K10 Pro n’est pas un clavier de K1 simplement agrandi.</strong> Les codes numériques doivent rester identiques pour la saisie des fréquences et le DTMF, mais leurs actions secondaires doivent être redéfinies selon le modèle.</p>
+      <p>Sans cette couche spécifique, le firmware peut fonctionner électriquement tout en déclenchant des fonctions qui contredisent la sérigraphie.</p>
+    </section>
+
+    <section>
+      <h2>Comparaison touche par touche</h2>
+      <p>Seules <code>4/FC</code> et <code>9/Call</code> restent strictement identiques dans le pavé numérique.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Position</th><th>UV-K1</th><th>UV-K10 Pro</th><th>Diagnostic</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>Band</td><td>Sql</td><td><span class="moved">Band devient dédié</span> ; SQL apparaît.</td></tr>
+            <tr><td>2</td><td>A/B</td><td>Msg</td><td><span class="moved">A/B devient dédié</span> ; les messages apparaissent.</td></tr>
+            <tr><td>3</td><td>V/M</td><td>Mod</td><td><span class="moved">V/M devient dédié</span> ; la modulation apparaît.</td></tr>
+            <tr><td>4</td><td>FC</td><td>FC</td><td><span class="same">Inchangé.</span></td></tr>
+            <tr><td>5</td><td>WX</td><td>Ser</td><td><span class="changed">Changé.</span> SER était associé à <code>F+*</code> sur le K1.</td></tr>
+            <tr><td>6</td><td>H/L</td><td>WX</td><td><span class="moved">WX se déplace de 5 vers 6.</span></td></tr>
+            <tr><td>7</td><td>VOX</td><td>H/L</td><td><span class="moved">La puissance se déplace de 6 vers 7.</span> VOX perd sa touche marquée.</td></tr>
+            <tr><td>8</td><td>R</td><td>Spec</td><td><span class="changed">Reverse disparaît</span> de la sérigraphie ; le spectre apparaît.</td></tr>
+            <tr><td>9</td><td>Call</td><td>Call</td><td><span class="same">Inchangé.</span></td></tr>
+            <tr><td>0</td><td>FM</td><td>Pictogramme radio</td><td>Probablement la même radio FM broadcast ; à confirmer au banc.</td></tr>
+            <tr><td>*</td><td>Scan</td><td>selc / scan</td><td>Scan reste ; SELC devient explicite et SER quitte cette touche.</td></tr>
+            <tr><td>#</td><td>F / verrouillage</td><td>Dial / lock</td><td>Le verrouillage reste, mais le modificateur <code>F</code> n’est plus imprimé.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Nouvelles touches dédiées</h3>
+      <div class="mapping" aria-label="Touches dédiées du K10 Pro">
+        <div class="key extra"><b>A/B</b><span>VFO A/B</span><small>code stock 0x0A</small></div>
+        <div class="key extra"><b>V/M</b><span>VFO / mémoire</span><small>code stock 0x0B</small></div>
+        <div class="key extra"><b>Band</b><span>Bande suivante</span><small>code stock 0x10</small></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Impact sur le firmware F4HWN</h2>
+      <p>La prise en charge actuelle des trois touches dédiées résout leur lecture matérielle, mais pas la signification des raccourcis imprimés sur les chiffres.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Touche K10</th><th>Sérigraphie attendue</th><th>Action F+ héritée du K1</th><th>Résultat sans adaptation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>SQL</td><td>Band</td><td>Doublon avec la nouvelle touche Band.</td></tr>
+            <tr><td>2</td><td>MSG</td><td>A/B</td><td>Doublon avec la nouvelle touche A/B.</td></tr>
+            <tr><td>3</td><td>MOD</td><td>VFO/MR</td><td>Doublon avec la nouvelle touche V/M.</td></tr>
+            <tr><td>5</td><td>SER</td><td>Spectrum</td><td>Mauvaise fonction par rapport au marquage.</td></tr>
+            <tr><td>6</td><td>WX</td><td>Puissance</td><td>Mauvaise fonction par rapport au marquage.</td></tr>
+            <tr><td>7</td><td>H/L</td><td>VOX</td><td>Mauvaise fonction par rapport au marquage.</td></tr>
+            <tr><td>8</td><td>SPEC</td><td>Rétroéclairage / Reverse</td><td>Mauvaise fonction par rapport au marquage.</td></tr>
+            <tr><td>#</td><td>DIAL</td><td>Armement de F</td><td>Conflit d’ergonomie à trancher.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout danger"><strong>À ne pas faire&nbsp;:</strong> remapper globalement les codes <code>0–9</code>, <code>*</code> et <code>#</code>. Cela casserait la saisie de fréquence, les menus numériques et le DTMF.</div>
+    </section>
+
+    <section>
+      <h2>Table cible proposée pour le K10 Pro</h2>
+      <p>La table ci-dessous suit la sérigraphie. Le geste exact — appui court, long ou modificateur — doit rester configurable tant que le comportement stock n’a pas été entièrement relevé.</p>
+      <div class="mapping" aria-label="Table de fonctions proposée">
+        <div class="key"><b>1</b><span>SQL</span><small>Squelch</small></div>
+        <div class="key"><b>2</b><span>MSG</span><small>Messages</small></div>
+        <div class="key"><b>3</b><span>MOD</span><small>Modulation</small></div>
+        <div class="key"><b>4</b><span>FC</span><small>Frequency copy</small></div>
+        <div class="key"><b>5</b><span>SER</span><small>Recherche de tonalité</small></div>
+        <div class="key"><b>6</b><span>WX</span><small>Météo</small></div>
+        <div class="key"><b>7</b><span>H/L</span><small>Puissance TX</small></div>
+        <div class="key"><b>8</b><span>SPEC</span><small>Spectre</small></div>
+        <div class="key"><b>9</b><span>CALL</span><small>Canal d’appel</small></div>
+        <div class="key"><b>0</b><span>RADIO</span><small>FM broadcast</small></div>
+        <div class="key"><b>*</b><span>SELC / SCAN</span><small>Appel sélectif / scan</small></div>
+        <div class="key"><b>#</b><span>DIAL / LOCK</span><small>Composition / verrouillage</small></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Plan de validation</h2>
+      <ol class="steps">
+        <li><strong>Conserver les codes physiques.</strong> Ajouter une table d’actions secondaires sélectionnée par le modèle.</li>
+        <li><strong>Relever le firmware stock.</strong> Tester chaque touche en appui court et long, en VFO et en mémoire, avec une attention particulière à <code>#</code>, <code>*</code> et aux touches <code>1–8</code>.</li>
+        <li><strong>Décider du rôle de F.</strong> Le K10 Pro imprime «&nbsp;Dial&nbsp;» sur <code>#</code> et non «&nbsp;F&nbsp;». Il faut choisir entre compatibilité F4HWN et fidélité à la façade.</li>
+        <li><strong>Tester les interfaces distantes.</strong> Adapter le clavier virtuel, les codes injectés par USB et les éventuels écrans d’aide.</li>
+        <li><strong>Ajouter des tests de non-régression.</strong> Vérifier séparément saisie numérique, DTMF, appuis courts, appuis longs et touches dédiées.</li>
+      </ol>
+      <div class="callout"><strong>Piège SWD&nbsp;:</strong> la colonne <code>PA14</code> partage <code>SWCLK</code>. Une compilation avec <code>ENABLE_SWD</code> perd <code>EXIT</code>, <code>*</code>, <code>0</code>, <code>#</code> et <code>Band</code>. Ce comportement peut donner l’impression d’un défaut de matrice pendant les essais.</div>
+    </section>
+
+    <section class="sources">
+      <h2>Sources</h2>
+      <ul>
+        <li>Comparaison photographique directe UV-K10 Pro / UV-K1, 4 décembre 2026.</li>
+        <li><a href="https://github.com/jdenoy/k10pro-teardown/blob/main/UVK10PRO_HARDWARE.md">Matrice clavier et codes stock du UV-K10 Pro</a>.</li>
+        <li><a href="https://manuals.plus/quansheng/uv-k1-two-way-radio-walkie-talkie-manual">Manuel utilisateur du Quansheng UV-K1</a>.</li>
+        <li><a href="https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/Button-functions">Raccourcis du firmware F4HWN</a>.</li>
+        <li><a href="https://rigreference.com/rigs/6854-quansheng-uv-k10-pro">Fiche UV-K10 Pro — aucun manuel public référencé au moment de l’audit</a>.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="page">Audit technique F4HWN · UV-K10 Pro / UV-K1 · Décembre 2026</footer>
+</body>
+</html>
