@@ -13,7 +13,7 @@
 
 const FLASH_MAP_K10 = {
   meta: {
-    updated: "2026-12-04",
+    updated: "2026-12-05",
     flashSize: 0x400000,
     eraseSize: 0x1000,
     programSize: 0x100,
@@ -65,8 +65,8 @@ const FLASH_MAP_K10 = {
         [0x009000, 0x0090DF, { fr: "7 bandes × 2 VFO × 16 octets", en: "7 bands × 2 VFOs × 16 bytes" }],
         [0x0090E0, 0x0090E8, { fr: "Configuration Fox Hunt / Beacon", en: "Fox Hunt / Beacon configuration" }],
         [0x0090E9, 0x009FFF, { fr: "Non attribué", en: "Unallocated" }],
-        [0x00A000, 0x00A189, { fr: "Paramètres F4HWN détaillés ci-dessous", en: "F4HWN settings detailed below" }],
-        [0x00A18A, 0x00FFFF, { fr: "Non attribué / réserve", en: "Unallocated / reserved" }],
+        [0x00A000, 0x00A18A, { fr: "Paramètres F4HWN détaillés ci-dessous", en: "F4HWN settings detailed below" }],
+        [0x00A18B, 0x00FFFF, { fr: "Non attribué / réserve", en: "Unallocated / reserved" }],
       ],
       record: [
         ["+00…03", { fr: "Fréquence RX", en: "RX frequency" }],
@@ -105,6 +105,7 @@ const FLASH_MAP_K10 = {
         [0x00A180, 0x00A181, { fr: "UV-K10 Pro : actions du bouton bleu (F3Shrt / F3Long)", en: "UV-K10 Pro: blue side key actions (F3Shrt / F3Long)" }],
         [0x00A182, 0x00A185, { fr: "UV-K10 Pro : couleur RGB du rétroéclairage et marqueur de validité", en: "UV-K10 Pro: RGB backlight colour and validity marker" }],
         [0x00A186, 0x00A189, { fr: "UV-K10 Pro : GPS (marche/arrêt, fuseau horaire, heure d’été manuelle) et marqueur de format 0x5B", en: "UV-K10 Pro: GPS (on/off, time zone, manual daylight saving time) and 0x5B format marker" }],
+        [0x00A18A, 0x00A18A, { fr: "UV-K10 Pro : profil clavier KeyMap (K1/K10), conservé hors de la structure gEeprom utilisée par les overlays", en: "UV-K10 Pro: KeyMap keyboard profile (K1/K10), stored outside the gEeprom structure used by overlays" }],
       ],
       note: { fr: "Le reste du secteur 0x00A000 est réservé. Octet 0x00A004 : sur le K10, un octet effacé (SET_KEY hors plage) n’est plus lu comme un verrou RescueOps.", en: "The remainder of sector 0x00A000 is reserved. Byte 0x00A004: on the K10, an erased byte (SET_KEY out of range) is no longer read as a RescueOps lock." },
     },
