@@ -1,5 +1,14 @@
 window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.ru = {
+  "ble_probe_connect": "Проверить BLE",
+  "ble_probe_title": "BLE-зонд K10",
+  "ble_probe_description": "Диагностика BLE и транспорт Live Viewer.",
+  "ble_probe_clear": "Очистить",
+  "ble_probe_copy": "Копировать журнал",
+  "ble_probe_disconnect": "Отключить BLE",
+  "ble_probe_disconnected": "Отключено",
+  "ble_probe_connecting": "Подключение…",
+  "ble_probe_listening": "Прослушивание FFF3",
   "flash_catalog_label": "Официальная прошивка F4HWN",
   "flash_catalog_placeholder": "— Выберите версию —",
   "flash_catalog_or": "или загрузить локальный файл",

@@ -1,5 +1,14 @@
 window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.it = {
+  "ble_probe_connect": "Test BLE",
+  "ble_probe_title": "Sonda BLE K10",
+  "ble_probe_description": "Diagnostica BLE e trasporto Live Viewer.",
+  "ble_probe_clear": "Cancella",
+  "ble_probe_copy": "Copia log",
+  "ble_probe_disconnect": "Disconnetti BLE",
+  "ble_probe_disconnected": "Disconnesso",
+  "ble_probe_connecting": "Connessione…",
+  "ble_probe_listening": "In ascolto su FFF3",
   "flash_catalog_label": "Firmware ufficiale F4HWN",
   "flash_catalog_placeholder": "— Scegli una versione —",
   "flash_catalog_or": "oppure carica un file locale",

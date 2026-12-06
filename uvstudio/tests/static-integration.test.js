@@ -795,7 +795,7 @@ test('adapts tool badges to the connected firmware generation', () => {
 
 test('detects the firmware profile when Live Viewer owns the serial port', () => {
   assert.match(html, /js\/runtime-protocol\.js\?v=2/);
-  assert.match(html, /js\/k5viewer\.js\?v=42/);
+  assert.match(html, /js\/k5viewer\.js\?v=52/);
   assert.match(viewerSource, /PROFILE_MSG_DEVICE_INFO_REQUEST = 0x0514/);
   assert.match(viewerSource, /PROFILE_MSG_APP_INFO = 0x0730/);
   assert.match(viewerSource, /PROFILE_MSG_EXTERNAL_FLASH_READ = 0x0738/);
@@ -1173,6 +1173,43 @@ test('keeps all local script and stylesheet resources resolvable', () => {
   resources.forEach(resource => {
     assert.equal(fs.existsSync(path.join(root, resource)), true, resource);
   });
+});
+
+test('provides a K10 BLE transport for the Live Viewer', () => {
+  const probe = fs.readFileSync(path.join(root, 'js', 'ble-probe.js'), 'utf8');
+  assert.match(html, /js\/ble-probe\.js\?v=20/);
+  assert.match(html, /id="bleProbeBtn"[^>]+data-i18n="ble_probe_connect"/);
+  assert.match(html, /id="bleProbePanel"[^>]+hidden/);
+  assert.match(probe, /0000ff12-0000-1000-8000-00805f9b34fb/i);
+  assert.match(probe, /0000fff2-0000-1000-8000-00805f9b34fb/i);
+  assert.match(probe, /0000fff3-0000-1000-8000-00805f9b34fb/i);
+  assert.match(probe, /acceptAllDevices:\s*true/);
+  assert.match(probe, /startNotifications\(\)/);
+  assert.match(probe, /writeValueWithResponse\s*\(/);
+  assert.match(probe, /function withTimeout\(promise, label\)/);
+  assert.match(probe, /function connectAndDiscoverService\(selectedDevice, attempt\)/);
+  assert.match(probe, /getPrimaryServices\(\)/);
+  assert.match(probe, /uvstudio:bleviewerconnected/);
+  assert.match(probe, /uvstudio:bleviewerdisconnected/);
+  // Frame ACK flow control: 55 AA 08 <crc lo> <crc hi> after each decoded frame.
+  assert.match(probe, /const ACK_TYPE = 0x08;/);
+  assert.match(probe, /burstCrc \^= expectedCrc;/);
+  assert.match(probe, /const BURST_MORE_TYPES = \[0x0C, 0x0D\];/);
+  const probeVersion = probe.match(/const PROBE_VERSION = (\d+);/)?.[1];
+  assert.ok(probeVersion, 'ble-probe.js declares PROBE_VERSION');
+  assert.match(html, new RegExp(`js/ble-probe\\.js\\?v=${probeVersion}"`));
+  assert.match(viewerSource, /const TYPE_DIFF_SPARSE_PART_MORE = 0x0C;/);
+  assert.match(viewerSource, /type === TYPE_DIFF_SPARSE \|\| type === TYPE_DIFF_SPARSE_MORE/);
+  assert.match(probe, /Uint8Array\.of\(0x55, 0xAA, ACK_TYPE, ackCrc & 0xFF, \(ackCrc >> 8\) & 0xFF\)/);
+  assert.match(viewerSource, /const TYPE_DIFF_SPARSE = 0x09;/);
+  assert.match(viewerSource, /function applySparseDiff\(payload, target = framebuffer\)/);
+  assert.match(viewerSource, /const TYPE_DIFF_SPARSE_PART = 0x0B;/);
+  assert.match(viewerSource, /applySparseDiff\(payload, stagedFramebuffer\)/);
+  assert.match(viewerSource, /transportKind === 'ble' && window\.UVStudioBleProbe\?\.wroteWithin\?\.\(BLE_KEEPALIVE_QUIET_MS\)/);
+  assert.match(viewerSource, /keepaliveInterval = setInterval\(sendKeepalive, BLE_KEEPALIVE_TICK_MS\);/);
+  assert.match(viewerSource, /transportKind\s*=\s*'ble'/);
+  assert.match(viewerSource, /addEventListener\('uvstudio:bleviewerconnected'/);
+  assert.match(viewerSource, /if \(transportKind !== 'ble'\) \{\s*await writer\.write\(RF_LOG\.featureKeepalive/s);
 });
 
 test('keeps locale dictionaries on the same key set', () => {

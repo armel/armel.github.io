@@ -1,5 +1,14 @@
 window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.en = {
+  "ble_probe_connect": "Test BLE",
+  "ble_probe_title": "K10 BLE probe",
+  "ble_probe_description": "BLE diagnostics and Live Viewer transport.",
+  "ble_probe_clear": "Clear",
+  "ble_probe_copy": "Copy log",
+  "ble_probe_disconnect": "Disconnect BLE",
+  "ble_probe_disconnected": "Disconnected",
+  "ble_probe_connecting": "Connecting…",
+  "ble_probe_listening": "Listening to FFF3",
   "flash_catalog_label": "Official F4HWN firmware",
   "flash_catalog_placeholder": "— Select a version —",
   "flash_catalog_or": "or load a local file",

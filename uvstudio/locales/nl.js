@@ -1,5 +1,14 @@
 window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.nl = {
+  "ble_probe_connect": "BLE testen",
+  "ble_probe_title": "K10 BLE-probe",
+  "ble_probe_description": "BLE-diagnose en Live Viewer-transport.",
+  "ble_probe_clear": "Wissen",
+  "ble_probe_copy": "Logboek kopiëren",
+  "ble_probe_disconnect": "BLE verbreken",
+  "ble_probe_disconnected": "Niet verbonden",
+  "ble_probe_connecting": "Verbinden…",
+  "ble_probe_listening": "Luisteren naar FFF3",
   "flash_catalog_label": "Officiële F4HWN-firmware",
   "flash_catalog_placeholder": "— Kies een versie —",
   "flash_catalog_or": "of een lokaal bestand laden",

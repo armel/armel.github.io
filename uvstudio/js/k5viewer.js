@@ -10,6 +10,17 @@ const FRAME_SIZE = 1024;
 const HEADER = new Uint8Array([0xAA, 0x55]);
 const TYPE_SCREENSHOT = 0x01;
 const TYPE_DIFF = 0x02;
+// BLE only: entries [index | 0x80 for a 0xFF background] [mask] [bytes that
+// differ from the background, one per bit set in mask, LSB = byte 0].
+// 0x09 completes a display update and draws the screen; 0x0B is a part of
+// an update, staged until its 0x09 frame so the LCD never shows rows of two
+// different screens (old and new channel name while scrolling).
+const TYPE_DIFF_SPARSE = 0x09;
+const TYPE_DIFF_SPARSE_PART = 0x0B;
+// Like 0x0B and 0x09, sent within a burst of frames (the BLE probe handles
+// the ACK).
+const TYPE_DIFF_SPARSE_PART_MORE = 0x0C;
+const TYPE_DIFF_SPARSE_MORE = 0x0D;
 const RF_LOG = window.UVTOOLS_RF_LOG;
 const TYPE_RF_LOG = RF_LOG.TYPE_RF_LOG;
 const TYPE_RF_LOG_HISTORY = RF_LOG.TYPE_RF_LOG_HISTORY;
@@ -50,6 +61,13 @@ const PROFILE_COMMAND_TIMEOUT_MS = 1000;
 // ping received, so the max frame rate is 15 / (KEEPALIVE_INTERVAL_MS / 1000).
 // 200 ms -> up to 75 FPS, the real rate is then bound by the radio UI redraws.
 const KEEPALIVE_INTERVAL_MS = 200;
+// BLE: the radio replies to a write 90 to 190 ms after it, and a write that
+// meets this reply in the PHY6235 bridge drops the link. So a keepalive
+// waits until any reply to the previous write has reached UV Studio (a
+// burst then holds it): 300 ms after the last write, checked every 50 ms so
+// the radio still hears from UV Studio well within its 500 ms session gap.
+const BLE_KEEPALIVE_QUIET_MS = 300;
+const BLE_KEEPALIVE_TICK_MS = 50;
 
 const pixelState = new Float32Array(WIDTH * HEIGHT); 
 
@@ -87,6 +105,7 @@ let framebuffer = new Uint8Array(FRAME_SIZE);
 let port = null;
 let reader = null;
 let writer = null;
+let transportKind = null;
 let isConnected = false;
 let pixelSize = 5;
 let pixelLcd = 0;
@@ -221,7 +240,7 @@ window.addEventListener('storage', (e) => {
 function updateConnectionButtonState(state) {
     if (!connectionBtn) return;
 
-    if (rebootBtn) rebootBtn.disabled = state !== 'connected';
+    if (rebootBtn) rebootBtn.disabled = state !== 'connected' || transportKind !== 'serial';
     
     if (state === 'connected') {
         connectionBtn.disabled = false;
@@ -506,12 +525,13 @@ async function connectSerial(options = {}) {
         if (!('serial' in navigator)) {
             throw new Error(t('web_serial_not_supported'));
         }
-        if (isConnected && viewerSerial.isOwner()) return;
+        if (isConnected) return;
 
         await viewerSerial.acquire({ source: 'viewer' });
         if (!viewerSerial.isOwner()) {
             throw Object.assign(new Error(t('disconnected')), { code: 'UVSTUDIO_SERIAL_RELEASED' });
         }
+        transportKind = 'serial';
         reusedPort = options.reuse === false ? null : viewerSerial.getReusablePort();
         port = reusedPort || await navigator.serial.requestPort();
         if (!viewerSerial.isOwner()) {
@@ -600,6 +620,7 @@ async function disconnectSerial(context = {}) {
     }
 
     const disconnectError = await closeSerialResources();
+    if (transportKind === 'serial') transportKind = null;
 
     updateConnectionButtonState('disconnected');
     updateKeyboardState();
@@ -634,8 +655,87 @@ window.addEventListener('uvstudio:serialrequired', event => {
     event.detail.promise = connectSerial({ reuse: true, remember: true });
 });
 
+function connectBleViewer(detail) {
+    if (!detail?.reader || !detail?.writer) return;
+    if (isConnected || viewerSerial.isOwner()) {
+        void window.UVStudioBleProbe?.disconnect({ log: false });
+        return;
+    }
+
+    port = null;
+    reader = detail.reader;
+    writer = detail.writer;
+    transportKind = 'ble';
+    rebootPending = false;
+    rebootRequestedAt = 0;
+    isConnected = true;
+    radioDeepSleep = false;
+    updateRadioLeds(false, false);
+    tempColorKey = currentColorKey;
+    tempInvertLcd = invertLcd;
+    startLcdAnimation();
+    lastPortInfo = null;
+    userDisconnected = false;
+    updateConnectionButtonState('connected');
+    updateKeyboardState();
+    resetRfLogPanel();
+    updateStatus(t('connected_waiting'));
+
+    keepaliveInterval = setInterval(sendKeepalive, BLE_KEEPALIVE_TICK_MS);
+    const connectionSession = ++serialSession;
+    readFrames(connectionSession);
+    void sendKeepalive();
+}
+
+async function disconnectBleViewer(context = {}) {
+    if (transportKind !== 'ble') return;
+
+    const activeReader = reader;
+    const activeWriter = writer;
+    reader = null;
+    writer = null;
+    port = null;
+    transportKind = null;
+    rebootPending = false;
+    rebootRequestedAt = 0;
+    isConnected = false;
+    serialSession++;
+    cancelViewerProfileCommand(new Error('BLE viewer disconnected'));
+    radioDeepSleep = false;
+    updateRadioLeds(false, false);
+    userDisconnected = context.reason === 'user';
+
+    if (keepaliveInterval) {
+        clearInterval(keepaliveInterval);
+        keepaliveInterval = null;
+    }
+
+    try { await activeReader?.cancel(); } catch (_) {}
+    try { await activeWriter?.close(); } catch (_) {}
+    if (!context.fromProbe) {
+        await window.UVStudioBleProbe?.disconnect({ log: context.reason !== 'hardware' });
+    }
+
+    updateConnectionButtonState('disconnected');
+    updateKeyboardState();
+    resetRfLogPanel();
+    tempColorKey = 'x';
+    tempInvertLcd = 0;
+    startLcdAnimation();
+    updateStatus(t('disconnected'));
+    if (context.reason === 'user') showNotification('disconnected_success', {}, 'success');
+}
+
+window.addEventListener('uvstudio:bleviewerconnected', event => {
+    connectBleViewer(event.detail);
+});
+
+window.addEventListener('uvstudio:bleviewerdisconnected', () => {
+    void disconnectBleViewer({ reason: 'hardware', fromProbe: true });
+});
+
 async function rebootRadio() {
-    if (!writer || !isConnected || !viewerSerial.isOwner()) return;
+    if (!writer || !isConnected || transportKind !== 'serial' || !viewerSerial.isOwner()) return;
 
     rebootBtn.disabled = true;
     rebootPending = true;
@@ -648,7 +748,7 @@ async function rebootRadio() {
     } catch (error) {
         rebootPending = false;
         rebootRequestedAt = 0;
-        rebootBtn.disabled = !isConnected;
+        rebootBtn.disabled = !isConnected || transportKind !== 'serial';
         showNotification('connection_error', { error: error.message }, 'error');
         console.error('Radio reboot error:', error);
     }
@@ -656,14 +756,28 @@ async function rebootRadio() {
 
 async function sendKeepalive() {
     if (!writer || !isConnected) return;
+    // Over BLE, any write (frame ACKs, keys) also keeps the radio's link
+    // alive, and none may meet the radio's reply to the previous one.
+    if (transportKind === 'ble' && window.UVStudioBleProbe?.wroteWithin?.(BLE_KEEPALIVE_QUIET_MS)) return;
     
     try {
         const keepalive = new Uint8Array([0x55, 0xAA, 0x00, 0x00]);
-        const featureKeepalive = RF_LOG.featureKeepalive(rfLogRestartPending);
         await writer.write(keepalive);
-        await writer.write(featureKeepalive);
-        rfLogRestartPending = false;
+        // The PHY6235 transparent bridge has a much smaller outgoing buffer
+        // than USB. Enabling RF Log here would make the radio immediately
+        // stream the LCD frame plus two 1.6 KB log packets and can reset the
+        // BLE link. Keep BLE on the standard LCD/keypad protocol only.
+        if (transportKind !== 'ble') {
+            await writer.write(RF_LOG.featureKeepalive(rfLogRestartPending));
+            rfLogRestartPending = false;
+        }
     } catch (error) {
+        // The PHY6235 occasionally rejects one write while the link is fine:
+        // only a real GATT disconnection ends the BLE session.
+        if (transportKind === 'ble' && window.UVStudioBleProbe?.isConnected?.()) {
+            console.warn('BLE keepalive write rejected:', error);
+            return;
+        }
         console.error('Keepalive error:', error);
         handleHardwareDisconnect();
     }
@@ -1288,6 +1402,14 @@ async function readFrames(session) {
     const buffer = new Uint8Array(8192);
     const activeReader = reader;
     let bufferPos = 0;
+    // Parts of a BLE display update received so far (TYPE_DIFF_SPARSE_PART).
+    let stagedFramebuffer = null;
+    const takeStagedFramebuffer = () => {
+        if (stagedFramebuffer) {
+            framebuffer = stagedFramebuffer;
+            stagedFramebuffer = null;
+        }
+    };
 
     while (isConnected && session === serialSession && activeReader) {
         try {
@@ -1360,13 +1482,25 @@ async function readFrames(session) {
                         const payload = buffer.slice(payloadStart, payloadStart + size);
 
                         if (type === TYPE_SCREENSHOT && size === FRAME_SIZE) {
+                            stagedFramebuffer = null;
                             framebuffer = new Uint8Array(payload);
                             applyFrameFlags(frameFlags);
                             startLcdAnimation();
                             updateFPS();
                         } else if (type === TYPE_DIFF && size % 9 === 0) {
+                            takeStagedFramebuffer();
                             // Apply diff with format awareness
                             applyDiff(payload, isNewFormat);
+                            applyFrameFlags(frameFlags);
+                            startLcdAnimation();
+                            updateFPS();
+                        } else if (type === TYPE_DIFF_SPARSE_PART || type === TYPE_DIFF_SPARSE_PART_MORE) {
+                            stagedFramebuffer ??= framebuffer.slice();
+                            applySparseDiff(payload, stagedFramebuffer);
+                            applyFrameFlags(frameFlags);
+                        } else if (type === TYPE_DIFF_SPARSE || type === TYPE_DIFF_SPARSE_MORE) {
+                            takeStagedFramebuffer();
+                            applySparseDiff(payload);
                             applyFrameFlags(frameFlags);
                             startLcdAnimation();
                             updateFPS();
@@ -1439,6 +1573,25 @@ function applyDiff(diffPayload, isNewFormat) {
                 }
             }
             i += 8;
+        }
+    }
+}
+
+function applySparseDiff(payload, target = framebuffer) {
+    let i = 0;
+    while (i + 2 <= payload.length) {
+        const chunkIndex = payload[i] & 0x7F;
+        const background = (payload[i] & 0x80) ? 0xFF : 0x00;
+        const mask = payload[i + 1];
+        i += 2;
+
+        let count = 0;
+        for (let bits = mask; bits; bits &= bits - 1) count++;
+        if (i + count > payload.length) break;
+
+        const startPos = chunkIndex * 8;
+        for (let j = 0; j < 8; j++) {
+            target[startPos + j] = (mask & (1 << j)) ? payload[i++] : background;
         }
     }
 }
@@ -1760,7 +1913,9 @@ connectionBtn.addEventListener('click', (event) => {
         connectionBtn.blur();
     }
 
-    if (viewerSerial.isOwner()) {
+    if (transportKind === 'ble') {
+        void disconnectBleViewer({ reason: 'user' });
+    } else if (viewerSerial.isOwner()) {
         void viewerSerial.release('user');
     } else {
         void connectSerial();
@@ -1938,7 +2093,11 @@ document.addEventListener('keydown', (event) => {
             toggleColors();
             break;
         case 'q':
-            if (viewerSerial.isOwner()) void viewerSerial.release('user');
+            if (transportKind === 'ble') {
+                void disconnectBleViewer({ reason: 'user' });
+            } else if (viewerSerial.isOwner()) {
+                void viewerSerial.release('user');
+            }
             break;
         case 'g': case 'o': case 'b': case 'w': case 'x':
             changeColorSet(kl);
@@ -2162,6 +2321,10 @@ let reconnectWasDeepSleep = false;
 let hardwareDisconnectPromise = null;
 
 async function handleHardwareDisconnect() {
+    if (transportKind === 'ble') {
+        await disconnectBleViewer({ reason: 'hardware' });
+        return;
+    }
     if (hardwareDisconnectPromise) return hardwareDisconnectPromise;
     if (userDisconnected) return;
     if (!isConnected) return;
@@ -2221,6 +2384,7 @@ async function reconnectPort(candidate) {
             return false;
         }
 
+        transportKind = 'serial';
         isConnected = true;
         radioDeepSleep = reconnectWasDeepSleep;
         if (radioDeepSleep) {

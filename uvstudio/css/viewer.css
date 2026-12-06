@@ -72,6 +72,133 @@
     position: relative;
 }
 
+/* ─── Passive BLE transport probe ─────────────────────────── */
+
+#pane-viewer .ble-probe-panel {
+    margin: 8px 24px 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+#pane-viewer .ble-probe-panel[hidden] { display: none; }
+
+#pane-viewer .ble-probe-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+#pane-viewer .ble-probe-header h2 {
+    margin: 0 0 4px;
+    font-size: 15px;
+}
+
+#pane-viewer .ble-probe-header p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+#pane-viewer .ble-probe-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#pane-viewer .ble-probe-actions [hidden] { display: none; }
+
+#pane-viewer .ble-probe-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-muted);
+    font: 600 11px/1 var(--font-mono);
+}
+
+#pane-viewer .ble-probe-state-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #94a3b8;
+}
+
+#pane-viewer .ble-probe-state[data-state="connecting"] .ble-probe-state-dot {
+    background: #f59e0b;
+    animation: bleProbePulse 0.9s ease-in-out infinite;
+}
+
+#pane-viewer .ble-probe-state[data-state="connected"] {
+    color: #15803d;
+    border-color: rgba(34, 197, 94, 0.42);
+}
+
+#pane-viewer .ble-probe-state[data-state="connected"] .ble-probe-state-dot {
+    background: #22c55e;
+    box-shadow: 0 0 7px rgba(34, 197, 94, 0.7);
+}
+
+#pane-viewer .ble-probe-characteristics {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+#pane-viewer .ble-probe-characteristics[hidden] { display: none; }
+
+#pane-viewer .ble-probe-characteristic {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--text) 4%, transparent);
+    font: 11px/1.35 var(--font-mono);
+}
+
+#pane-viewer .ble-probe-characteristic code {
+    color: var(--accent-hover);
+    font-weight: 700;
+}
+
+#pane-viewer .ble-probe-characteristic span { color: var(--text-muted); }
+
+#pane-viewer .ble-probe-log {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 150px;
+    max-height: 280px;
+    margin: 12px 0 0;
+    padding: 12px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #0f172a;
+    color: #d1fae5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 11px/1.55 var(--font-mono);
+}
+
+@keyframes bleProbePulse { 50% { opacity: 0.35; } }
+
+@media (max-width: 760px) {
+    #pane-viewer .ble-probe-panel { margin-inline: 12px; }
+    #pane-viewer .ble-probe-header { flex-direction: column; }
+    #pane-viewer .ble-probe-actions { justify-content: flex-start; }
+}
+
 
 
 /* ══════════════════════════════════════════════════════════════

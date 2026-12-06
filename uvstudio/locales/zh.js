@@ -1,5 +1,14 @@
 window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.zh = {
+  "ble_probe_connect": "测试 BLE",
+  "ble_probe_title": "K10 BLE 探测器",
+  "ble_probe_description": "BLE 诊断和 Live Viewer 传输。",
+  "ble_probe_clear": "清除",
+  "ble_probe_copy": "复制日志",
+  "ble_probe_disconnect": "断开 BLE",
+  "ble_probe_disconnected": "已断开",
+  "ble_probe_connecting": "正在连接…",
+  "ble_probe_listening": "正在监听 FFF3",
   "flash_catalog_label": "F4HWN 官方固件",
   "flash_catalog_placeholder": "— 选择版本 —",
   "flash_catalog_or": "或加载本地文件",
