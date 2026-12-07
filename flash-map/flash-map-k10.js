@@ -13,7 +13,7 @@
 
 const FLASH_MAP_K10 = {
   meta: {
-    updated: "2026-12-05",
+    updated: "2026-12-07",
     flashSize: 0x400000,
     eraseSize: 0x1000,
     programSize: 0x100,
@@ -106,8 +106,10 @@ const FLASH_MAP_K10 = {
         [0x00A182, 0x00A185, { fr: "UV-K10 Pro : couleur RGB du rétroéclairage et marqueur de validité", en: "UV-K10 Pro: RGB backlight colour and validity marker" }],
         [0x00A186, 0x00A189, { fr: "UV-K10 Pro : GPS (marche/arrêt, fuseau horaire, heure d’été manuelle) et marqueur de format 0x5B", en: "UV-K10 Pro: GPS (on/off, time zone, manual daylight saving time) and 0x5B format marker" }],
         [0x00A18A, 0x00A18A, { fr: "UV-K10 Pro : profil clavier KeyMap (K1/K10), conservé hors de la structure gEeprom utilisée par les overlays", en: "UV-K10 Pro: KeyMap keyboard profile (K1/K10), stored outside the gEeprom structure used by overlays" }],
+        [0x00A18B, 0x00A18D, { fr: "UV-K10 Pro : surcharge BatCal propre à la radio (diviseur ADC u16 little endian + marqueur 0xBC), hors CHIRP et AirCopy ; « Reset All » restaure la valeur usine", en: "UV-K10 Pro: radio-local BatCal override (little-endian u16 ADC divisor + 0xBC marker), excluded from CHIRP and AirCopy; Reset All restores the factory value" }],
+        [0x00A18E, 0x00AFFF, { fr: "Réservé", en: "Reserved" }],
       ],
-      note: { fr: "Le reste du secteur 0x00A000 est réservé. Octet 0x00A004 : sur le K10, un octet effacé (SET_KEY hors plage) n’est plus lu comme un verrou RescueOps.", en: "The remainder of sector 0x00A000 is reserved. Byte 0x00A004: on the K10, an erased byte (SET_KEY out of range) is no longer read as a RescueOps lock." },
+      note: { fr: "BatCal remplace le diviseur usine cal[3] de 0x02011E–0x02011F sans modifier le secteur de calibration protégé. Octet 0x00A004 : sur le K10, un octet effacé (SET_KEY hors plage) n’est plus lu comme un verrou RescueOps.", en: "BatCal overrides the factory cal[3] divisor at 0x02011E–0x02011F without modifying the protected calibration sector. Byte 0x00A004: on the K10, an erased byte (SET_KEY out of range) is no longer read as a RescueOps lock." },
     },
     {
       id: "logo", range: [0x200000, 0x200FFF],
@@ -125,7 +127,7 @@ const FLASH_MAP_K10 = {
       rows: [
         [0x020000, 0x0200A7, { fr: "7 enregistrements squelch × 24 octets : paires (base, pas signé) pour RSSI ouverture/fermeture, bruit ouverture/fermeture, glitch fermeture/ouverture ; valeur au niveau n = base + (n-1) × pas", en: "7 squelch records × 24 bytes: (base, signed step) pairs for RSSI open/close, noise open/close, glitch close/open; value at level n = base + (n-1) × step" }],
         [0x0200A8, 0x020117, { fr: "Puissance TX : 7 bandes × 16 octets (bas/moyen/haut × 3 points DAC)", en: "TX power: 7 bands × 16 bytes (low/mid/high × 3 DAC points)" }],
-        [0x020118, 0x020123, { fr: "Calibration batterie, 6 × u16", en: "Battery calibration, 6 × u16" }],
+        [0x020118, 0x020123, { fr: "Calibration batterie usine, 6 × u16 ; cal[3] à 0x02011E est le diviseur ADC correspondant à 7,60 V", en: "Factory battery calibration, 6 × u16; cal[3] at 0x02011E is the ADC divisor corresponding to 7.60 V" }],
         [0x020124, 0x020127, { fr: "Remplissage, vierge", en: "Padding, blank" }],
         [0x020128, 0x02013B, { fr: "Seuils VOX1, niveaux 0 à 9", en: "VOX1 thresholds, levels 0 to 9" }],
         [0x02013C, 0x02013F, { fr: "Remplissage, vierge", en: "Padding, blank" }],
