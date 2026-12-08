@@ -457,7 +457,7 @@ window.UVSTUDIO_LOCALES.es = {
   "community_gogu_summary": "Un fork de F4HWN orientado a la comunicación con mensajería entre radios, lista HEARD, pruebas de alcance con varias radios, melodías CALLTX y memorias FM con nombre.",
   "community_dondji_summary": "Un fork de F4HWN con una interfaz en chino e inglés profundamente rediseñada, menú estructurado, fuentes GB2312, nombres de canales en pinyin T9, espectro en cascada y herramientas web propias.",
   "community_apex_summary": "Un fork experimental de F4HWN que combina el espectro waterfall, MDC-1200 y las herramientas CW de ApeX con la plataforma de aplicaciones overlay.",
-  "community_sonic_summary": "Un fork de F4HWN de gran capacidad con ediciones de 1K, 4K y 10K canales, compatibilidad USB/UART y multiboot, además de una variante receptora POCSAG dedicada.",
+  "community_sonic_summary": "Un fork de F4HWN de gran capacidad con ediciones de 1K y 4K canales, compatibilidad USB/UART y multiboot, además de una variante receptora POCSAG dedicada.",
   "community_documentation": "Documentación",
   "community_website": "Sitio web",
   "community_wiki": "Wiki",

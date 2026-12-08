@@ -457,7 +457,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "community_gogu_summary": "Een communicatiegerichte F4HWN-fork met berichten tussen portofoons, een HEARD-lijst, bereiktests met meerdere radio’s, CALLTX-melodieën en benoemde FM-geheugens.",
   "community_dondji_summary": "Een F4HWN-fork met een grondig vernieuwde Chinese en Engelse interface, een gestructureerd menu, GB2312-lettertypen, T9-pinyin-kanaalnamen, watervalweergave en eigen webtools.",
   "community_apex_summary": "Een experimentele F4HWN-fork die het watervalspectrum, MDC-1200 en de CW-tools van ApeX combineert met het overlay-appplatform.",
-  "community_sonic_summary": "Een F4HWN-fork met hoge capaciteit, edities voor 1K, 4K en 10K kanalen, USB/UART-ondersteuning en multiboot, plus een speciale POCSAG-ontvangervariant.",
+  "community_sonic_summary": "Een F4HWN-fork met hoge capaciteit, edities voor 1K en 4K kanalen, USB/UART-ondersteuning en multiboot, plus een speciale POCSAG-ontvangervariant.",
   "community_documentation": "Documentatie",
   "community_website": "Website",
   "community_wiki": "Wiki",
