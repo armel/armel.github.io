@@ -457,7 +457,7 @@ window.UVSTUDIO_LOCALES.de = {
   "community_gogu_summary": "Ein kommunikationsorientierter F4HWN-Fork mit Funkgerät-zu-Funkgerät-Nachrichten, HEARD-Liste, Reichweitentests mit mehreren Geräten, CALLTX-Melodien und benannten FM-Speichern.",
   "community_dondji_summary": "Ein F4HWN-Fork mit umfassend neu gestalteter chinesischer und englischer Oberfläche, strukturiertem Menü, GB2312-Schriften, T9-Pinyin-Kanalnamen, Wasserfallanzeige und eigenen Webwerkzeugen.",
   "community_apex_summary": "Ein experimenteller F4HWN-Fork, der ApeX’ Wasserfall-Spektrum, MDC-1200 und CW-Werkzeuge mit der Overlay-App-Plattform verbindet.",
-  "community_sonic_summary": "Ein F4HWN-Fork mit hoher Speicherkapazität, Varianten für 1K, 4K und 10K Kanäle, USB/UART-Unterstützung und Multiboot sowie einer speziellen POCSAG-Empfängervariante.",
+  "community_sonic_summary": "Ein F4HWN-Fork mit hoher Speicherkapazität, Varianten für 1K und 4K Kanäle, USB/UART-Unterstützung und Multiboot sowie einer speziellen POCSAG-Empfängervariante.",
   "community_documentation": "Dokumentation",
   "community_website": "Website",
   "community_wiki": "Wiki",

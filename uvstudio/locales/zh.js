@@ -457,7 +457,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "community_gogu_summary": "面向通信的 F4HWN 分支，提供电台间消息、HEARD 列表、多电台距离检查、CALLTX 旋律和命名 FM 存储。",
   "community_dondji_summary": "F4HWN 分支，提供深度重制的中英文界面、结构化菜单、GB2312 字库、T9 拼音信道命名、瀑布频谱和专用网页工具。",
   "community_apex_summary": "实验性 F4HWN 分支，将 ApeX 的瀑布频谱、MDC-1200 和 CW 工具与覆盖应用平台相结合。",
-  "community_sonic_summary": "面向大容量频道的 F4HWN 分支，提供 1K、4K 和 10K 频道版本，支持 USB/UART 和多重启动，并包含专用 POCSAG 接收版本。",
+  "community_sonic_summary": "面向大容量频道的 F4HWN 分支，提供 1K 和 4K 频道版本，支持 USB/UART 和多重启动，并包含专用 POCSAG 接收版本。",
   "community_documentation": "文档",
   "community_website": "网站",
   "community_wiki": "维基",
