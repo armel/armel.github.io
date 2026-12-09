@@ -4778,11 +4778,16 @@ const APP_SLOT_FIRST = 0;         // first physical slot index
 const appSlotLabel = (s) => String(s + 1);   // physical slot -> user-facing number
 const APP_SLOT_STRIDE = 0x2000;   // complete slot: metadata/assets + code sectors
 const APP_IMG_OFFSET = 0x1000;    // code starts after the header sector
+const APP_CODE_MAX = 0x1000;      // classic slot code area
+const APP_SUPER_CODE_MAX = 0x3000;// K10 super-slot code area
+const APP_SUPER_SLOT_FIRST = 128; // capability probe: only the K10 exposes it
 const APP_HDR_SIZE = 64;
 const APP_ASSET_OFFSET = 0x100;   // read-only assets live in the header sector (API level 2)
 const APP_ASSET_MAX = 0xF00;      // up to the end of the header sector
 const APP_MAGIC = 0x31504146;     // "FAP1"
 const APP_FLAG_COMMITTED = 1;
+const APP_FLAG_PAGED = 0x1000;
+const APP_FLAG_BIG_SLOT = 0x2000; // fits a classic slot, keeps a record log in a super slot
 const APP_WRITE_CHUNK = 128;      // keep the whole command under the 256 B VCP ring
 const APP_READ_CHUNK = 128;       // firmware reply stays below MAX_REPLY_SIZE
 const APP_ERASE_EXACT = 1;        // discard target settings when restoring a complete slot
@@ -4792,7 +4797,8 @@ const APP_ERASE_EXACT = 1;        // discard target settings when restoring a co
 // identity selects its compacted Apps region before any physical/raw access.
 let appStorageProfile = radioProfileRegistry?.profiles?.k1k5v3 || null;
 function appSelectStorageProfile(deviceInfo) {
-  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.profiles?.k1k5v3;
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.active() ||
+    radioProfileRegistry?.profiles?.k1k5v3;
   if (!Number.isInteger(profile?.storage?.appRegionBase)) {
     throw new Error('Overlay app storage profile unavailable.');
   }
@@ -4804,8 +4810,45 @@ function appRegionBase() {
   if (!Number.isInteger(base)) throw new Error('Overlay app storage profile unavailable.');
   return base;
 }
+
+function appSlotRegions(profile = appStorageProfile) {
+  const configured = profile?.storage?.appSlotRegions;
+  if (Array.isArray(configured) && configured.length) return configured;
+  return [{
+    kind: 'standard',
+    first: APP_SLOT_FIRST,
+    count: profile?.storage?.appActiveSlotCount || APP_SLOT_COUNT,
+    base: profile?.storage?.appRegionBase ?? appRegionBase(),
+    slotSize: APP_SLOT_STRIDE,
+    codeMax: APP_CODE_MAX,
+    direction: 1
+  }];
+}
+
+function appSlotRegion(slot, profile = appStorageProfile) {
+  return appSlotRegions(profile).find(region =>
+    Number.isInteger(slot) && slot >= region.first && slot < region.first + region.count
+  ) || null;
+}
+
+function appSlotSize(slot, profile = appStorageProfile) {
+  return appSlotRegion(slot, profile)?.slotSize || APP_SLOT_STRIDE;
+}
+
+function appSlotCodeMax(slot, profile = appStorageProfile) {
+  return appSlotRegion(slot, profile)?.codeMax || APP_CODE_MAX;
+}
+
+function appSlotKind(slot, profile = appStorageProfile) {
+  return appSlotRegion(slot, profile)?.kind || 'standard';
+}
+
 function appSlotAddress(slot) {
-  return appRegionBase() + slot * APP_SLOT_STRIDE;
+  const region = appSlotRegion(slot);
+  if (!region) throw new Error('Overlay app slot unavailable.');
+  const index = slot - region.first;
+  if (region.direction < 0) return region.top - (index + 1) * region.slotSize;
+  return region.base + index * region.slotSize;
 }
 
 const MSG_APP_INFO = 0x0730, MSG_APP_INFO_RESP = 0x0731;
@@ -4813,6 +4856,8 @@ const MSG_APP_ERASE = 0x0732, MSG_APP_ERASE_RESP = 0x0733;
 const MSG_APP_WRITE = 0x0734, MSG_APP_WRITE_RESP = 0x0735;
 const MSG_APP_VALIDATE = 0x0736, MSG_APP_VALIDATE_RESP = 0x0737;
 const MSG_APP_READ = 0x0760, MSG_APP_READ_RESP = 0x0761;
+const MSG_APP_ORDER = 0x076A, MSG_APP_ORDER_RESP = 0x076B;
+const APP_ORDER_NONE = 0xFF;
 
 // APP_ERR_* (0..9) -> i18n status keys.
 const APP_STATUS_KEY = ['appStateValid', 'appStateBadSlot', 'appStateEmpty', 'appStateAbi',
@@ -4907,7 +4952,8 @@ const appManagerPanels = {
 };
 
 let appImage = null;   // full .app bytes (header + code)
-let appMeta  = { name: '', version: '', codeSize: 0, assetSize: 0 };
+let appMeta  = { name: '', version: '', codeSize: 0, assetSize: 0,
+  apiMin: 0, flags: 0, slotKind: 'standard', slotKinds: ['standard'] };
 let appImageLoadSeq = 0;
 let appImageLoadAbort = null;
 let appLatestVersions = new Map();
@@ -4921,6 +4967,7 @@ let appActiveSlotCount = APP_SLOT_COUNT;
 let appCompatibilityKnown = false;
 let appUpdateDownloadPending = false;
 const appSlotStatuses = new Map();
+const appSlotOrders = new Map();
 let appOrderBaseline = [];
 let appOrderDraft = [];
 let appOrderDragSlot = null;
@@ -4946,7 +4993,16 @@ function appUpdateManagerSummary() {
   for (const status of appSlotStatuses.values()) if (status === 0) installed++;
   if (appInstalledCount) appInstalledCount.textContent = t('appManagerInstalledCount', installed);
   if (appInstalledTabCount) appInstalledTabCount.textContent = String(installed);
-  if (appCapacityText) appCapacityText.textContent = t('appManagerCapacity', installed, appActiveSlotCount);
+  const regions = appSlotRegions().filter(region => region.first < appActiveSlotCount);
+  const usedByKind = new Map(regions.map(region => [region.kind, 0]));
+  for (const [slot, status] of appSlotStatuses) {
+    if (status === 0) usedByKind.set(appSlotKind(slot), (usedByKind.get(appSlotKind(slot)) || 0) + 1);
+  }
+  if (appCapacityText) {
+    appCapacityText.textContent = regions.length > 1
+      ? regions.map(region => `${usedByKind.get(region.kind) || 0}/${region.count} ${t(region.kind === 'super' ? 'appSuperBadge' : 'appStandardBadge')}`).join(' · ')
+      : t('appManagerCapacity', installed, appActiveSlotCount);
+  }
   if (appCapacityBar) {
     appCapacityBar.setAttribute('aria-valuemax', String(appActiveSlotCount));
     appCapacityBar.setAttribute('aria-valuenow', String(installed));
@@ -4955,6 +5011,16 @@ function appUpdateManagerSummary() {
   }
   const ready = appSlotStatuses.size === appActiveSlotCount;
   const free = ready ? [...appSlotStatuses.values()].filter(status => status === 2).length : 0;
+  const freeByKind = {};
+  const capacityByKind = Object.fromEntries(regions.map(region => [region.kind,
+    Math.min(region.count, appActiveSlotCount - region.first)]));
+  if (ready) {
+    for (const [slot, status] of appSlotStatuses) {
+      if (status !== 2) continue;
+      const kind = appSlotKind(slot);
+      freeByKind[kind] = (freeByKind[kind] || 0) + 1;
+    }
+  }
   if (appEmptyInstalled) {
     appEmptyInstalled.hidden = installed !== 0;
   }
@@ -4972,14 +5038,50 @@ function appUpdateManagerSummary() {
     });
   });
   window.dispatchEvent(new CustomEvent('uvstudio:appinventory', {
-    detail: { ready, installed, free, apps }
+    detail: { ready, installed, free, freeByKind, capacityByKind,
+      profileId: appStorageProfile?.id || '', apps }
   }));
 }
 
-function appSelectFirstEmptySlot() {
+function appUpdateTargetOptions() {
   if (!appTargetSelect) return;
-  const free = [...appTargetSelect.options].find(option => appSlotStatuses.get(Number(option.value)) === 2);
-  if (free) appTargetSelect.value = free.value;
+  const acceptedKinds = appImage ? appMeta.slotKinds : null;
+  for (const option of appTargetSelect.options) {
+    option.disabled = Boolean(acceptedKinds && !acceptedKinds.includes(appSlotKind(Number(option.value))));
+  }
+  for (const group of appTargetSelect.querySelectorAll('optgroup')) {
+    group.disabled = [...group.querySelectorAll('option')].every(option => option.disabled);
+  }
+  if (appTargetSelect.selectedOptions[0]?.disabled) {
+    const firstCompatible = [...appTargetSelect.options].find(option => !option.disabled);
+    if (firstCompatible) appTargetSelect.value = firstCompatible.value;
+  }
+}
+
+// kinds: one slot kind, or several in order of preference (appImagePlan).
+function appSelectFirstEmptySlot(kinds = appImage ? appMeta.slotKinds : ['standard']) {
+  if (!appTargetSelect) return false;
+  appUpdateTargetOptions();
+  for (const kind of Array.isArray(kinds) ? kinds : [kinds]) {
+    const free = [...appTargetSelect.options].find(option =>
+      !option.disabled && appSlotKind(Number(option.value)) === kind &&
+      appSlotStatuses.get(Number(option.value)) === 2
+    );
+    if (free) {
+      appTargetSelect.value = free.value;
+      return true;
+    }
+  }
+  return false;
+}
+
+function appMissingSlotErrorKey(kind) {
+  if (kind !== 'super') return 'appManagerNoFreeSlot';
+  const region = appSlotRegions().find(candidate => candidate.kind === 'super');
+  if (!region) return 'appRequiresK10Super';
+  return region.first >= appActiveSlotCount
+    ? 'appSuperUnsupportedFirmware'
+    : 'appNoFreeSuperSlot';
 }
 
 function appOrderIsDirty() {
@@ -4993,9 +5095,20 @@ function appOrderMoves(baseline = appOrderBaseline, draft = appOrderDraft) {
     .filter(move => move.source !== move.target);
 }
 
+function appUsesLogicalOrder() {
+  return appStorageProfile?.id === 'k10pro';
+}
+
+function appLogicalOrderAssignments(order = appOrderDraft) {
+  return order
+    .map((slot, index) => ({ slot, order: index }))
+    .filter(assignment => appSlotOrders.get(assignment.slot) !== assignment.order);
+}
+
 function appOrderSupported() {
   return appSlotStatuses.size === appActiveSlotCount &&
-    appCompareVersions(appCurrentFirmwareVersion, '6.1.0') > 0;
+    (appStorageProfile?.id === 'k10pro' ||
+     appCompareVersions(appCurrentFirmwareVersion, '6.1.0') > 0);
 }
 
 function appCanReorder() {
@@ -5003,14 +5116,24 @@ function appCanReorder() {
 }
 
 function appRenumberMoves(installed = appOrderBaseline) {
+  if (appUsesLogicalOrder()) return appLogicalOrderAssignments(installed);
   if (!installed.length) return [];
-  const last = installed[installed.length - 1];
-  const installedSet = new Set(installed);
-  const slots = Array.from({ length: last + 1 }, (_, slot) => slot);
-  const sources = installed.concat(slots.filter(slot => !installedSet.has(slot)));
-  return slots
-    .map((target, index) => ({ target, source: sources[index] }))
-    .filter(move => move.source !== move.target);
+  const moves = [];
+  for (const region of appSlotRegions()) {
+    const regionInstalled = installed.filter(slot =>
+      slot >= region.first && slot < region.first + region.count
+    );
+    if (!regionInstalled.length) continue;
+    const last = regionInstalled[regionInstalled.length - 1];
+    const installedSet = new Set(regionInstalled);
+    const targets = Array.from({ length: last - region.first + 1 },
+      (_, index) => region.first + index);
+    const sources = regionInstalled.concat(targets.filter(slot => !installedSet.has(slot)));
+    targets.forEach((target, index) => {
+      if (sources[index] !== target) moves.push({ target, source: sources[index] });
+    });
+  }
+  return moves;
 }
 
 function appCanRenumber() {
@@ -5021,6 +5144,26 @@ function appRenderOrder() {
   if (!appsTableBody) return;
   const rows = new Map([...appsTableBody.querySelectorAll('tr[data-slot]')]
     .map(row => [Number(row.dataset.slot), row]));
+  if (appUsesLogicalOrder()) {
+    const installed = new Set(appOrderDraft);
+    appOrderDraft.forEach((slot, index) => {
+      const row = rows.get(slot);
+      if (!row) return;
+      row.querySelector('.slot-idx').textContent = String(index + 1).padStart(3, '0');
+      row.classList.toggle('app-slot-order-pending', appOrderBaseline[index] !== slot);
+      appsTableBody.appendChild(row);
+    });
+    [...rows.entries()]
+      .filter(([slot]) => !installed.has(slot))
+      .sort(([a], [b]) => a - b)
+      .forEach(([slot, row]) => {
+        row.querySelector('.slot-idx').textContent = appSlotLabel(slot);
+        row.classList.remove('app-slot-order-pending');
+        appsTableBody.appendChild(row);
+      });
+    return;
+  }
+
   const sourceByTarget = new Map(appOrderBaseline
     .map((target, index) => [target, appOrderDraft[index]]));
 
@@ -5039,7 +5182,12 @@ function appResetOrder() {
   appOrderBaseline = [...appSlotStatuses.entries()]
     .filter(([, status]) => status === 0)
     .map(([slot]) => slot)
-    .sort((a, b) => a - b);
+    .sort((a, b) => {
+      if (!appUsesLogicalOrder()) return a - b;
+      const orderA = appSlotOrders.get(a) ?? APP_ORDER_NONE;
+      const orderB = appSlotOrders.get(b) ?? APP_ORDER_NONE;
+      return orderA - orderB || a - b;
+    });
   appOrderDraft = [...appOrderBaseline];
   appRenderOrder();
   updateAppButtons();
@@ -5068,6 +5216,11 @@ function appOrderDragStart(slot, event) {
 
 function appOrderDragOver(targetSlot, event) {
   if (appOrderDragSlot === null) return;
+  if (!appUsesLogicalOrder() && appSlotKind(targetSlot) !== appSlotKind(appOrderDragSlot)) {
+    appOrderDropIndex = null;
+    appClearOrderDropMarker();
+    return;
+  }
   const targetIndex = appOrderDraft.indexOf(targetSlot);
   const sourceIndex = appOrderDraft.indexOf(appOrderDragSlot);
   if (targetIndex < 0 || sourceIndex < 0) return;
@@ -5129,13 +5282,13 @@ function appCancelOrder() {
 // slot-0 info when supported, or null so the caller aborts. The navigation owns
 // the user-facing compatibility state; `fw` is retained for diagnostic logging.
 async function appsProbe(fw) {
-  appSelectStorageProfile(fw);
+  let firstInfo;
   try {
-    try { return await appInfo(APP_SLOT_FIRST); }
+    try { firstInfo = await appInfo(APP_SLOT_FIRST); }
     catch (e1) {
       if (e1?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e1;
       await sleep(150);
-      return await appInfo(APP_SLOT_FIRST);   // one retry avoids a false negative
+      firstInfo = await appInfo(APP_SLOT_FIRST); // one retry avoids a false negative
     }
   } catch (e) {
     if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
@@ -5143,6 +5296,40 @@ async function appsProbe(fw) {
     log(t('appUnsupportedLog', name), 'error');   // firmware still named in the log for diagnostics
     return null;
   }
+
+  // If DEV_INFO did not identify the model, the app protocol gives us an
+  // unambiguous capability check: logical slot 128 exists only on the K10.
+  // Probe it before any physical/raw access, so a stale or absent active
+  // profile cannot select the K1 memory map. APP_ERR_SLOT (1) means K1/K5.
+  let profile = fw?.runtimeProfile || null;
+  let superProbe = null;
+  if (!profile || profile.id === 'k10pro') {
+    try {
+      superProbe = await appInfo(APP_SUPER_SLOT_FIRST, 1500);
+      if (!profile) {
+        profile = superProbe.status === 1
+          ? radioProfileRegistry?.profiles?.k1k5v3
+          : radioProfileRegistry?.profiles?.k10pro;
+        if (profile) radioProfileRegistry.activate(profile, 'runtime-app-capacity');
+      }
+    } catch (error) {
+      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+      if (!profile) profile = radioProfileRegistry?.active() || null;
+    }
+  }
+  const previousStorageProfileId = appStorageProfile?.id || '';
+  profile = appSelectStorageProfile({ runtimeProfile: profile });
+  const storageProfileChanged = previousStorageProfileId !== profile.id;
+  // A K10 firmware that answers APP_ERR_SLOT for slot 128 does not implement
+  // super slots. Keep the hardware profile, but expose only its 128 usable
+  // slots and give super apps an actionable message instead of "no space".
+  const slotCount = profile.id === 'k10pro' && superProbe?.status === 1
+    ? APP_SUPER_SLOT_FIRST
+    : appSlotCountForFirmware(fw?.name, profile);
+  if (slotCount !== appActiveSlotCount || storageProfileChanged) {
+    appSetSlotCount(slotCount, storageProfileChanged);
+  }
+  return firstInfo;
 }
 
 function appParseHeader(b) {
@@ -5152,9 +5339,11 @@ function appParseHeader(b) {
   //               name@20 version@36 linkVma@52 caps@56 assetSize@60 assetCrc@62.
   return {
     magic: dv.getUint32(0, true),
-    abiVersion: dv.getUint16(6, true),
+    abiMajor: b[6],
+    apiMin: b[7],
     codeSize: dv.getUint32(8, true),
     codeCrc32: dv.getUint32(12, true),
+    flags: dv.getUint16(18, true),
     name: readStr(20, 16),
     version: readStr(36, 16),
     linkVma: dv.getUint32(52, true) >>> 0,
@@ -5162,9 +5351,34 @@ function appParseHeader(b) {
   };
 }
 
+function appImagePlan(header, fileSize) {
+  const codeEnd = APP_HDR_SIZE + header.codeSize;
+  const slotKind = header.codeSize > APP_CODE_MAX ? 'super' : 'standard';
+  // The kinds it may go to, preferred first: an app that keeps a record log
+  // (APP_FLAG_BIG_SLOT) takes a super slot when one is free, else a standard
+  // one, where it runs without the log.
+  const slotKinds = slotKind === 'standard' && (header.flags & APP_FLAG_BIG_SLOT)
+    ? ['super', 'standard'] : [slotKind];
+  let errorKey = null;
+  if (header.codeSize === 0 || codeEnd > fileSize ||
+      fileSize - codeEnd !== header.assetSize) {
+    errorKey = 'appBadFile';
+  } else if (header.codeSize > APP_SUPER_CODE_MAX || header.assetSize > APP_ASSET_MAX) {
+    errorKey = 'appTooBig';
+  } else if (slotKind === 'super' && !(header.flags & APP_FLAG_PAGED)) {
+    errorKey = 'appPagedRequired';
+  }
+  return { codeEnd, slotKind, slotKinds, errorKey };
+}
+
 async function appInfo(slot, timeoutMs = 3000) {
   const data = await slotCommand(MSG_APP_INFO, Uint8Array.of(slot), MSG_APP_INFO_RESP, timeoutMs);
-  return { slot, status: data[1], hdr: appParseHeader(data.subarray(2, 2 + APP_HDR_SIZE)) };
+  return {
+    slot,
+    status: data[1],
+    hdr: appParseHeader(data.subarray(2, 2 + APP_HDR_SIZE)),
+    order: data.length > 2 + APP_HDR_SIZE ? data[2 + APP_HDR_SIZE] : APP_ORDER_NONE
+  };
 }
 async function appErase(slot, ts, exact = false) {
   const d = new Uint8Array(6); d[0] = slot; new DataView(d.buffer).setUint32(2, ts, true);
@@ -5185,6 +5399,13 @@ async function appWriteChunkRetry(slot, offset, ts, chunk) {
 }
 async function appValidate(slot) {
   return (await slotCommand(MSG_APP_VALIDATE, Uint8Array.of(slot), MSG_APP_VALIDATE_RESP, 20000))[1];
+}
+async function appSetLogicalOrder(slot, order, timestamp) {
+  const data = new Uint8Array(6);
+  data[0] = slot;
+  data[1] = order;
+  new DataView(data.buffer).setUint32(2, timestamp, true);
+  return (await slotCommand(MSG_APP_ORDER, data, MSG_APP_ORDER_RESP, 10000))[1];
 }
 async function appReadChunk(slot, offset, ts, length, timeoutMs = 3000) {
   const d = new Uint8Array(12);
@@ -5220,7 +5441,14 @@ async function hasAppSlotReadSupport(timestamp) {
 // info.compat holds that APP_ERR_* verdict, 0 when launchable or unknown.
 async function appCheckCompat(info) {
   if (!info || info.status !== 0) return info;
-  try { info.compat = await appValidate(info.slot); }
+  try {
+    info.compat = await appValidate(info.slot);
+    if (appUsesLogicalOrder() && info.order === APP_ORDER_NONE) {
+      const refreshed = await appInfo(info.slot);
+      refreshed.compat = info.compat;
+      return refreshed;
+    }
+  }
   catch (e) {
     if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
     info.compat = 0;
@@ -5229,7 +5457,7 @@ async function appCheckCompat(info) {
 }
 
 async function appReadSlotImage(slot, timestamp) {
-  const image = new Uint8Array(APP_SLOT_STRIDE);
+  const image = new Uint8Array(appSlotSize(slot));
   for (let offset = 0; offset < image.length; offset += APP_READ_CHUNK) {
     const length = Math.min(APP_READ_CHUNK, image.length - offset);
     image.set(await appReadChunk(slot, offset, timestamp, length), offset);
@@ -5250,7 +5478,7 @@ async function appVerifySlotImage(slot, expected, timestamp) {
 }
 
 async function appWriteSlotImage(slot, image, timestamp) {
-  if (image.length !== APP_SLOT_STRIDE) throw new Error(appStatusText(5));
+  if (image.length !== appSlotSize(slot)) throw new Error(appStatusText(5));
   let status = await appErase(slot, timestamp, true);
   if (status !== 0) throw new Error(appStatusText(status));
 
@@ -5275,7 +5503,7 @@ async function appWriteSlotImage(slot, image, timestamp) {
 // the Labs raw-flash service. Keep that path as a compatibility fallback;
 // current Fusion uses the bounded app-slot protocol above.
 async function appReadSlotImageRaw(slot, timestamp) {
-  const image = new Uint8Array(APP_SLOT_STRIDE);
+  const image = new Uint8Array(appSlotSize(slot));
   const base = appSlotAddress(slot);
   for (let offset = 0; offset < image.length; offset += FLASH_DUMP_CHUNK) {
     const length = Math.min(FLASH_DUMP_CHUNK, image.length - offset);
@@ -5302,7 +5530,8 @@ async function appVerifySlotSectorRaw(expected, address, timestamp, crcSupported
 
 async function appWriteSlotImageRaw(slot, image, timestamp, crcSupported) {
   const base = appSlotAddress(slot);
-  for (let sectorOffset = 0; sectorOffset < APP_SLOT_STRIDE; sectorOffset += FLASH_SECTOR_SIZE) {
+  if (image.length !== appSlotSize(slot)) throw new Error(appStatusText(5));
+  for (let sectorOffset = 0; sectorOffset < image.length; sectorOffset += FLASH_SECTOR_SIZE) {
     const sector = image.subarray(sectorOffset, sectorOffset + FLASH_SECTOR_SIZE);
     const address = base + sectorOffset;
     if (crcSupported &&
@@ -5326,18 +5555,33 @@ function appRenderRow(slot, info) {
   row.classList.remove('app-slot-pending');
   row.classList.toggle('app-slot-installed', Boolean(valid));
   row.classList.toggle('app-slot-empty', Boolean(info && info.status === 2));
-  row.querySelector('.slot-name').textContent = valid ? (hdr.name || '—') : '—';
+  const nameCell = row.querySelector('.slot-name');
+  nameCell.textContent = valid ? (hdr.name || '—') : '—';
+  if (valid && appSlotKind(slot) === 'super') {
+    const badge = document.createElement('span');
+    badge.className = 'app-slot-kind-badge';
+    badge.dataset.i18n = 'appSuperBadge';
+    badge.textContent = t('appSuperBadge');
+    nameCell.appendChild(badge);
+  }
   row.querySelector('.slot-version-value').textContent = valid ? (hdr.version || '—') : '—';
   if (valid) {
     row.dataset.appName = hdr.name || '';
     row.dataset.appVersion = hdr.version || '';
     row.dataset.appCodeSize = String(hdr.codeSize || 0);
     row.dataset.appAssetSize = String(hdr.assetSize || 0);
+    const order = Number.isInteger(info.order) && info.order >= 0 && info.order < APP_ORDER_NONE
+      ? info.order
+      : APP_ORDER_NONE;
+    row.dataset.appOrder = String(order);
+    appSlotOrders.set(slot, order);
   } else {
     delete row.dataset.appName;
     delete row.dataset.appVersion;
     delete row.dataset.appCodeSize;
     delete row.dataset.appAssetSize;
+    delete row.dataset.appOrder;
+    appSlotOrders.delete(slot);
   }
   if (valid && info.compat) row.dataset.appCompat = String(info.compat);
   else delete row.dataset.appCompat;
@@ -5466,6 +5710,7 @@ function appBuildTable() {
   for (let s = APP_SLOT_FIRST; s < appActiveSlotCount; s++) {
     const tr = document.createElement('tr');
     tr.className = 'app-slot-pending';
+    if (appSlotKind(s) === 'super') tr.classList.add('app-slot-super');
     tr.dataset.slot = String(s);
     tr.innerHTML =
       `<td class="slot-idx">${appSlotLabel(s)}</td>` +
@@ -5499,17 +5744,27 @@ function appBuildTable() {
   }
   if (appTargetSelect) {
     appTargetSelect.innerHTML = '';
-    for (let s = APP_SLOT_FIRST; s < appActiveSlotCount; s++) {
-      const o = document.createElement('option'); o.value = String(s); o.textContent = appSlotLabel(s);
-      appTargetSelect.appendChild(o);
+    for (const region of appSlotRegions()) {
+      if (region.first >= appActiveSlotCount) continue;
+      const group = document.createElement('optgroup');
+      group.dataset.slotKind = region.kind;
+      group.label = t(region.kind === 'super' ? 'appSuperBadge' : 'appStandardBadge');
+      const end = Math.min(region.first + region.count, appActiveSlotCount);
+      for (let s = region.first; s < end; s++) {
+        const o = document.createElement('option'); o.value = String(s); o.textContent = appSlotLabel(s);
+        group.appendChild(o);
+      }
+      appTargetSelect.appendChild(group);
     }
+    appUpdateTargetOptions();
   }
 }
 
-function appSetSlotCount(count) {
-  if (count === appActiveSlotCount && appsTableBody?.children.length === count) return;
+function appSetSlotCount(count, forceRebuild = false) {
+  if (!forceRebuild && count === appActiveSlotCount && appsTableBody?.children.length === count) return;
   appActiveSlotCount = count;
   appSlotStatuses.clear();
+  appSlotOrders.clear();
   appBuildTable();
   appResetOrder();
   appUpdateManagerSummary();
@@ -5524,6 +5779,7 @@ async function appRefreshFlow() {
   const op = beginToolsOperation('apps-refresh', false);
   if (!op) return;
   appSlotStatuses.clear();
+  appSlotOrders.clear();
   appResetOrder();
   if (appsTableBody) appsTableBody.querySelectorAll('tr[data-slot]').forEach(row => {
     row.classList.add('app-slot-pending');
@@ -5547,7 +5803,11 @@ async function appRefreshFlow() {
       if (appManagerCompatibility) appManagerCompatibility.textContent = t('appManagerCheckingCompatibility');
       const firmwareVersion = appFirmwareVersionFromName(fw.name);
       appCurrentFirmwareName = fw.name || '';
-      appSetSlotCount(appSlotCountForFirmware(fw.name, fw.runtimeProfile));
+      // Select the physical storage geometry before rebuilding the rows and
+      // target selector. Otherwise a K10 could get 160 rows built from the K1
+      // region list, leaving no Super destinations even though their scan is OK.
+      const storageProfile = appSelectStorageProfile(fw);
+      appSetSlotCount(appSlotCountForFirmware(fw.name, storageProfile));
       if (firmwareVersion !== appCurrentFirmwareVersion) {
         appCurrentFirmwareVersion = firmwareVersion;
         appCompatibilityKnown = false;
@@ -5648,7 +5908,7 @@ async function appDeleteFlow(slot) {
     const dev = await requestDeviceInfo();
     if (!(await appsProbe(dev))) return;   // unsupported firmware -> modal, no 30 s erase hang
     log(t('appErasing', appSlotLabel(slot)), 'info');
-    const st = await appErase(slot, dev.timestamp);
+    const st = await appErase(slot, dev.timestamp, true);
     if (st !== 0) throw new Error(appStatusText(st));
     log(t('appErased', appSlotLabel(slot)), 'success');
     appRenderRow(slot, await appInfo(slot));
@@ -5687,7 +5947,7 @@ async function appDeleteAllFlow() {
     for (let index = 0; index < slots.length; index++) {
       const slot = slots[index];
       log(t('appErasing', appSlotLabel(slot)), 'info');
-      const status = await appErase(slot, dev.timestamp);
+      const status = await appErase(slot, dev.timestamp, true);
       if (status !== 0) throw new Error(appStatusText(status));
       appRenderRow(slot, await appInfo(slot));
       updateProgress(Math.round((index + 1) * 100 / slots.length));
@@ -5718,6 +5978,10 @@ async function appInstallFlow({ onProgress } = {}) {
   }
   const slot = appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST;
   if (!(slot >= APP_SLOT_FIRST && slot < appActiveSlotCount)) return;
+  if (!appMeta.slotKinds.includes(appSlotKind(slot))) {
+    log(t(appMeta.slotKind === 'super' ? appMissingSlotErrorKey('super') : 'appBadFile'), 'error');
+    return;
+  }
   // .app = header + code (codeSize bytes) + optional read-only assets. The code
   // goes to the code sector, the assets to the header sector at APP_ASSET_OFFSET.
   const header = appImage.subarray(0, APP_HDR_SIZE);
@@ -5726,7 +5990,9 @@ async function appInstallFlow({ onProgress } = {}) {
   const assets = appImage.subarray(codeEnd);
   if (appMeta.codeSize === 0 || codeEnd > appImage.length ||
       assets.length !== appMeta.assetSize) { log(t('appBadFile'), 'error'); return; }
-  if (code.length > 0x1000 || assets.length > APP_ASSET_MAX) { log(t('appTooBig'), 'error'); return; }
+  if (code.length > appSlotCodeMax(slot) || assets.length > APP_ASSET_MAX) {
+    log(t('appTooBig'), 'error'); return;
+  }
   const total = code.length + assets.length;
 
   const op = beginToolsOperation('apps-install', true);
@@ -5876,8 +6142,53 @@ async function appRewriteOrderFlow(moves, validateTargets, operation, doneKey) {
   }
 }
 
+async function appRewriteLogicalOrderFlow(assignments, operation, doneKey) {
+  const op = beginToolsOperation(operation, true);
+  if (!op) return;
+  updateAppButtons();
+  let touched = false;
+  if (progressContainer) progressContainer.style.display = 'block';
+  updateProgress(0);
+
+  try {
+    if (!port) await connect();
+    readBuffer = []; await sleep(300);
+    const dev = await requestDeviceInfo();
+    if (!(await appsProbe(dev))) return;
+
+    log(t('appOrderWriting'), 'info');
+    for (let index = 0; index < assignments.length; index++) {
+      const { slot, order } = assignments[index];
+      const status = await appSetLogicalOrder(slot, order, dev.timestamp);
+      if (status !== 0) throw new Error(appStatusText(status));
+      touched = true;
+      appSlotOrders.set(slot, order);
+      const row = appsTableBody?.querySelector(`tr[data-slot="${slot}"]`);
+      if (row) row.dataset.appOrder = String(order);
+      updateProgress(((index + 1) / assignments.length) * 100);
+      await waitForProgressPaint();
+    }
+    log(t(doneKey), 'success');
+  } catch (e) {
+    log(t('appsError', e?.message ?? String(e)), 'error');
+  } finally {
+    if (touched) {
+      appResetOrder();
+      appUpdateManagerSummary();
+    }
+    if (progressContainer) progressContainer.style.display = 'none';
+    await finishAppOperation(op);
+  }
+}
+
 async function appApplyOrderFlow() {
   if (!appCanReorder()) return;
+  if (appUsesLogicalOrder()) {
+    const assignments = appLogicalOrderAssignments();
+    if (assignments.length)
+      await appRewriteLogicalOrderFlow(assignments, 'apps-reorder', 'appOrderDone');
+    return;
+  }
   const moves = appOrderMoves();
   if (!moves.length) return;
   await appRewriteOrderFlow(
@@ -5890,10 +6201,16 @@ async function appApplyOrderFlow() {
 
 async function appRenumberFlow() {
   if (!appCanRenumber()) return;
+  if (appUsesLogicalOrder()) {
+    const assignments = appLogicalOrderAssignments(appOrderBaseline);
+    if (assignments.length)
+      await appRewriteLogicalOrderFlow(assignments, 'apps-renumber', 'appRenumberDone');
+    return;
+  }
   const moves = appRenumberMoves();
   await appRewriteOrderFlow(
     moves,
-    Array.from({ length: appOrderBaseline.length }, (_, slot) => slot),
+    [...new Set(moves.map(move => move.target))],
     'apps-renumber',
     'appRenumberDone'
   );
@@ -5904,7 +6221,10 @@ function updateAppButtons() {
   const orderDirty = appOrderIsDirty();
   const inventoryReady = appSlotStatuses.size === appActiveSlotCount;
   const installed = inventoryReady && [...appSlotStatuses.values()].some(status => status === 0);
-  if (appInstallBtn) appInstallBtn.disabled = !serialSupported || busy || orderDirty || !appImage || appSlotStatuses.size !== appActiveSlotCount;
+  const compatibleTarget = !appImage || !appTargetSelect ||
+    [...appTargetSelect.options].some(option => !option.disabled);
+  if (appInstallBtn) appInstallBtn.disabled = !serialSupported || busy || orderDirty ||
+    !appImage || !compatibleTarget || appSlotStatuses.size !== appActiveSlotCount;
   if (appRefreshBtn) appRefreshBtn.disabled = !serialSupported || busy || orderDirty;
   if (appDeleteAllBtn) appDeleteAllBtn.disabled = !serialSupported || busy || orderDirty || !installed;
   if (appsTableBody) {
@@ -5918,11 +6238,19 @@ function updateAppButtons() {
 
 function clearAppImage() {
   appImage = null;
-  appMeta = { name: '', version: '', codeSize: 0, assetSize: 0 };
+  appMeta = { name: '', version: '', codeSize: 0, assetSize: 0,
+    apiMin: 0, flags: 0, slotKind: 'standard', slotKinds: ['standard'] };
   if (appFileName) { appFileName.setAttribute('data-i18n', 'fileNoFile'); appFileName.textContent = t('fileNoFile'); appFileName.classList.remove('has-file'); }
   if (appFileLabel) appFileLabel.classList.remove('has-file');
   if (appMetaEl) appMetaEl.textContent = '';
+  appUpdateTargetOptions();
   updateAppButtons();
+}
+
+function appMetaDescription() {
+  const detected = t('appDetected', appMeta.name || '?', appMeta.version || '?',
+    (appMeta.codeSize / 1024).toFixed(1));
+  return appMeta.slotKinds[0] === 'super' ? `${detected} · ${t('appSuperBadge')}` : detected;
 }
 
 function beginAppImageLoad(source) {
@@ -5942,11 +6270,20 @@ function setAppImageBuffer(buf, name) {
   if (bytes.length <= APP_HDR_SIZE) { log(t('appBadFile'), 'error'); clearAppImage(); return false; }
   const hdr = appParseHeader(bytes);
   if (hdr.magic !== APP_MAGIC) { log(t('appBadFile'), 'error'); clearAppImage(); return false; }
+  const plan = appImagePlan(hdr, bytes.length);
+  if (plan.errorKey) {
+    log(t(plan.errorKey), 'error');
+    clearAppImage();
+    return false;
+  }
   appImage = bytes;
-  appMeta = { name: hdr.name, version: hdr.version, codeSize: hdr.codeSize, assetSize: hdr.assetSize };
+  appMeta = { name: hdr.name, version: hdr.version, codeSize: hdr.codeSize,
+    assetSize: hdr.assetSize, apiMin: hdr.apiMin, flags: hdr.flags, slotKind: plan.slotKind,
+    slotKinds: plan.slotKinds };
   if (appFileName) { appFileName.removeAttribute('data-i18n'); appFileName.textContent = name; appFileName.classList.add('has-file'); }
   if (appFileLabel) appFileLabel.classList.add('has-file');
-  if (appMetaEl) appMetaEl.textContent = t('appDetected', hdr.name || '?', hdr.version || '?', (hdr.codeSize / 1024).toFixed(1));
+  if (appMetaEl) appMetaEl.textContent = appMetaDescription();
+  appSelectFirstEmptySlot(plan.slotKinds);
   updateAppButtons();
   return true;
 }
@@ -5997,13 +6334,16 @@ async function installAppFromURL(url, catalogName = 'application.app', options =
     log(t('appOrderApplyFirst'), 'error');
     return false;
   }
-  if (appSlotStatuses.size !== appActiveSlotCount || ![...appSlotStatuses.values()].some(status => status === 2)) {
+  if (appSlotStatuses.size !== appActiveSlotCount) {
     log(t('appManagerNoFreeSlot'), 'error');
     return false;
   }
   const loaded = await loadAppFromURL(url, catalogName, options.sha256);
   if (!loaded) return false;
-  appSelectFirstEmptySlot();
+  if (!appSelectFirstEmptySlot(appMeta.slotKinds)) {
+    log(t(appMissingSlotErrorKey(appMeta.slotKinds[appMeta.slotKinds.length - 1])), 'error');
+    return false;
+  }
   await appInstallFlow(options);
   return true;
 }
@@ -6021,6 +6361,10 @@ async function updateAppFromURL(slot, url, catalogName = 'application.app', opti
   try {
     const loaded = await loadAppFromURL(url, catalogName, options.sha256);
     if (!loaded) return false;
+    if (!appMeta.slotKinds.includes(appSlotKind(slot))) {
+      log(t('appSlotClassChanged'), 'error');
+      return false;
+    }
     if (appTargetSelect) appTargetSelect.value = String(slot);
     await appInstallFlow(options);
     return true;
@@ -6046,6 +6390,10 @@ async function appUpdateFlow(slot) {
   try {
     const loaded = await loadAppFromURL(latest.url, latest.filename || `${latest.name}.app`, latest.sha256 || '');
     if (!loaded) return;
+    if (!appMeta.slotKinds.includes(appSlotKind(slot))) {
+      log(t('appSlotClassChanged'), 'error');
+      return;
+    }
     if (appTargetSelect) appTargetSelect.value = String(slot);
     await appInstallFlow();
   } finally {
@@ -6126,7 +6474,10 @@ window.addEventListener('uvstudio:appcatalogcompatibility', event => {
 });
 window.addEventListener('uvstudio:languagechange', () => {
   if (appsTableBody) appsTableBody.querySelectorAll('.app-act-delete').forEach(b => setTableActionIcon(b, 'delete', t('appDelete')));
-  if (appImage && appMetaEl) appMetaEl.textContent = t('appDetected', appMeta.name || '?', appMeta.version || '?', (appMeta.codeSize / 1024).toFixed(1));
+  if (appImage && appMetaEl) appMetaEl.textContent = appMetaDescription();
+  if (appTargetSelect) appTargetSelect.querySelectorAll('optgroup').forEach(group => {
+    group.label = t(group.dataset.slotKind === 'super' ? 'appSuperBadge' : 'appStandardBadge');
+  });
   appUpdateManagerSummary();
   appRefreshUpdateIndicators();
   appUpdateOrderControls();

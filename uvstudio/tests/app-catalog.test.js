@@ -124,6 +124,22 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'armel',
     label: 'Sonde M10'
   });
+  assert.deepEqual(catalog.appDetails('Sonde.app'), {
+    id: 'sonde',
+    category: 'radio',
+    description: 'Decode M10, M20, MRZ and RS41 radiosondes in one app, with automatic type detection.',
+    descriptionKey: 'appDescription_sonde',
+    author: 'armel',
+    label: 'Sonde'
+  });
+  assert.deepEqual(catalog.appDetails('Spectrum.app'), {
+    id: 'spectrum',
+    category: 'radio',
+    description: "Scan and visualize the RF spectrum, listen to detected signals and inspect a frequency's level.",
+    descriptionKey: 'appDescription_spectrum',
+    author: 'armel',
+    label: 'Spectrum'
+  });
   assert.deepEqual(catalog.appDetails('SondeMRZ.app'), {
     id: 'sondemrz',
     category: 'radio',
@@ -222,8 +238,19 @@ test('reads the app identity and version from a FAP1 header', () => {
     name: 'Beacon',
     version: '1.4.2',
     codeSize: 3584,
-    assetSize: 384
+    assetSize: 384,
+    slotKind: 'standard',
+    slotKinds: ['standard']
   });
+  header.writeUInt16LE(0x2001, 18);   // APP_FLAG_BIG_SLOT: a super slot first
+  assert.deepEqual(catalog.parseAppHeader(header).slotKinds, ['super', 'standard']);
+  header.writeUInt32LE(10899, 8);
+  assert.equal(catalog.parseAppHeader(header).slotKind, 'super');
+  assert.deepEqual(catalog.parseAppHeader(header).slotKinds, ['super']);
+  assert.deepEqual(catalog.appSlotKindsFor(4096, 0), ['standard']);
+  assert.deepEqual(catalog.appSlotKindsFor(0, 0x2000), []);
+  assert.equal(catalog.appSlotKindForCodeSize(4096), 'standard');
+  assert.equal(catalog.appSlotKindForCodeSize(4097), 'super');
   assert.equal(catalog.parseAppHeader(Buffer.alloc(64)), null);
 });
 
@@ -258,8 +285,8 @@ test('provides dedicated SVG pictograms for every catalog app and keeps a monogr
   [
     'acarsrx', 'aisrx', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
     'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'epirb406', 'flashmap', 'foxhunt', 'gpsmap', 'hellmaze', 'minesweeper',
-    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
-    'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
+    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
+    'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
     assert.match(catalog.appIconSVG(id), /<(?:path|circle)/);
   });
@@ -276,7 +303,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam'].forEach(id => {
+  ['foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.
@@ -324,7 +351,8 @@ test('lists the community apps of apps.json, never in place of an official one',
     url: 'https://raw.githubusercontent.com/armel/fusion-community/main/apps/skywatch/1.2/SkyWatch.app',
     size: 1500, category: 'tools', description: 'Track satellite passes.', descriptionKey: '', author: 'F4XYZ',
     source: 'https://github.com/f4xyz/skywatch', sha256: 'a'.repeat(64), screen: undefined, community: true,
-    metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236 }
+    metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236,
+      slotKind: 'standard' }
   });
   // The installed copy of a community app is found by the same id.
   assert.equal(catalog.appCatalogId(sky.name), sky.id);

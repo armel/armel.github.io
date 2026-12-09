@@ -231,14 +231,14 @@ test('loads the app catalog after the installer API and exposes both selectors',
   assert.match(flashSource, /uvstudio:appselect/);
 });
 
-test('exposes 128 app slots only for K10 while retaining K1 and legacy capacities', () => {
+test('exposes 160 app slots only for K10 while retaining K1 and legacy capacities', () => {
   assert.match(flashSource, /const APP_SLOT_COUNT = 64/);
   assert.match(flashSource, /const APP_V6_SLOT_COUNT = 48/);
   assert.match(flashSource, /const APP_LEGACY_SLOT_COUNT = 16/);
   assert.match(flashSource, /appCompareVersions\(version, '7\.0\.0'\) >= 0/);
   assert.match(flashSource, /appCompareVersions\(version, '6\.1\.0'\) > 0/);
   assert.match(flashSource, /profile\?\.storage\?\.appActiveSlotCount/);
-  assert.match(flashSource, /appSlotCountForFirmware\(fw\.name, fw\.runtimeProfile\)/);
+  assert.match(flashSource, /const storageProfile = appSelectStorageProfile\(fw\);\s*appSetSlotCount\(appSlotCountForFirmware\(fw\.name, storageProfile\)\)/);
   assert.match(html, /class="slots-table-wrap apps-table-wrap">\s*<table class="slots-table" id="appsTable"/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*max-height:\s*442px[^}]*overflow:\s*auto/s);
   assert.match(toolsCss, /\.apps-table-wrap \.slots-table thead th\s*\{[^}]*position:\s*sticky/s);
@@ -252,15 +252,33 @@ test('selects the physical overlay-app region from the detected radio profile', 
   assert.ok(start >= 0 && end > start);
 
   const k1 = { id: 'k1k5v3', storage: { appRegionBase: 0x102000 } };
-  const k10 = { id: 'k10pro', storage: { appRegionBase: 0x2ec000 } };
+  const k10 = { id: 'k10pro', storage: {
+    appRegionBase: 0x2ec000,
+    appSlotRegions: [
+      { kind: 'standard', first: 0, count: 128, base: 0x2ec000,
+        slotSize: 0x2000, codeMax: 0x1000, direction: 1 },
+      { kind: 'super', first: 128, count: 32, top: 0x160000,
+        slotSize: 0x4000, codeMax: 0x3000, direction: -1 }
+    ]
+  } };
+  const radioProfileRegistry = {
+    profiles: { k1k5v3: k1, k10pro: k10 },
+    current: null,
+    active() { return this.current; }
+  };
   const context = {
-    radioProfileRegistry: { profiles: { k1k5v3: k1 } },
-    APP_SLOT_STRIDE: 0x2000
+    radioProfileRegistry,
+    APP_SLOT_FIRST: 0,
+    APP_SLOT_COUNT: 64,
+    APP_SLOT_STRIDE: 0x2000,
+    APP_CODE_MAX: 0x1000
   };
   vm.runInNewContext(
     `${flashSource.slice(start, end)};
      this.selectProfile = appSelectStorageProfile;
-     this.slotAddress = appSlotAddress;`,
+     this.slotAddress = appSlotAddress;
+     this.slotSize = appSlotSize;
+     this.slotKind = appSlotKind;`,
     context
   );
 
@@ -268,13 +286,140 @@ test('selects the physical overlay-app region from the detected radio profile', 
   assert.equal(context.slotAddress(0), 0x2ec000);
   assert.equal(context.slotAddress(63), 0x36a000);
   assert.equal(context.slotAddress(127), 0x3ea000);
+  assert.equal(context.slotAddress(128), 0x15c000);
+  assert.equal(context.slotAddress(129), 0x158000);
+  assert.equal(context.slotAddress(159), 0x0e0000);
+  assert.equal(context.slotSize(127), 0x2000);
+  assert.equal(context.slotSize(128), 0x4000);
+  assert.equal(context.slotKind(128), 'super');
 
   context.selectProfile({ runtimeProfile: k1 });
   assert.equal(context.slotAddress(0), 0x102000);
 
+  radioProfileRegistry.current = k10;
+  context.selectProfile({ runtimeProfile: null });
+  assert.equal(context.slotAddress(128), 0x15c000);
+
+  radioProfileRegistry.current = null;
   context.selectProfile({ runtimeProfile: null });
   assert.equal(context.slotAddress(0), 0x102000);
-  assert.match(flashSource, /async function appsProbe\(fw\) \{\s*appSelectStorageProfile\(fw\)/);
+  assert.match(flashSource, /appInfo\(APP_SUPER_SLOT_FIRST, 1500\)/);
+  assert.match(flashSource, /radioProfileRegistry\.activate\(profile, 'runtime-app-capacity'\)/);
+  assert.match(flashSource, /slotCount !== appActiveSlotCount \|\| storageProfileChanged/);
+  assert.match(flashSource, /appSetSlotCount\(slotCount, storageProfileChanged\)/);
+});
+
+test('routes only large paged images to K10 super slots', () => {
+  const start = flashSource.indexOf('function appParseHeader');
+  const end = flashSource.indexOf('\n\nasync function appInfo', start);
+  assert.ok(start >= 0 && end > start);
+  const context = {
+    APP_HDR_SIZE: 64,
+    APP_CODE_MAX: 0x1000,
+    APP_SUPER_CODE_MAX: 0x3000,
+    APP_ASSET_MAX: 0x0f00,
+    APP_FLAG_PAGED: 0x1000,
+    APP_FLAG_BIG_SLOT: 0x2000
+  };
+  vm.runInNewContext(
+    `${flashSource.slice(start, end)};
+     this.parse = appParseHeader;
+     this.plan = appImagePlan;`,
+    context
+  );
+
+  const header = new Uint8Array(64);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, 0x31504146, true);
+  header[6] = 1;
+  header[7] = 6;
+  view.setUint32(8, 10899, true);
+  view.setUint16(18, 0x1001, true);
+  header.set(Buffer.from('Spectrum\0', 'ascii'), 20);
+  header.set(Buffer.from('1.0\0', 'ascii'), 36);
+  const parsed = context.parse(header);
+  assert.equal(parsed.apiMin, 6);
+  assert.equal(parsed.flags, 0x1001);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(context.plan(parsed, 64 + 10899))),
+    { codeEnd: 64 + 10899, slotKind: 'super', slotKinds: ['super'], errorKey: null }
+  );
+  parsed.flags = 1;
+  assert.equal(context.plan(parsed, 64 + 10899).errorKey, 'appPagedRequired');
+  parsed.codeSize = 4096;
+  assert.equal(context.plan(parsed, 64 + 4096).slotKind, 'standard');
+  assert.deepEqual([...context.plan(parsed, 64 + 4096).slotKinds], ['standard']);
+  // An app that keeps a record log (POCSAG RX) prefers a super slot.
+  parsed.flags = 0x2001;
+  assert.deepEqual([...context.plan(parsed, 64 + 4096).slotKinds], ['super', 'standard']);
+  assert.equal(context.plan(parsed, 64 + 4096).errorKey, null);
+});
+
+test('detects K10 app capacity when runtime device info lacks model identity', async () => {
+  const start = flashSource.indexOf('async function appsProbe(fw)');
+  const end = flashSource.indexOf('\n\nfunction appParseHeader', start);
+  assert.ok(start >= 0 && end > start);
+
+  const k1 = { id: 'k1k5v3', storage: { appActiveSlotCount: 64 } };
+  const k10 = { id: 'k10pro', storage: { appActiveSlotCount: 160 } };
+  let active = null;
+  const activations = [];
+  const slotCounts = [];
+  const context = {
+    APP_SLOT_FIRST: 0,
+    APP_SUPER_SLOT_FIRST: 128,
+    port: {},
+    sleep: async () => {},
+    t: key => key,
+    log() {},
+    radioProfileRegistry: {
+      profiles: { k1k5v3: k1, k10pro: k10 },
+      active: () => active,
+      activate(profile, source) {
+        active = profile;
+        activations.push([profile.id, source]);
+      }
+    },
+    appInfo: async slot => ({ slot, status: slot === 128 ? 2 : 0 }),
+    appStorageProfile: k1,
+    appSelectStorageProfile({ runtimeProfile }) {
+      const selected = runtimeProfile || active || k1;
+      context.appStorageProfile = selected;
+      return selected;
+    },
+    appSlotCountForFirmware: (_name, profile) => profile.storage.appActiveSlotCount,
+    appActiveSlotCount: 64,
+    appSetSlotCount(count) {
+      context.appActiveSlotCount = count;
+      slotCounts.push(count);
+    }
+  };
+  vm.runInNewContext(
+    `${flashSource.slice(start, end)}; this.probe = appsProbe;`,
+    context
+  );
+
+  const first = await context.probe({ name: 'F4HWN Fusion', runtimeProfile: null });
+  assert.equal(first.slot, 0);
+  assert.equal(active, k10);
+  assert.deepEqual(activations, [['k10pro', 'runtime-app-capacity']]);
+  assert.deepEqual(slotCounts, [160]);
+
+  context.appInfo = async slot => ({ slot, status: slot === 128 ? 1 : 0 });
+  context.appActiveSlotCount = 160;
+  activations.length = 0;
+  slotCounts.length = 0;
+  await context.probe({ name: 'F4HWN Fusion', runtimeProfile: null });
+  assert.equal(active, k1);
+  assert.deepEqual(activations, [['k1k5v3', 'runtime-app-capacity']]);
+  assert.deepEqual(slotCounts, [64]);
+
+  context.appActiveSlotCount = 160;
+  activations.length = 0;
+  slotCounts.length = 0;
+  await context.probe({ name: 'F4HWN Fusion', runtimeProfile: k10 });
+  assert.deepEqual(activations, []);
+  assert.deepEqual(slotCounts, [128]);
 });
 
 test('selects boot-logo storage from the detected radio profile', () => {
@@ -313,7 +458,7 @@ test('selects boot-logo storage from the detected radio profile', () => {
   assert.match(flashSource, /logoDumpLink\.download = logoStorage\.downloadName/);
 });
 
-test('provides a catalog and compact installed-app manager without new firmware commands', () => {
+test('provides a catalog and compact installed-app manager', () => {
   assert.match(html, /id="appInstalledTab"/);
   assert.match(html, /id="appCatalogTab"/);
   assert.doesNotMatch(html, /id="appShowEmptySlots"/);
@@ -331,7 +476,9 @@ test('provides a catalog and compact installed-app manager without new firmware 
   assert.match(appCatalogSource, /localBuildButton\.textContent = t\('appLocalBuild'\)/);
   assert.doesNotMatch(appCatalogSource, /t\('appLocalBuildFolder'/);
   assert.match(html, /id="appCategoryFilters"/);
+  assert.match(html, /data-category="super"[^>]*data-i18n="appSuperBadge"[^>]*hidden/);
   assert.match(html, /data-category="other"[^>]*hidden/);
+  assert.ok(html.indexOf('data-category="super"') < html.indexOf('data-category="other"'));
   assert.match(appCatalogSource, /APP_DETAILS\[id\] \|\| \['other'/);
   assert.match(appCatalogSource, /indexedDB\.open\(LOCAL_DIRECTORY_DB, 1\)/);
   assert.match(appCatalogSource, /store\.put\(handle, LOCAL_DIRECTORY_KEY\)/);
@@ -339,7 +486,12 @@ test('provides a catalog and compact installed-app manager without new firmware 
   assert.match(appCatalogSource, /localBuildChangeButton\.addEventListener\('click'.*scanLocalBuild\(true\)/s);
   assert.match(flashSource, /appSelectFirstEmptySlot/);
   assert.match(flashSource, /appSlotStatuses\.size !== appActiveSlotCount/);
-  assert.match(flashSource, /detail: \{ ready, installed, free, apps \}/);
+  assert.match(flashSource, /detail: \{ ready, installed, free, freeByKind, capacityByKind,/);
+  assert.match(appCatalogSource, /freeByKind\?\.super/);
+  assert.match(appCatalogSource, /function appMetadataIsSuper\(metadata\)/);
+  assert.match(appCatalogSource, /view\.category === 'super'[\s\S]*card\.dataset\.super === 'true'/);
+  assert.match(appCatalogSource, /className = 'app-catalog-tag app-catalog-super-tag'/);
+  assert.match(appCatalogSource, /freeForKind === 0/);
   assert.doesNotMatch(flashSource, /appEmptyCatalogBtn/);
   assert.match(flashSource, /updateAppFromURL,/);
   assert.match(flashSource, /deleteAppSlot,/);
@@ -375,7 +527,11 @@ test('provides a catalog and compact installed-app manager without new firmware 
   assert.doesNotMatch(appCatalogSource, /orderPending|uvstudio:apporder/);
   assert.match(toolsCss, /\.app-catalog-card \.app-catalog-action svg\s*\{[^}]*width:\s*17px[^}]*stroke-width:\s*2/s);
   assert.match(toolsCss, /\.app-catalog-progress\s*\{[^}]*position:\s*absolute[^}]*right:\s*14px[^}]*bottom:\s*6px[^}]*left:\s*14px/s);
-  assert.match(toolsCss, /\.app-catalog-card\s*\{[^}]*position:\s*relative[^}]*grid-template-columns:\s*38px minmax\(0, 1fr\) auto/s);
+  assert.match(toolsCss, /\.app-catalog-card\s*\{[^}]*position:\s*relative[^}]*grid-template-columns:\s*38px minmax\(0, 1fr\)/s);
+  assert.match(toolsCss, /\.app-catalog-content\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/s);
+  assert.match(toolsCss, /\.app-catalog-title\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+  assert.match(toolsCss, /\.app-catalog-actions\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*2 \/ span 2/s);
+  assert.match(appCatalogSource, /content\.append\(title, description, meta, actions\);\s*card\.append\(icon, content, createAppScreen\(app\)\)/);
   assert.match(toolsCss, /\.app-catalog-actions\s*\{[^}]*flex-direction:\s*column/s);
   assert.match(toolsCss, /\.app-catalog-description\s*\{[^}]*height:\s*calc\(2 \* 1\.45em\)[^}]*-webkit-line-clamp:\s*2/s);
   assert.doesNotMatch(toolsCss, /\.app-catalog-delete\.btn\s*\{[^}]*linear-gradient/s);
@@ -383,7 +539,9 @@ test('provides a catalog and compact installed-app manager without new firmware 
   assert.match(toolsCss, /\.app-catalog-card\[data-category="radio"\]\s*\{\s*--app-category-color:\s*#3b82f6/);
   assert.match(toolsCss, /\.app-catalog-card\[data-category="games"\]\s*\{\s*--app-category-color:\s*#f59e0b/);
   assert.match(toolsCss, /\.app-catalog-tag\s*\{[^}]*color:\s*color-mix\(in oklab, var\(--app-category-color\) 78%[^}]*background:\s*color-mix\(in oklab, var\(--app-category-color\) 12%/s);
+  assert.match(toolsCss, /\.app-catalog-super-tag\s*\{\s*--app-category-color:\s*var\(--accent\)/);
   assert.match(toolsCss, /\.app-category\.btn\[data-category="radio"\]\s*\{\s*--app-category-color:\s*#3b82f6/);
+  assert.match(toolsCss, /\.app-category\.btn\[data-category="super"\]\s*\{\s*--app-category-color:\s*var\(--accent\)/);
   assert.match(toolsCss, /\.app-category\.btn\.active\s*\{[^}]*var\(--app-category-color\) 84%[^}]*var\(--app-category-color\) 14%/s);
   assert.match(appCatalogSource, /catalogTabEl\.addEventListener\('click', \(\) => \{ void load\(\); \}\)/);
   assert.match(appCatalogSource, /communityTabEl\.addEventListener\('click', openApps\)/);
@@ -391,23 +549,28 @@ test('provides a catalog and compact installed-app manager without new firmware 
   assert.doesNotMatch(html, /id="appEmptyReadBtn"/);
   assert.match(flashSource, /appRefreshBtn\.disabled = !serialSupported \|\| busy \|\| orderDirty/);
   assert.match(flashSource, /appRefreshBtn\.addEventListener\('click', \(\) => \{ void appRefreshFlow\(\); \}\)/);
-  assert.doesNotMatch(flashSource, /MSG_APP_(?:ORDER|MOVE|SWAP)/);
+  assert.match(flashSource, /const MSG_APP_ORDER = 0x076A, MSG_APP_ORDER_RESP = 0x076B/);
+  assert.match(flashSource, /order: data\.length > 2 \+ APP_HDR_SIZE \? data\[2 \+ APP_HDR_SIZE\] : APP_ORDER_NONE/);
 });
 
-test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Labs firmware', () => {
+test('uses logical K10 app order and keeps physical reorder for the other radios', () => {
   assert.match(html, /id="appOrderActions" hidden/);
   assert.match(html, /id="appOrderCancelBtn"[^>]+data-i18n="appOrderCancel"/);
   assert.match(html, /id="appOrderApplyBtn"[^>]+data-i18n="appOrderApply"/);
   assert.match(html, /id="appRenumberBtn"[^>]+data-i18n="appRenumber"[^>]+hidden/);
   assert.doesNotMatch(flashSource, /const APP_REGION_BASE/);
-  assert.match(flashSource, /function appSlotAddress\(slot\) \{\s*return appRegionBase\(\) \+ slot \* APP_SLOT_STRIDE/);
+  assert.match(flashSource, /function appSlotAddress\(slot\)[\s\S]*region\.direction < 0/);
+  assert.match(flashSource, /function appSlotSize\(slot/);
   assert.match(flashSource, /const APP_SLOT_STRIDE = 0x2000/);
   assert.match(flashSource, /const MSG_APP_READ = 0x0760, MSG_APP_READ_RESP = 0x0761/);
+  assert.match(flashSource, /async function appSetLogicalOrder/);
   assert.match(flashSource, /async function appReadSlotImage/);
   assert.match(flashSource, /async function appWriteSlotImage/);
   assert.match(flashSource, /function appOrderDragStart\(slot, event\)/);
   assert.match(flashSource, /function appOrderDragOver\(targetSlot, event\)/);
+  assert.match(flashSource, /!appUsesLogicalOrder\(\) && appSlotKind\(targetSlot\) !== appSlotKind\(appOrderDragSlot\)/);
   assert.match(flashSource, /appOrderDraft\.splice\(appOrderDropIndex, 0, slot\)/);
+  assert.match(flashSource, /String\(index \+ 1\)\.padStart\(3, '0'\)/);
   assert.match(flashSource, /appsTableWrap\.scrollTop \+= 14/);
   assert.match(flashSource, /row\.draggable = visible && !busy/);
   assert.match(flashSource, /await appReadChunk\(slot, offset, timestamp, length\)/);
@@ -421,8 +584,8 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=74/);
-  assert.match(html, /js\/flash\.js\?v=123/);
+  assert.match(html, /css\/tools\.css\?v=82/);
+  assert.match(html, /js\/flash\.js\?v=130/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -437,19 +600,38 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
 
   const start = flashSource.indexOf('function appOrderIsDirty');
   const end = flashSource.indexOf('\n\nfunction appCanReorder', start);
-  const context = {};
+  const context = {
+    appStorageProfile: { id: 'k10pro' },
+    appSlotOrders: new Map([[0, 0], [128, 1], [1, 2]])
+  };
   vm.runInNewContext(
-    `${flashSource.slice(start, end)}; this.moves = appOrderMoves;`,
+    `${flashSource.slice(start, end)};
+     this.moves = appOrderMoves;
+     this.assignments = appLogicalOrderAssignments;`,
     context
   );
   assert.deepEqual(
     JSON.parse(JSON.stringify(context.moves([0, 4, 9], [4, 9, 0]))),
     [{ target: 0, source: 4 }, { target: 4, source: 9 }, { target: 9, source: 0 }]
   );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(context.assignments([0, 128, 1]))),
+    []
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(context.assignments([0, 1, 128]))),
+    [{ slot: 1, order: 1 }, { slot: 128, order: 2 }]
+  );
 
   const renumberStart = flashSource.indexOf('function appRenumberMoves');
   const renumberEnd = flashSource.indexOf('\n\nfunction appCanRenumber', renumberStart);
-  const renumberContext = {};
+  const renumberContext = {
+    appUsesLogicalOrder: () => false,
+    appSlotRegions: () => [
+      { kind: 'standard', first: 0, count: 128 },
+      { kind: 'super', first: 128, count: 32 }
+    ]
+  };
   vm.runInNewContext(
     `${flashSource.slice(renumberStart, renumberEnd)}; this.moves = appRenumberMoves;`,
     renumberContext
@@ -461,6 +643,15 @@ test('prefers scoped app-slot reorder and keeps raw-flash fallback for older Lab
       { target: 3, source: 4 },
       { target: 4, source: 5 },
       { target: 5, source: 2 }
+    ]
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(renumberContext.moves([0, 2, 128, 130]))),
+    [
+      { target: 1, source: 2 },
+      { target: 2, source: 1 },
+      { target: 129, source: 130 },
+      { target: 130, source: 129 }
     ]
   );
 });
@@ -557,8 +748,8 @@ test('checks installed apps against the detected Labs catalog', () => {
   assert.equal(context.slotCount('F4HWN Fusion v6.99.0'), 48);
   assert.equal(context.slotCount('F4HWN Fusion v7.0'), 64);
   assert.equal(context.slotCount('F4HWN Fusion v7.0', {
-    id: 'k10pro', storage: { appActiveSlotCount: 128 }
-  }), 128);
+    id: 'k10pro', storage: { appActiveSlotCount: 160 }
+  }), 160);
   assert.equal(context.slotCount('F4HWN Fusion v7.0.0'), 64);
   assert.equal(context.slotCount('F4HWN Fusion v7.1.0'), 64);
   assert.equal(context.slotCount('unknown firmware'), 16);
@@ -1889,7 +2080,7 @@ test('shows each catalog app screenshot in the Live Viewer colors, with a persis
   // A script, not image files: it also loads from file://.
   assert.match(html, /<script src="js\/app-screens\.js\?v=\d+"><\/script>\n<script src="js\/app-catalog\.js/);
   assert.doesNotMatch(appCatalogSource, /mask-?image/i);
-  assert.match(appCatalogSource, /card\.append\(icon, content, actions, createAppScreen\(app\)\)/);
+  assert.match(appCatalogSource, /content\.append\(title, description, meta, actions\);\s*card\.append\(icon, content, createAppScreen\(app\)\)/);
   assert.match(appCatalogSource, /canvas\.setAttribute\('aria-label', t\('appScreenshotAlt', app\.label\)\)/);
   assert.match(appCatalogSource, /preferences\.set\(APP_SCREENSHOTS_PREFERENCE, showScreens \? '1' : '0'\)/);
   assert.match(appCatalogSource, /window\.addEventListener\('uvstudio:lcdcolors'/);

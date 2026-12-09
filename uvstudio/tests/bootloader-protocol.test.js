@@ -181,9 +181,16 @@ test('defines the dedicated K10 RFPARA calibration profile', () => {
   assert.equal(profile.storage.stateSectorSize, 0x1000);
   assert.equal(profile.storage.stateCopyCount, 2);
   assert.equal(profile.storage.appRegionBase, 0x2ec000);
-  assert.equal(profile.storage.appActiveSlotCount, 128);
-  assert.equal(profile.storage.appSlotCapacity, 128);
-  assert.equal(profile.storage.appSlotStride, 0x2000);
+  assert.equal(profile.storage.appActiveSlotCount, 160);
+  assert.deepEqual(
+    Array.from(profile.storage.appSlotRegions, region => ({ ...region })),
+    [
+      { kind: 'standard', first: 0, count: 128, base: 0x2ec000,
+        slotSize: 0x2000, codeMax: 0x1000, direction: 1 },
+      { kind: 'super', first: 128, count: 32, top: 0x160000,
+        slotSize: 0x4000, codeMax: 0x3000, direction: -1 }
+    ]
+  );
   assert.equal(profile.storage.assetRegionBase, 0x3ec000);
   assert.equal(profile.storage.assetSlotSize, 0x4000);
   assert.equal(profile.storage.assetSlotCount, 5);
@@ -213,9 +220,11 @@ test('defines the dedicated K10 RFPARA calibration profile', () => {
   assert.equal(profile.storage.stateBase +
     profile.storage.stateCopyCount * profile.storage.stateSectorSize,
     profile.storage.appRegionBase);
-  assert.equal(profile.storage.appRegionBase +
-    profile.storage.appSlotCapacity * profile.storage.appSlotStride,
+  const standardApps = profile.storage.appSlotRegions[0];
+  const superApps = profile.storage.appSlotRegions[1];
+  assert.equal(standardApps.base + standardApps.count * standardApps.slotSize,
     profile.storage.assetRegionBase);
+  assert.equal(superApps.top - superApps.count * superApps.slotSize, 0x0e0000);
   assert.equal(profile.storage.assetRegionBase +
     profile.storage.assetSlotCount * profile.storage.assetSlotSize,
     profile.storage.externalFlashSize);

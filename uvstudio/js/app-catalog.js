@@ -93,11 +93,13 @@
     sigfinder:   ['radio', 'Find signal direction and strength.'],
     snake:       ['games', 'Classic Snake for the radio keypad.'],
     sokoban:     ['games', 'The classic box-pushing puzzle.'],
+    sonde:       ['radio', 'Decode M10, M20, MRZ and RS41 radiosondes in one app, with automatic type detection.'],
     sondem10:    ['radio', 'Decode Meteomodem M10 radiosondes: ID, position, altitude, temperature.'],
     sondem20:    ['radio', 'Decode Meteomodem M20 radiosondes: ID, position, altitude, temperature.'],
     sondemrz:    ['radio', 'Decode MRZ-N1 / MP3-H1 radiosondes: ID, position, altitude, temperature, humidity, speed and heading.'],
     sonders41:   ['radio', 'Decode Vaisala RS41 radiosondes: ID, position, altitude, vertical speed, satellite count.'],
     spaceimpact: ['games', 'Side-scrolling space arcade game.'],
+    spectrum:    ['radio', 'Scan and visualize the RF spectrum, listen to detected signals and inspect a frequency\'s level.'],
     spectrum3d:  ['radio', 'Experimental 3D spectrum visualization.'],
     sstv:        ['radio', 'Receive SSTV images on the radio display.'],
     systeminfo:  ['tools', 'Inspect firmware, memory and device information.'],
@@ -108,9 +110,9 @@
     acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aisrx: 'AIS RX', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
     aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'ATIS DSC RX', atisrx: 'ATIS RX', broadcastfm: 'Broadcast FM', channelbook: 'Channel Book',
     cwdecode: 'CW Decode', cwkeyer: 'CW Keyer', cwmem: 'CW Mem', cwmemedit: 'CW Mem Edit', cwqsoauto: 'CW QSO Auto', cwtrainer: 'CW Trainer', cwusb: 'CW USB', cube3d: 'Cube 3D',
-    epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', scan406: 'Scan 406', sigfinder: 'Signal Finder', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
+    epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', scan406: 'Scan 406', sigfinder: 'Signal Finder', sonde: 'Sonde', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
     spaceimpact: 'Space Impact',
-    spectrum3d: 'Spectrum 3D', systeminfo: 'System Info', tonecall: 'Tone Call'
+    spectrum: 'Spectrum', spectrum3d: 'Spectrum 3D', systeminfo: 'System Info', tonecall: 'Tone Call'
   };
   // Each app's manual: a page of the firmware Wiki, or the author's own README
   // for the apps the Wiki does not cover yet. An app without one gets no link.
@@ -186,11 +188,13 @@
     sigfinder: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v2m0 13v2m-8.5-8.5h2m13 0h2M12 5l2 7-2 7-2-7z"/><path d="m12 5 2 7h-4z" fill="currentColor" stroke="none"/>',
     snake: '<path d="M5 17h5a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2h3"/><circle cx="18.3" cy="8" r="1.9"/><circle cx="18.8" cy="7.5" r=".3" fill="currentColor" stroke="none"/><path d="M5 17l-1.5-1.5M5 17l-1.5 1.5"/>',
     sokoban: '<circle cx="6.8" cy="5.9" r="1.8"/><path d="M6.3 8.2 5 14l-2 5.5M5 14l2.6 5.5M6 10.5l4.5 1.3"/><rect x="10.5" y="9.5" width="10" height="10" rx=".8"/><rect x="13.25" y="12.25" width="4.5" height="4.5" rx=".4"/>',
+    sonde: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sondem10: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sondem20: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sondemrz: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sonders41: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     spaceimpact: '<path d="M3.5 12 9 8.2l7 .8 4.5 3-4.5 3-7 .8zM9 8.2 7 5.5m2 10.3L7 18.5M16 9v6"/><path d="M2.5 8h2m-2 8h2"/>',
+    spectrum: '<path d="M3 17h18M4 14l3-3 3 2 4-7 3 5 3-2"/><path d="M6 20v-3m4 3v-3m4 3v-3m4 3v-3"/>',
     spectrum3d: '<path d="m4 18 5 2 11-5-5-2zM6 16V9m3 8V6m3 9V4m3 10V8m3 7v-5M4 18l5 2m0 0 11-5"/>',
     sstv: '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="m8 7-3-4m11 4 3-4M7 16l3-3 2.5 2 2.5-3 2 2.5M8 21h8"/><circle cx="16.5" cy="10.5" r="1"/>',
     systeminfo: '<rect x="7" y="7" width="10" height="10" rx="1.2"/><rect x="10" y="10" width="4" height="4" rx=".5"/><path d="M9 3v4m3-4v4m3-4v4M9 17v4m3-4v4m3-4v4M3 9h4m-4 3h4m-4 3h4m10-6h4m-4 3h4m-4 3h4"/>',
@@ -328,6 +332,27 @@
   const COMMUNITY_REFRESH_MS = 60 * 1000;
   const APP_COMMUNITY_WARNED_PREFERENCE = 'uvstudio.appCommunityWarned';
   const COMMUNITY_CATEGORIES = new Set(['radio', 'tools', 'games', 'demos']);
+  const STANDARD_APP_CODE_MAX = 0x1000;
+  // APP_FLAG_BIG_SLOT (app_overlay.h): the code fits a classic slot, but the
+  // app keeps a record log, which only a big ("super") slot holds.
+  const APP_FLAG_BIG_SLOT = 0x2000;
+
+  function appSlotKindForCodeSize(codeSize) {
+    if (!Number.isFinite(codeSize) || codeSize <= 0) return null;
+    return codeSize > STANDARD_APP_CODE_MAX ? 'super' : 'standard';
+  }
+
+  // The slot kinds an app may go to, the one it prefers first: an app with
+  // APP_FLAG_BIG_SLOT takes a super slot when one is free, else a standard one.
+  function appSlotKindsFor(codeSize, flags = 0) {
+    const kind = appSlotKindForCodeSize(codeSize);
+    if (!kind) return [];
+    return kind === 'standard' && (flags & APP_FLAG_BIG_SLOT) ? ['super', 'standard'] : [kind];
+  }
+
+  function appMetadataIsSuper(metadata) {
+    return (metadata?.slotKinds?.[0] || metadata?.slotKind) === 'super';
+  }
 
   // The cards of a community manifest, entry by entry: a malformed entry is
   // left out, and an official app id is never taken over.
@@ -352,7 +377,8 @@
         sha256: entry.sha256,
         screen: text(entry.screen),
         community: true,
-        metadata: { name: entry.name, version: entry.version, codeSize: entry.codeSize, assetSize: entry.assetSize }
+        metadata: { name: entry.name, version: entry.version, codeSize: entry.codeSize,
+          assetSize: entry.assetSize, slotKind: appSlotKindForCodeSize(entry.codeSize) }
       }))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   }
@@ -506,7 +532,9 @@
       name: readString(20, 16),
       version: readString(36, 16),
       codeSize: view.getUint32(8, true),
-      assetSize: view.getUint16(60, true)
+      assetSize: view.getUint16(60, true),
+      slotKind: appSlotKindForCodeSize(view.getUint32(8, true)),
+      slotKinds: appSlotKindsFor(view.getUint32(8, true), view.getUint16(18, true))
     };
   }
 
@@ -562,7 +590,9 @@
     let currentApps = [];
     let currentMetadata = new Map();
     let inventoryReady = false;
-    let freeSlots = 0;
+    let freeSlotsByKind = { standard: 0, super: 0 };
+    let slotCapacityByKind = { standard: 0, super: 0 };
+    let inventoryProfileId = '';
     let installedApps = new Map();
     let catalogOperationPending = false;
     let catalogProgress = null;   // { id, percent, shown, ... } while a card installs/updates
@@ -843,7 +873,10 @@
       const query = String(view.search?.value || '').trim().toLocaleLowerCase();
       let visible = 0;
       view.cards.querySelectorAll('.app-catalog-card').forEach(card => {
-        const categoryMatches = view.category === 'all' || card.dataset.category === view.category;
+        const categoryMatches = view.category === 'all' ||
+          (view.category === 'super'
+            ? card.dataset.super === 'true'
+            : card.dataset.category === view.category);
         const queryMatches = !query || String(card.dataset.search || '').includes(query);
         card.hidden = !(categoryMatches && queryMatches);
         if (!card.hidden) visible++;
@@ -1012,10 +1045,14 @@
     function renderCardView(view) {
       if (!view.cards) return;
       const otherFilter = view.filters?.querySelector('[data-category="other"]');
+      const superFilter = view.filters?.querySelector('[data-category="super"]');
       const apps = view.apps();
       const hasOtherApps = apps.some(app => app.category === 'other');
+      const hasSuperApps = apps.some(app => appMetadataIsSuper(appMetadata(app)));
       if (otherFilter) otherFilter.hidden = !hasOtherApps;
-      if (!hasOtherApps && view.category === 'other') {
+      if (superFilter) superFilter.hidden = !hasSuperApps;
+      if ((!hasOtherApps && view.category === 'other') ||
+          (!hasSuperApps && view.category === 'super')) {
         view.category = 'all';
         view.filters?.querySelectorAll('[data-category]').forEach(item => {
           item.classList.toggle('active', item.dataset.category === 'all');
@@ -1041,12 +1078,14 @@
         const card = document.createElement('article');
         card.className = 'app-catalog-card';
         card.dataset.category = app.category;
+        const isSuper = appMetadataIsSuper(metadata);
+        card.dataset.super = String(isSuper);
         card.dataset.state = state;
         const translatedDescription = t(app.descriptionKey);
         const descriptionText = translatedDescription === app.descriptionKey
           ? app.description
           : translatedDescription;
-        card.dataset.search = `${app.label} ${descriptionText} ${app.description} ${app.category} ${app.author ? '@' + app.author : ''}`.toLocaleLowerCase();
+        card.dataset.search = `${app.label} ${descriptionText} ${app.description} ${app.category} ${isSuper ? t('appSuperBadge') : ''} ${app.author ? '@' + app.author : ''}`.toLocaleLowerCase();
 
         const icon = createAppIcon(app);
 
@@ -1060,7 +1099,18 @@
         const tag = document.createElement('span');
         tag.className = 'app-catalog-tag';
         tag.textContent = categoryLabel(app.category);
-        title.append(name, tag);
+        const badges = document.createElement('span');
+        badges.className = 'app-catalog-badges';
+        badges.appendChild(tag);
+        // A super app: one that needs a super slot, or prefers one
+        // (APP_FLAG_BIG_SLOT: its record log lives there).
+        if (isSuper) {
+          const slotKindTag = document.createElement('span');
+          slotKindTag.className = 'app-catalog-tag app-catalog-super-tag';
+          slotKindTag.textContent = t('appSuperBadge');
+          badges.appendChild(slotKindTag);
+        }
+        title.append(name, badges);
         if (installed && state === 'current') {
           const installedTag = document.createElement('span');
           installedTag.className = 'app-catalog-status';
@@ -1122,10 +1172,22 @@
           install.type = 'button';
           install.className = 'btn app-catalog-action app-catalog-install';
           setCatalogActionContent(install, 'install', t('appInstallBtn'), actionSizers);
-          install.disabled = catalogOperationPending || !inventoryReady || freeSlots === 0;
+          // Every kind the app may take counts; the messages name the last
+          // one tried (an app that prefers a super slot falls back on standard).
+          const slotKinds = metadata?.slotKinds || (metadata?.slotKind ? [metadata.slotKind] : []);
+          const slotKind = slotKinds.length ? slotKinds[slotKinds.length - 1] : null;
+          const freeForKind = slotKinds.reduce((sum, kind) => sum + Number(freeSlotsByKind[kind] || 0), 0);
+          const capacityForKind = slotKinds.reduce((sum, kind) => sum + Number(slotCapacityByKind[kind] || 0), 0);
+          install.disabled = catalogOperationPending || !inventoryReady || !slotKind || freeForKind === 0;
           install.title = !inventoryReady
             ? t('appManagerScanBeforeInstall')
-            : (freeSlots === 0 ? t('appManagerNoFreeSlot') : '');
+            : (!slotKind ? t('appBadFile')
+              : (freeForKind === 0
+                ? t(slotKind === 'super'
+                  ? (inventoryProfileId !== 'k10pro' ? 'appRequiresK10Super'
+                    : (capacityForKind === 0 ? 'appSuperUnsupportedFirmware' : 'appNoFreeSuperSlot'))
+                  : 'appManagerNoFreeSlot')
+                : ''));
           install.addEventListener('click', () => selectCatalogApp(app));
           actions.appendChild(install);
         } else {
@@ -1162,8 +1224,10 @@
           });
           actions.appendChild(remove);
         }
-        content.append(title, description, meta);
-        card.append(icon, content, actions, createAppScreen(app));
+        /* The action column starts below the title: keeping it inside content
+         * lets the title use the whole card width above the buttons. */
+        content.append(title, description, meta, actions);
+        card.append(icon, content, createAppScreen(app));
         // Same layout for every state: the gauge rides the screenshot's top
         // edge, or the card's bottom edge when the screenshots are hidden.
         if (progressState) {
@@ -1520,7 +1584,15 @@
 
     window.addEventListener('uvstudio:appinventory', event => {
       inventoryReady = event.detail?.ready === true;
-      freeSlots = Number(event.detail?.free || 0);
+      freeSlotsByKind = {
+        standard: Number(event.detail?.freeByKind?.standard || 0),
+        super: Number(event.detail?.freeByKind?.super || 0)
+      };
+      slotCapacityByKind = {
+        standard: Number(event.detail?.capacityByKind?.standard || 0),
+        super: Number(event.detail?.capacityByKind?.super || 0)
+      };
+      inventoryProfileId = String(event.detail?.profileId || '');
       const apps = Array.isArray(event.detail?.apps) ? event.detail.apps : [];
       installedApps = new Map(apps
         .filter(app => app && Number.isInteger(app.slot) && app.name)
@@ -1604,6 +1676,8 @@
     listApps,
     listVersions,
     parseAppHeader,
+    appSlotKindForCodeSize,
+    appSlotKindsFor,
     parseVersionDirectory,
     readAppMetadata
   };

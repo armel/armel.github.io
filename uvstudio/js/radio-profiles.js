@@ -4,6 +4,27 @@
 ;(function () {
     "use strict";
 
+    const k10AppSlotRegions = Object.freeze([
+        Object.freeze({
+            kind: "standard",
+            first: 0,
+            count: 128,
+            base: 0x2ec000,
+            slotSize: 0x002000,
+            codeMax: 0x001000,
+            direction: 1
+        }),
+        Object.freeze({
+            kind: "super",
+            first: 128,
+            count: 32,
+            top: 0x160000,
+            slotSize: 0x004000,
+            codeMax: 0x003000,
+            direction: -1
+        })
+    ]);
+
     const k10Storage = Object.freeze({
         externalFlashSize: 0x400000,
         externalFlashDownloadName: "uv-k10pro-external-flash.bin",
@@ -24,9 +45,8 @@
         stateSectorSize: 0x001000,
         stateCopyCount: 2,
         appRegionBase: 0x2ec000,
-        appActiveSlotCount: 128,
-        appSlotCapacity: 128,
-        appSlotStride: 0x002000,
+        appActiveSlotCount: 160,
+        appSlotRegions: k10AppSlotRegions,
         assetRegionBase: 0x3ec000,
         assetSlotSize: 0x004000,
         assetSlotCount: 5,
