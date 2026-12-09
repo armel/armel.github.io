@@ -13,7 +13,7 @@
 
 const FLASH_MAP_K10 = {
   meta: {
-    updated: "2026-12-07",
+    updated: "2026-12-09",
     flashSize: 0x400000,
     eraseSize: 0x1000,
     programSize: 0x100,
@@ -34,7 +34,11 @@ const FLASH_MAP_K10 = {
     { id: "calibration", start: 0x020000, end: 0x020FFF, kind: "cal", target: "calibration", short: { fr: "Cal", en: "Cal" } },
     { id: "stock-aprs", start: 0x021000, end: 0x04FFFF, kind: "stock", target: "stock-data", short: { fr: "Stock APRS", en: "Stock APRS" } },
     { id: "stock-res", start: 0x050000, end: 0x0A5FFF, kind: "stock", target: "stock-data", short: { fr: "Stock polices", en: "Stock fonts" } },
-    { id: "stock-free", start: 0x0A6000, end: 0x15FFFF, kind: "free", target: "unused", short: { fr: "Vide (stock)", en: "Empty (stock)" } },
+    { id: "stock-free", start: 0x0A6000, end: 0x0AFFFF, kind: "free", target: "unused", short: { fr: "Vide", en: "Empty" } },
+    { id: "cal-stage", start: 0x0B0000, end: 0x0B1FFF, kind: "cal", target: "calibration", short: { fr: "Staging cal.", en: "Cal. staging" } },
+    { id: "big-free", start: 0x0B2000, end: 0x0DDFFF, kind: "free", target: "unused", short: { fr: "Vide (stock)", en: "Empty (stock)" } },
+    { id: "aprs-log", start: 0x0DE000, end: 0x0DFFFF, kind: "log", target: "aprs-log", short: { fr: "APRS", en: "APRS" } },
+    { id: "big-slots", start: 0x0E0000, end: 0x15FFFF, kind: "apps", target: "big-slots", short: { fr: "Big slots", en: "Big slots" } },
     { id: "gps-map", start: 0x160000, end: 0x1FFFFF, kind: "shared", target: "gps-map", short: { fr: "Carte GPS", en: "GPS map" } },
     { id: "logo", start: 0x200000, end: 0x200FFF, kind: "shared", target: "logo", short: { fr: "Logo", en: "Logo" } },
     { id: "log", start: 0x201000, end: 0x208FFF, kind: "log", target: "rxtx-log", short: { fr: "Log", en: "Log" } },
@@ -138,7 +142,7 @@ const FLASH_MAP_K10 = {
         [0x020160, 0x020167, { fr: "Correction quartz, gains volume et DAC", en: "Crystal correction, volume and DAC gains" }],
         [0x020168, 0x020FFF, { fr: "Reste du secteur (données jusqu’à 0x0201FF, puis vide)", en: "Remainder of the sector (data up to 0x0201FF, then blank)" }],
       ],
-      note: { fr: "Propre à chaque radio. À partir de 0x0200A8, c’est exactement la disposition UV-K5 0x1ED0…0x1F8F, décalée. Le pilote SPI F4HWN K10 protège ce secteur contre les écritures accidentelles (multiboot compris) ; UV Studio K10 Pro accède à ses 512 premiers octets par la fenêtre EEPROM 0xB000.", en: "Device-specific. From 0x0200A8 on it is exactly the UV-K5 0x1ED0…0x1F8F layout, shifted. The F4HWN K10 SPI driver protects this sector against accidental writes (including multiboot); UV Studio K10 Pro accesses its first 512 bytes through the EEPROM window at 0xB000." },
+      note: { fr: "Propre à chaque radio. À partir de 0x0200A8, c’est exactement la disposition UV-K5 0x1ED0…0x1F8F, décalée. Le pilote SPI F4HWN K10 protège ce secteur contre les écritures accidentelles (multiboot compris) ; UV Studio K10 Pro accède à ses 512 premiers octets par la fenêtre EEPROM 0xB000. Une restauration passe par 8 Kio réservés en 0x0B0000–0x0B1FFF : la copie à écrire en 0x0B0000, le marqueur de reprise en 0x0B1000.", en: "Device-specific. From 0x0200A8 on it is exactly the UV-K5 0x1ED0…0x1F8F layout, shifted. The F4HWN K10 SPI driver protects this sector against accidental writes (including multiboot); UV Studio K10 Pro accesses its first 512 bytes through the EEPROM window at 0xB000. A restore goes through 8 KiB reserved at 0x0B0000–0x0B1FFF: the copy to write at 0x0B0000, the recovery marker at 0x0B1000." },
     },
     {
       id: "stock-data", wide: true, range: [0x010000, 0x0A5FFF],
@@ -188,6 +192,15 @@ const FLASH_MAP_K10 = {
       note: { fr: "Huit secteurs de 4 Kio, placés immédiatement après le logo.", en: "Eight 4 KiB sectors, immediately after the logo." },
     },
     {
+      id: "aprs-log", range: [0x0DE000, 0x0DFFFF],
+      title: { fr: "Journal APRS", en: "APRS log" },
+      rows: [
+        [0x0DE000, 0x0DEFFF, { fr: "Secteur A : mot de génération (4 octets), puis les trames reçues à la suite", en: "Sector A: generation word (4 bytes), then the frames received, one after another" }],
+        [0x0DF000, 0x0DFFFF, { fr: "Secteur B : même format. Le secteur de génération la plus haute reçoit les nouvelles trames ; une fois plein, l’autre est effacé et prend la génération suivante", en: "Sector B: same format. The sector with the higher generation takes the new frames; once it is full, the other one is erased and takes the next generation" }],
+      ],
+      note: { fr: "Écrit par le firmware (app/aprs.c) : en arrière-plan quand le réglage AprsRx est actif, et pendant l’app APRS RX, qui le lit par aprs_ctl (API niveau 5). Chaque trame : un mot de début (0xA5, −RSSI en dBm, longueur), un mot de fin mis à 0 une fois la trame écrite, puis la trame AX.25 telle que reçue, FCS compris (330 octets max), complétée à un multiple de 4 octets. Environ 100 trames, conservées à l’extinction ; la touche 2 d’APRS RX efface les deux secteurs. Placé juste sous le big slot 159 : étendre les big slots vers le bas impose de le déplacer.", en: "Written by the firmware (app/aprs.c): in the background when the AprsRx setting is on, and while the APRS RX app runs, which reads it through aprs_ctl (API level 5). Each frame: a start word (0xA5, −RSSI in dBm, length), a done word set to 0 once the frame is written, then the AX.25 frame as received, FCS included (330 bytes at most), padded to a multiple of 4 bytes. About 100 frames, kept across a switch-off; key 2 in APRS RX erases both sectors. Placed right below big slot 159: growing the big slots downward means moving it." },
+    },
+    {
       id: "profiles", range: [0x2AA000, 0x2EBFFF],
       title: { fr: "Banks de config : profils 1 à 4", en: "Config banks: profiles 1 to 4" },
       rows: [
@@ -210,7 +223,19 @@ const FLASH_MAP_K10 = {
         ["slot + 0x0100", "0x0FFF", { fr: "Assets de l’app (3840 octets max)", en: "App assets (up to 3840 bytes)" }],
         ["slot + 0x1000", "0x1FFF", { fr: "Secteur code de 4 Kio, copié dans l’overlay RAM", en: "4 KiB code sector, copied into the RAM overlay" }],
       ],
-      note: { fr: "Les 128 slots actifs occupent 1 Mio. Les touches propres au K10 (A/B, V/M, BAND, bouton bleu) arrivent dans les apps avec les codes 20 à 23.", en: "The 128 active slots use 1 MiB. The K10-only keys (A/B, V/M, BAND, blue key) reach the apps with codes 20 to 23." },
+      note: { fr: "Les 128 slots actifs occupent 1 Mio ; 32 big slots de 16 Kio s’y ajoutent en 0x0E0000–0x15FFFF (section suivante). Les touches propres au K10 (A/B, V/M, BAND, bouton bleu) arrivent dans les apps avec les codes 20 à 23.", en: "The 128 active slots use 1 MiB; 32 big slots of 16 KiB add to them at 0x0E0000–0x15FFFF (next section). The K10-only keys (A/B, V/M, BAND, blue key) reach the apps with codes 20 to 23." },
+    },
+    {
+      id: "big-slots", range: [0x0E0000, 0x15FFFF],
+      title: { fr: "Apps Overlay : big slots", en: "Overlay apps: big slots" },
+      rows: [
+        [0x0E0000, 0x15FFFF, { fr: "32 big slots de 16 Kio (slots 128 à 159, « super slots » dans UV Studio), numérotés vers le bas : slot 128 en 0x15C000, slot 159 en 0x0E0000", en: "32 big slots of 16 KiB (slots 128 to 159, “super slots” in UV Studio), numbered downward: slot 128 at 0x15C000, slot 159 at 0x0E0000" }],
+        ["slot + 0x0000", "0x003F", { fr: "En-tête FAP1 de 64 octets", en: "64-byte FAP1 header" }],
+        ["slot + 0x0040", "0x00FF", { fr: "Config de l’app et nom du propriétaire", en: "App config and owner name" }],
+        ["slot + 0x0100", "0x0FFF", { fr: "Assets de l’app (3840 octets max)", en: "App assets (up to 3840 bytes)" }],
+        ["slot + 0x1000", "0x3FFF", { fr: "Zone de code de 12 Kio : code d’une app classique (4 Kio, copié dans l’overlay RAM) ou d’une app paginée (racine + feuilles chargées une à une, 12 Kio max) ; les secteurs laissés libres par le code portent le journal rec_log de l’app (2 secteurs max)", en: "12 KiB code area: code of a classic app (4 KiB, copied into the RAM overlay) or of a paged app (root + leaves loaded one at a time, up to 12 KiB); the sectors the code leaves free hold the app’s rec_log record log (2 sectors at most)" }],
+      ],
+      note: { fr: "Dans la réserve vierge du dump stock, juste sous la carte GPS. La numérotation descendante permet d’agrandir la zone vers le bas sans déplacer une app installée, en déplaçant le journal APRS qui la borde en 0x0DE000. Un big slot accepte n’importe quelle app ; seule une app paginée (API niveau 5) utilise plus de 4 Kio de code. Le journal rec_log est effacé avec le slot à chaque installation ou mise à jour de l’app.", en: "In the blank reserve of the stock dump, right below the GPS map. Numbering downward lets the area grow downward without moving an installed app, by moving the APRS log that borders it at 0x0DE000. A big slot takes any app; only a paged app (API level 5) uses more than 4 KiB of code. The rec_log record log is erased with the slot whenever the app is installed or updated." },
     },
     {
       id: "fw-assets", range: [0x3EC000, 0x3FFFFF],
@@ -239,10 +264,11 @@ const FLASH_MAP_K10 = {
       id: "unused", multiRange: true, range: [0x0A6000, 0x209FFF],
       title: { fr: "Zones non attribuées", en: "Unallocated areas" },
       rows: [
-        [0x0A6000, 0x15FFFF, { fr: "Vide dans le dump stock, non utilisé par F4HWN", en: "Blank in the stock dump, not used by F4HWN" }],
+        [0x0A6000, 0x0AFFFF, { fr: "Vide dans le dump stock, non utilisé par F4HWN", en: "Blank in the stock dump, not used by F4HWN" }],
+        [0x0B2000, 0x0DDFFF, { fr: "Vide dans le dump stock, sous le journal APRS et les big slots", en: "Blank in the stock dump, below the APRS log and the big slots" }],
         [0x209000, 0x209FFF, { fr: "Un secteur réservé pour aligner les slots d’apps sur 8 Kio", en: "One sector reserved to align app slots to 8 KiB" }],
       ],
-      note: { fr: "Deux zones non contiguës, 748 Kio au total. Dans la moitié supérieure, un seul secteur de 4 Kio reste réservé pour obtenir une base Apps alignée sur 8 Kio ; les trous vides de la zone stock (0x010000-0x0A5FFF) restent au firmware d’origine.", en: "Two non-contiguous areas, 748 KiB in total. In the upper half, only one 4 KiB sector remains reserved to obtain an 8-KiB-aligned app base; blank holes in the stock area (0x010000-0x0A5FFF) remain assigned to the factory firmware." },
+      note: { fr: "Trois zones non contiguës, 220 Kio au total. Dans la moitié supérieure, un seul secteur de 4 Kio reste réservé pour obtenir une base Apps alignée sur 8 Kio ; les trous vides de la zone stock (0x010000-0x0A5FFF) restent au firmware d’origine.", en: "Three non-contiguous areas, 220 KiB in total. In the upper half, only one 4 KiB sector remains reserved to obtain an 8-KiB-aligned app base; blank holes in the stock area (0x010000-0x0A5FFF) remain assigned to the factory firmware." },
     },
   ],
 };

@@ -219,7 +219,7 @@ const I18N = {
         title: "Carte de la Flash externe UV-K10 Pro",
         subtitle: "BY25Q32ES · 4 Mio · offsets physiques 0x000000 à 0x3FFFFF",
         sourceIntro: "cette carte officielle est issue d’un travail collaboratif entre Armel (F4HWN) et Johan (F4WAT), consolidant le portage F4HWN UV-K10 Pro et le relevé de la Flash d’origine.",
-        mappingWarning: "Allocation officielle UV-K10 Pro compactée : la banque de config 0 reste en 0x000000 et la calibration usine en 0x020000 reste protégée. La carte GPS hors ligne occupe 640 Kio en 0x160000–0x1FFFFF. La moitié F4HWN commence par le logo en 0x200000 ; les apps occupent ensuite 0x2EC000–0x3EBFFF, soit 128 slots actifs. Les assets terminent la Flash en 0x3EC000–0x3FFFFF et aucune zone Sonic n’est réservée. Le firmware K10 et UV Studio utilisent ces adresses.",
+        mappingWarning: "Allocation officielle UV-K10 Pro compactée : la banque de config 0 reste en 0x000000 et la calibration usine en 0x020000 reste protégée. La carte GPS hors ligne occupe 640 Kio en 0x160000–0x1FFFFF, et les 32 big slots d’apps de 16 Kio sont juste en dessous, en 0x0E0000–0x15FFFF, au-dessus du journal APRS (0x0DE000–0x0DFFFF). La moitié F4HWN commence par le logo en 0x200000 ; les apps occupent ensuite 0x2EC000–0x3EBFFF, soit 128 slots actifs. Les assets terminent la Flash en 0x3EC000–0x3FFFFF et aucune zone Sonic n’est réservée. Le firmware K10 et UV Studio utilisent ces adresses.",
       },
     },
     overviewTitle: "Vue globale",
@@ -234,7 +234,7 @@ const I18N = {
     header: "Secteur header",
     image: "Image",
     spare: "Réserve",
-    legend: { cal: "Calibration usine", stock: "Données stock", shared: "Données partagées", profile: "Config par profil", slot: "Images multiboot", apps: "Apps actives", "apps-reserve": "Extension Apps réservée", assets: "Assets firmware", sonic: "Réservé Sonic 4K", log: "Journal RX/TX", free: "Non attribué" },
+    legend: { cal: "Calibration usine", stock: "Données stock", shared: "Données partagées", profile: "Config par profil", slot: "Images multiboot", apps: "Apps actives", "apps-reserve": "Extension Apps réservée", assets: "Assets firmware", sonic: "Réservé Sonic 4K", log: "Journaux", free: "Non attribué" },
   },
   en: {
     models: {
@@ -250,7 +250,7 @@ const I18N = {
         title: "UV-K10 Pro external Flash map",
         subtitle: "BY25Q32ES · 4 MiB · physical offsets 0x000000 to 0x3FFFFF",
         sourceIntro: "this official map is the result of a collaboration between Armel (F4HWN) and Johan (F4WAT), consolidating the UV-K10 Pro F4HWN port and the factory Flash survey.",
-        mappingWarning: "Official compacted UV-K10 Pro allocation: config bank 0 stays at 0x000000 and factory calibration at 0x020000 remains protected. The offline GPS map occupies 640 KiB at 0x160000–0x1FFFFF. The F4HWN half starts with the logo at 0x200000; apps then occupy 0x2EC000–0x3EBFFF, providing 128 active slots. Assets end the Flash at 0x3EC000–0x3FFFFF and no Sonic area is reserved. The K10 firmware and UV Studio use these addresses.",
+        mappingWarning: "Official compacted UV-K10 Pro allocation: config bank 0 stays at 0x000000 and factory calibration at 0x020000 remains protected. The offline GPS map occupies 640 KiB at 0x160000–0x1FFFFF, and the 32 big app slots of 16 KiB sit right below it, at 0x0E0000–0x15FFFF, above the APRS log (0x0DE000–0x0DFFFF). The F4HWN half starts with the logo at 0x200000; apps then occupy 0x2EC000–0x3EBFFF, providing 128 active slots. Assets end the Flash at 0x3EC000–0x3FFFFF and no Sonic area is reserved. The K10 firmware and UV Studio use these addresses.",
       },
     },
     overviewTitle: "Overview",
@@ -265,7 +265,7 @@ const I18N = {
     header: "Header sector",
     image: "Image",
     spare: "Spare",
-    legend: { cal: "Factory calibration", stock: "Stock data", shared: "Shared data", profile: "Per-profile config", slot: "Multiboot images", apps: "Active apps", "apps-reserve": "Reserved app expansion", assets: "Firmware assets", sonic: "Reserved for Sonic 4K", log: "RX/TX log", free: "Unallocated" },
+    legend: { cal: "Factory calibration", stock: "Stock data", shared: "Shared data", profile: "Per-profile config", slot: "Multiboot images", apps: "Active apps", "apps-reserve": "Reserved app expansion", assets: "Firmware assets", sonic: "Reserved for Sonic 4K", log: "Logs", free: "Unallocated" },
   },
 };
 
