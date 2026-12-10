@@ -311,7 +311,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
+  ['foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'skyview', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.
