@@ -198,6 +198,14 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'armel',
     label: 'GPS Map'
   });
+  assert.deepEqual(catalog.appDetails('SkyView.app'), {
+    id: 'skyview',
+    category: 'tools',
+    description: 'See the satellites of the UV-K10 Pro GNSS: sky dial, signal bars and the satellites of the fix.',
+    descriptionKey: 'appDescription_skyview',
+    author: 'armel',
+    label: 'Sky View'
+  });
   assert.deepEqual(catalog.appDetails('QRMap.app'), {
     id: 'qrmap',
     category: 'tools',
@@ -285,7 +293,7 @@ test('provides dedicated SVG pictograms for every catalog app and keeps a monogr
   [
     'acarsrx', 'aisrx', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
     'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'epirb406', 'flashmap', 'foxhunt', 'gpsmap', 'hellmaze', 'minesweeper',
-    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
+    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'skyview', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
     assert.match(catalog.appIconSVG(id), /<(?:path|circle)/);

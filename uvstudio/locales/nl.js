@@ -702,6 +702,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appDescription_resistor": "Lees de kleurcode van weerstanden: waarde, tolerantie en temperatuurcoëfficiënt (3 tot 6 ringen).",
   "appDescription_scan406": "Scant alle Cospas-Sarsat-kanalen op 406 MHz en geeft gedetecteerde bursts van eerste-generatie-noodbakens door aan EPIRB 406.",
   "appDescription_sigfinder": "Bepaalt de richting en sterkte van een signaal.",
+  "appDescription_skyview": "Toont de satellieten van de GNSS van de UV-K10 Pro: hemelkaart, signaalbalken en de satellieten van de positiebepaling.",
   "appDescription_snake": "De klassieke Snake voor het radiotoetsenbord.",
   "appDescription_sokoban": "De klassieke puzzel met verschuifbare kisten.",
   "appDescription_sonde": "Decodeert M10-, M20-, MRZ- en RS41-radiosondes in één app, met automatische typedetectie.",

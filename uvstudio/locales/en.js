@@ -702,6 +702,7 @@ window.UVSTUDIO_LOCALES.en = {
   "appDescription_resistor": "Read resistor color codes: value, tolerance and temperature coefficient (3 to 6 bands).",
   "appDescription_scan406": "Scan every Cospas-Sarsat 406 MHz channel and hand detected first-generation beacon bursts to EPIRB 406.",
   "appDescription_sigfinder": "Find signal direction and strength.",
+  "appDescription_skyview": "See the satellites of the UV-K10 Pro GNSS: sky dial, signal bars and the satellites of the fix.",
   "appDescription_snake": "Classic Snake for the radio keypad.",
   "appDescription_sokoban": "The classic box-pushing puzzle.",
   "appDescription_sonde": "Decode M10, M20, MRZ and RS41 radiosondes in one app, with automatic type detection.",

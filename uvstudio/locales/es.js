@@ -702,6 +702,7 @@ window.UVSTUDIO_LOCALES.es = {
   "appDescription_resistor": "Lee el código de colores de las resistencias: valor, tolerancia y coeficiente de temperatura (de 3 a 6 bandas).",
   "appDescription_scan406": "Escanea todos los canales Cospas-Sarsat de 406 MHz y entrega a EPIRB 406 las ráfagas detectadas de balizas de primera generación.",
   "appDescription_sigfinder": "Localiza la dirección y la intensidad de una señal.",
+  "appDescription_skyview": "Muestra los satélites del GNSS del UV-K10 Pro: mapa del cielo, barras de señal y satélites usados para la posición.",
   "appDescription_snake": "El clásico Snake adaptado al teclado de la radio.",
   "appDescription_sokoban": "El clásico rompecabezas de empujar cajas.",
   "appDescription_sonde": "Decodifica radiosondas M10, M20, MRZ y RS41 en una sola app, con detección automática del tipo.",

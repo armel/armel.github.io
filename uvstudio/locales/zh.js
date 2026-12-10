@@ -702,6 +702,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appDescription_resistor": "读取电阻色环：阻值、误差和温度系数（3 至 6 环）。",
   "appDescription_scan406": "扫描所有 406 MHz Cospas-Sarsat 信道，并将检测到的第一代信标突发交给 EPIRB 406。",
   "appDescription_sigfinder": "查找信号的方向和强度。",
+  "appDescription_skyview": "显示 UV-K10 Pro GNSS 看到的卫星：星空图、信号强度条以及参与定位的卫星。",
   "appDescription_snake": "适配电台键盘的经典贪吃蛇。",
   "appDescription_sokoban": "经典推箱子益智游戏。",
   "appDescription_sonde": "在一个应用中解码 M10、M20、MRZ 和 RS41 无线电探空仪，并自动检测类型。",
