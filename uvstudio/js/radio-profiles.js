@@ -25,6 +25,32 @@
         })
     ]);
 
+    // UV-K1 / UV-K5 V3: the 64 classic slots, then, from API level 5, 16 big
+    // ("super") slots numbered downward from the firmware assets (0x1CA000),
+    // above the 8 KiB resident APRS log (0x188000). appActiveSlotCount is left
+    // out on purpose: the firmware version and a probe of slot 64 decide how
+    // many slots the connected radio exposes (16, 48, 64 or 80).
+    const k1AppSlotRegions = Object.freeze([
+        Object.freeze({
+            kind: "standard",
+            first: 0,
+            count: 64,
+            base: 0x102000,
+            slotSize: 0x002000,
+            codeMax: 0x001000,
+            direction: 1
+        }),
+        Object.freeze({
+            kind: "super",
+            first: 64,
+            count: 16,
+            top: 0x1ca000,
+            slotSize: 0x004000,
+            codeMax: 0x003000,
+            direction: -1
+        })
+    ]);
+
     const k10Storage = Object.freeze({
         externalFlashSize: 0x400000,
         externalFlashDownloadName: "uv-k10pro-external-flash.bin",
@@ -82,6 +108,7 @@
                 externalFlashSize: 0x200000,
                 externalFlashDownloadName: "external-flash.bin",
                 appRegionBase: 0x102000,
+                appSlotRegions: k1AppSlotRegions,
                 protectedRanges: Object.freeze([
                     Object.freeze({ start: 0x010000, end: 0x011000 })
                 ])

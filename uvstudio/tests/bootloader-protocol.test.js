@@ -244,6 +244,22 @@ test('keeps the legacy K1 and K5 V3 calibration format unchanged', () => {
   assert.equal(profile.calibration.downloadName, 'calibration.dat');
   assert.equal(profile.storage.externalFlashSize, 0x200000);
   assert.equal(profile.storage.appRegionBase, 0x102000);
+  // The firmware version and a probe of slot 64 set the slot count.
+  assert.equal(profile.storage.appActiveSlotCount, undefined);
+  assert.deepEqual(
+    Array.from(profile.storage.appSlotRegions, region => ({ ...region })),
+    [
+      { kind: 'standard', first: 0, count: 64, base: 0x102000,
+        slotSize: 0x2000, codeMax: 0x1000, direction: 1 },
+      { kind: 'super', first: 64, count: 16, top: 0x1ca000,
+        slotSize: 0x4000, codeMax: 0x3000, direction: -1 }
+    ]
+  );
+  const [standardApps, superApps] = profile.storage.appSlotRegions;
+  // Classic slots end at 0x182000; 24 KiB free, the 8 KiB APRS log at
+  // 0x188000, then the super slots up to the firmware assets (0x1CA000).
+  assert.equal(standardApps.base + standardApps.count * standardApps.slotSize, 0x182000);
+  assert.equal(superApps.top - superApps.count * superApps.slotSize, 0x18a000);
   assert.equal(profile.logo.transport, 'eeprom');
   assert.equal(profile.logo.logicalOffset, 0xc000);
   assert.equal(profile.logo.physicalBase, 0x011000);

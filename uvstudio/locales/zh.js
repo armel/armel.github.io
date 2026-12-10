@@ -363,7 +363,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appSuperBadge": "超级应用",
   "appRequiresK10Super": "此超级应用需要 UV-K10 Pro。",
   "appNoFreeSuperSlot": "没有可用的超级插槽。",
-  "appSuperUnsupportedFirmware": "已安装的固件不支持超级应用。请刷入包含超级插槽的 K10 固件。",
+  "appSuperUnsupportedFirmware": "已安装的固件不支持超级应用。请刷入包含超级插槽的固件。",
   "appPagedRequired": "大于 4 KiB 的应用必须使用分页格式。",
   "appSlotClassChanged": "此更新更改了应用的插槽类别。请先删除已安装版本，再安装新版本。",
   "appBadFile": "无效的 .app 文件（文件头错误）。",

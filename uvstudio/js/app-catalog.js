@@ -593,6 +593,7 @@
     let freeSlotsByKind = { standard: 0, super: 0 };
     let slotCapacityByKind = { standard: 0, super: 0 };
     let inventoryProfileId = '';
+    let inventorySuperRegion = false;   // the radio model has super slots at all
     let installedApps = new Map();
     let catalogOperationPending = false;
     let catalogProgress = null;   // { id, percent, shown, ... } while a card installs/updates
@@ -1184,7 +1185,7 @@
             : (!slotKind ? t('appBadFile')
               : (freeForKind === 0
                 ? t(slotKind === 'super'
-                  ? (inventoryProfileId !== 'k10pro' ? 'appRequiresK10Super'
+                  ? (!inventorySuperRegion ? 'appRequiresK10Super'
                     : (capacityForKind === 0 ? 'appSuperUnsupportedFirmware' : 'appNoFreeSuperSlot'))
                   : 'appManagerNoFreeSlot')
                 : ''));
@@ -1593,6 +1594,8 @@
         super: Number(event.detail?.capacityByKind?.super || 0)
       };
       inventoryProfileId = String(event.detail?.profileId || '');
+      inventorySuperRegion = event.detail?.superRegion === true ||
+        inventoryProfileId === 'k10pro';
       const apps = Array.isArray(event.detail?.apps) ? event.detail.apps : [];
       installedApps = new Map(apps
         .filter(app => app && Number.isInteger(app.slot) && app.name)

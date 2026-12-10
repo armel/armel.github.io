@@ -251,7 +251,15 @@ test('selects the physical overlay-app region from the detected radio profile', 
   const end = flashSource.indexOf('\n\nconst MSG_APP_INFO', start);
   assert.ok(start >= 0 && end > start);
 
-  const k1 = { id: 'k1k5v3', storage: { appRegionBase: 0x102000 } };
+  const k1 = { id: 'k1k5v3', storage: {
+    appRegionBase: 0x102000,
+    appSlotRegions: [
+      { kind: 'standard', first: 0, count: 64, base: 0x102000,
+        slotSize: 0x2000, codeMax: 0x1000, direction: 1 },
+      { kind: 'super', first: 64, count: 16, top: 0x1ca000,
+        slotSize: 0x4000, codeMax: 0x3000, direction: -1 }
+    ]
+  } };
   const k10 = { id: 'k10pro', storage: {
     appRegionBase: 0x2ec000,
     appSlotRegions: [
@@ -295,6 +303,11 @@ test('selects the physical overlay-app region from the detected radio profile', 
 
   context.selectProfile({ runtimeProfile: k1 });
   assert.equal(context.slotAddress(0), 0x102000);
+  assert.equal(context.slotAddress(63), 0x180000);
+  assert.equal(context.slotAddress(64), 0x1c6000);
+  assert.equal(context.slotAddress(79), 0x18a000);
+  assert.equal(context.slotSize(64), 0x4000);
+  assert.equal(context.slotKind(64), 'super');
 
   radioProfileRegistry.current = k10;
   context.selectProfile({ runtimeProfile: null });
@@ -360,7 +373,9 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
   const end = flashSource.indexOf('\n\nfunction appParseHeader', start);
   assert.ok(start >= 0 && end > start);
 
-  const k1 = { id: 'k1k5v3', storage: { appActiveSlotCount: 64 } };
+  const k1 = { id: 'k1k5v3', storage: { appActiveSlotCount: 64, appSlotRegions: [
+    { kind: 'standard', first: 0, count: 64 }, { kind: 'super', first: 64, count: 16 }
+  ] } };
   const k10 = { id: 'k10pro', storage: { appActiveSlotCount: 160 } };
   let active = null;
   const activations = [];
@@ -388,6 +403,7 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
       return selected;
     },
     appSlotCountForFirmware: (_name, profile) => profile.storage.appActiveSlotCount,
+    appSlotRegions: profile => profile?.storage?.appSlotRegions || [],
     appActiveSlotCount: 64,
     appSetSlotCount(count) {
       context.appActiveSlotCount = count;
@@ -405,7 +421,8 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
   assert.deepEqual(activations, [['k10pro', 'runtime-app-capacity']]);
   assert.deepEqual(slotCounts, [160]);
 
-  context.appInfo = async slot => ({ slot, status: slot === 128 ? 1 : 0 });
+  // A K1 firmware before API level 5 has no slot 64 either: classic slots only.
+  context.appInfo = async slot => ({ slot, status: slot >= 64 ? 1 : 0 });
   context.appActiveSlotCount = 160;
   activations.length = 0;
   slotCounts.length = 0;
@@ -413,6 +430,15 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
   assert.equal(active, k1);
   assert.deepEqual(activations, [['k1k5v3', 'runtime-app-capacity']]);
   assert.deepEqual(slotCounts, [64]);
+
+  // From API level 5 a K1 answers for slot 64: its 16 super slots follow.
+  context.appInfo = async slot => ({ slot, status: slot === 128 ? 1 : (slot === 64 ? 2 : 0) });
+  context.appActiveSlotCount = 64;
+  activations.length = 0;
+  slotCounts.length = 0;
+  await context.probe({ name: 'F4HWN Fusion', runtimeProfile: k1 });
+  assert.deepEqual(activations, []);
+  assert.deepEqual(slotCounts, [80]);
 
   context.appActiveSlotCount = 160;
   activations.length = 0;

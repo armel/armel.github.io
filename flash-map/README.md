@@ -9,6 +9,11 @@ selects either:
 
 The UV-K1 / UV-K5 V3 map keeps the coordinated Sonic 4K allocation. F4HWN
 stops at `0x1DDFFF`, and Sonic 4K owns `0x1DE000` through `0x1FFFFF`.
+Its 64 classic overlay-app slots of 8 KiB take `0x102000`–`0x181FFF`. From API
+level 5, 16 big slots of 16 KiB sit right below the firmware assets, at
+`0x18A000`–`0x1C9FFF` (slots 64 to 79, numbered downward as on the UV-K10
+Pro), above the two sectors reserved for the APRS log, `0x188000`–`0x189FFF`;
+`0x182000`–`0x187FFF` stays free.
 
 The UV-K10 Pro map has no Sonic area. The blank end of its stock half reserves
 the offline GPS map at `0x160000`–`0x1FFFFF` (640 KiB, five zoom levels) and,

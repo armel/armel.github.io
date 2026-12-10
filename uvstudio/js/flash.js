@@ -4779,7 +4779,7 @@ const appSlotLabel = (s) => String(s + 1);   // physical slot -> user-facing num
 const APP_SLOT_STRIDE = 0x2000;   // complete slot: metadata/assets + code sectors
 const APP_IMG_OFFSET = 0x1000;    // code starts after the header sector
 const APP_CODE_MAX = 0x1000;      // classic slot code area
-const APP_SUPER_CODE_MAX = 0x3000;// K10 super-slot code area
+const APP_SUPER_CODE_MAX = 0x3000;// super-slot code area (K10, and K1 from API level 5)
 const APP_SUPER_SLOT_FIRST = 128; // capability probe: only the K10 exposes it
 const APP_HDR_SIZE = 64;
 const APP_ASSET_OFFSET = 0x100;   // read-only assets live in the header sector (API level 2)
@@ -5039,6 +5039,7 @@ function appUpdateManagerSummary() {
   });
   window.dispatchEvent(new CustomEvent('uvstudio:appinventory', {
     detail: { ready, installed, free, freeByKind, capacityByKind,
+      superRegion: appSlotRegions().some(region => region.kind === 'super'),
       profileId: appStorageProfile?.id || '', apps }
   }));
 }
@@ -5095,8 +5096,15 @@ function appOrderMoves(baseline = appOrderBaseline, draft = appOrderDraft) {
     .filter(move => move.source !== move.target);
 }
 
+// A firmware with super slots keeps a logical App Index order apart from the
+// physical slots (API level 5): the K10 always, the K1 once it exposes them.
+function appSuperSlotsActive() {
+  return appSlotRegions().some(region =>
+    region.kind === 'super' && region.first < appActiveSlotCount);
+}
+
 function appUsesLogicalOrder() {
-  return appStorageProfile?.id === 'k10pro';
+  return appStorageProfile?.id === 'k10pro' || appSuperSlotsActive();
 }
 
 function appLogicalOrderAssignments(order = appOrderDraft) {
@@ -5323,9 +5331,23 @@ async function appsProbe(fw) {
   // A K10 firmware that answers APP_ERR_SLOT for slot 128 does not implement
   // super slots. Keep the hardware profile, but expose only its 128 usable
   // slots and give super apps an actionable message instead of "no space".
-  const slotCount = profile.id === 'k10pro' && superProbe?.status === 1
+  let slotCount = profile.id === 'k10pro' && superProbe?.status === 1
     ? APP_SUPER_SLOT_FIRST
     : appSlotCountForFirmware(fw?.name, profile);
+  // UV-K1 / UV-K5 V3: its super slots follow the 64 classic ones from API
+  // level 5 on. An older firmware answers APP_ERR_SLOT (1) for slot 64 and
+  // keeps the classic slots only, in their physical order.
+  const superRegion = profile.id !== 'k10pro'
+    ? appSlotRegions(profile).find(region => region.kind === 'super')
+    : null;
+  if (superRegion && slotCount === superRegion.first) {
+    try {
+      const probe = await appInfo(superRegion.first, 1500);
+      if (probe.status !== 1) slotCount = superRegion.first + superRegion.count;
+    } catch (error) {
+      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    }
+  }
   if (slotCount !== appActiveSlotCount || storageProfileChanged) {
     appSetSlotCount(slotCount, storageProfileChanged);
   }

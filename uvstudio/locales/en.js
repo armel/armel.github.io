@@ -363,7 +363,7 @@ window.UVSTUDIO_LOCALES.en = {
   "appSuperBadge": "Super app",
   "appRequiresK10Super": "This super app requires a UV-K10 Pro.",
   "appNoFreeSuperSlot": "No free Super slot is available.",
-  "appSuperUnsupportedFirmware": "The installed firmware does not support Super apps. Flash the K10 firmware that includes Super slots.",
+  "appSuperUnsupportedFirmware": "The installed firmware does not support Super apps. Flash a firmware that includes Super slots.",
   "appPagedRequired": "An app larger than 4 KiB must use the paged-app format.",
   "appSlotClassChanged": "This update changes the app's slot class. Remove the installed version, then install the new one.",
   "appBadFile": "Not a valid .app file (bad header).",

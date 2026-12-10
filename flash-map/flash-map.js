@@ -11,7 +11,7 @@
 
 const FLASH_MAP_K1 = {
   meta: {
-    updated: "2026-12-02",
+    updated: "2026-12-09",
     flashSize: 0x200000,
     eraseSize: 0x1000,
     programSize: 0x100,
@@ -42,7 +42,9 @@ const FLASH_MAP_K1 = {
     { id: "profile-4", start: 0x0F0000, end: 0x0FFFFF, kind: "profile", target: "profiles", short: { fr: "P4", en: "P4" } },
     { id: "mb-state", start: 0x100000, end: 0x101FFF, kind: "shared", target: "profiles", short: { fr: "États A/B", en: "States A/B" } },
     { id: "apps", start: 0x102000, end: 0x181FFF, kind: "apps", target: "apps", short: { fr: "Apps 1–64", en: "Apps 1–64" } },
-    { id: "apps-reserve", start: 0x182000, end: 0x1C9FFF, kind: "apps-reserve", target: "apps", short: { fr: "Extension Apps", en: "App expansion" } },
+    { id: "gap-apps", start: 0x182000, end: 0x187FFF, kind: "free", target: "unused", short: { fr: "Libre", en: "Free" } },
+    { id: "aprs-log", start: 0x188000, end: 0x189FFF, kind: "log", target: "aprs-log", short: { fr: "APRS", en: "APRS" } },
+    { id: "big-slots", start: 0x18A000, end: 0x1C9FFF, kind: "apps", target: "big-slots", short: { fr: "Big slots", en: "Big slots" } },
     { id: "fw-assets", start: 0x1CA000, end: 0x1DDFFF, kind: "assets", target: "fw-assets", short: { fr: "Assets FW", en: "FW assets" } },
     { id: "sonic-4k", start: 0x1DE000, end: 0x1FFFFF, kind: "sonic", target: "sonic-4k", short: { fr: "Sonic 4K", en: "Sonic 4K" } },
   ],
@@ -60,7 +62,9 @@ const FLASH_MAP_K1 = {
         [0x0090E0, 0x0090E6, { fr: "Configuration Fox Hunt", en: "Fox Hunt configuration" }],
         [0x0090E7, 0x009FFF, { fr: "Non attribué", en: "Unallocated" }],
         [0x00A000, 0x00A16F, { fr: "Paramètres F4HWN détaillés ci-dessous", en: "F4HWN settings detailed below" }],
-        [0x00A170, 0x00FFFF, { fr: "Non attribué / réserve", en: "Unallocated / reserved" }],
+        [0x00A170, 0x00A18D, { fr: "Non attribué / réserve", en: "Unallocated / reserved" }],
+        [0x00A18E, 0x00A18F, { fr: "Réglage AprsRx (APRS RX en arrière-plan), détaillé ci-dessous", en: "AprsRx setting (background APRS RX), detailed below" }],
+        [0x00A190, 0x00FFFF, { fr: "Non attribué / réserve", en: "Unallocated / reserved" }],
       ],
       record: [
         ["+00…03", { fr: "Fréquence RX", en: "RX frequency" }],
@@ -94,8 +98,9 @@ const FLASH_MAP_K1 = {
         [0x00A150, 0x00A157, { fr: "Restrictions TX, DTMF live, batterie, barre micro, rétroéclairage RX/TX", en: "TX restrictions, live DTMF, battery, microphone bar, RX/TX backlight" }],
         [0x00A158, 0x00A15F, { fr: "Options de build et paramètres spécifiques F4HWN", en: "Build options and F4HWN-specific settings" }],
         [0x00A160, 0x00A16F, { fr: "Chaîne de version du firmware", en: "Firmware version string" }],
+        [0x00A18E, 0x00A18F, { fr: "AprsRx : écoute APRS dès la mise sous tension (0 / 1), puis le marqueur de format 0xA7 ; sans marqueur, le réglage vaut OFF", en: "AprsRx: APRS listening from power-on (0 / 1), then the format marker 0xA7; without the marker, the setting reads OFF" }],
       ],
-      note: { fr: "Le reste du secteur 0x00A000 est actuellement réservé.", en: "The remainder of sector 0x00A000 is currently reserved." },
+      note: { fr: "AprsRx est lu et écrit directement par app/aprs.c (Fusion), hors du mapping EEPROM : la programmation par câble ne le voit pas. Chaque profil de config a le sien. Le reste du secteur 0x00A000 est actuellement réservé.", en: "AprsRx is read and written directly by app/aprs.c (Fusion), outside the EEPROM mapping: cable programming does not see it. Each config profile has its own. The remainder of sector 0x00A000 is currently reserved." },
     },
     {
       id: "calibration-logo", range: [0x010000, 0x011FFF],
@@ -147,18 +152,38 @@ const FLASH_MAP_K1 = {
       note: { fr: "Le profil 0 réutilise la zone historique 0x000000 (aucune migration). Chaque slot est lié à son profil (slot 0 → profil 0, « Main »). La calibration reste partagée. Frontière du banking : tout accès physique < 0x010000 est redirigé dans la bank active. Un nouveau marqueur est vérifié dans le secteur inactif avant de remplacer l’ancien : une coupure laisse toujours un marqueur valide.", en: "Profile 0 reuses the historical region at 0x000000 (no migration). Each slot is bound to its profile (slot 0 → profile 0, “Main”). Calibration stays shared. Banking boundary: every physical access below 0x010000 is redirected into the active bank. A new marker is verified in the inactive sector before it supersedes the old one: a power loss always leaves a valid marker." },
     },
     {
-      id: "apps", range: [0x102000, 0x1C9FFF],
-      title: { fr: "Apps Overlay et réserve d’extension", en: "Overlay apps and expansion reserve" },
+      id: "apps", range: [0x102000, 0x181FFF],
+      title: { fr: "Apps Overlay", en: "Overlay apps" },
       rows: [
-        [0x102000, 0x181FFF, { fr: "64 slots exposés par la v7", en: "64 slots exposed by v7" }],
-        [0x182000, 0x1C9FFF, { fr: "Réserve contiguë pour 36 slots supplémentaires", en: "Contiguous reserve for 36 additional slots" }],
+        [0x102000, 0x181FFF, { fr: "64 slots de 8 Kio (slots 0 à 63)", en: "64 slots of 8 KiB (slots 0 to 63)" }],
         ["slot + 0x0000", "0x003F", { fr: "En-tête FAP1 de 64 octets : magic, versions hdr/ABI, taille code, CRC32, offset d’entrée, flags, nom, version, VMA de link", en: "64-byte FAP1 header: magic, hdr/ABI versions, code size, CRC32, entry offset, flags, name, version, link VMA" }],
         ["slot + 0x0040", "0x004F", { fr: "Config de l’app (16 octets max), préservée entre lancements et écrite par le firmware à la sortie", en: "App config (up to 16 bytes), kept across launches and written by the firmware on exit" }],
         ["slot + 0x0050", "0x00FF", { fr: "Nom de l’app propriétaire de la config (16 octets), conservé lors d’une mise à jour ; reste réservé", en: "Name of the app owning the config (16 bytes), kept across an update; remainder reserved" }],
         ["slot + 0x0100", "0x0FFF", { fr: "Assets de l’app (API niveau 2, 3840 octets max) : lus via asset_read, contrôlés par CRC au lancement", en: "App assets (API level 2, up to 3840 bytes): read through asset_read, CRC-checked at launch" }],
         ["slot + 0x1000", "0x1FFF", { fr: "Secteur code de 4 Kio : blob de l’app (≤ 4 Kio), vérifié par CRC puis copié dans l’overlay RAM pour exécution", en: "4 KiB code sector: app blob (≤ 4 KiB), CRC-checked then copied into the RAM overlay to run" }],
       ],
-      note: { fr: "La région est plafonnée à 100 slots de 8 Kio : les assets firmware suivent. La v7 et UV Studio en exposent 64 (48 de v6.2.0 à v6.x, 16 jusqu’à v6.1.0) ; les 36 suivants restent réservés à une extension future. Les anciennes données vocales de cette plage peuvent être restaurées par UV Studio si un retour au firmware d’origine l’exige.", en: "The region is capped at 100 8-KiB slots: the firmware assets follow. v7 and UV Studio expose 64 (48 from v6.2.0 to v6.x, 16 up to v6.1.0); the following 36 remain reserved for future expansion. Legacy voice data in this range can be restored by UV Studio if returning to the factory firmware requires it." },
+      note: { fr: "La v7 et UV Studio exposent 64 slots (48 de v6.2.0 à v6.x, 16 jusqu’à v6.1.0). À partir de l’API niveau 5, 16 big slots de 16 Kio s’y ajoutent en 0x18A000–0x1C9FFF (section suivante), et l’ordre de l’App Index devient logique : l’octet slot + 0x0060 donne la position de l’app, indépendamment de son slot physique (0xFF : pas encore attribuée). Les anciennes données vocales de 0x102000–0x1C9FFF peuvent être restaurées par UV Studio si un retour au firmware d’origine l’exige.", en: "v7 and UV Studio expose 64 slots (48 from v6.2.0 to v6.x, 16 up to v6.1.0). From API level 5 on, 16 big slots of 16 KiB add to them at 0x18A000–0x1C9FFF (next section), and the App Index order becomes logical: the byte at slot + 0x0060 gives the app's position, whatever its physical slot (0xFF: not assigned yet). Legacy voice data in 0x102000–0x1C9FFF can be restored by UV Studio if returning to the factory firmware requires it." },
+    },
+    {
+      id: "big-slots", range: [0x18A000, 0x1C9FFF],
+      title: { fr: "Apps Overlay : big slots", en: "Overlay apps: big slots" },
+      rows: [
+        [0x18A000, 0x1C9FFF, { fr: "16 big slots de 16 Kio (slots 64 à 79, « super slots » dans UV Studio), numérotés vers le bas : slot 64 en 0x1C6000, slot 79 en 0x18A000", en: "16 big slots of 16 KiB (slots 64 to 79, “super slots” in UV Studio), numbered downward: slot 64 at 0x1C6000, slot 79 at 0x18A000" }],
+        ["slot + 0x0000", "0x003F", { fr: "En-tête FAP1 de 64 octets", en: "64-byte FAP1 header" }],
+        ["slot + 0x0040", "0x00FF", { fr: "Config de l’app, nom du propriétaire et ordre logique", en: "App config, owner name and logical order" }],
+        ["slot + 0x0100", "0x0FFF", { fr: "Assets de l’app (3840 octets max)", en: "App assets (up to 3840 bytes)" }],
+        ["slot + 0x1000", "0x3FFF", { fr: "Zone de code de 12 Kio : code d’une app classique (4 Kio, copié dans l’overlay RAM) ou d’une app paginée comme Spectrum (racine + feuilles chargées une à une, 12 Kio max) ; les secteurs laissés libres par le code portent le journal rec_log de l’app (2 secteurs max)", en: "12 KiB code area: code of a classic app (4 KiB, copied into the RAM overlay) or of a paged app such as Spectrum (root + leaves loaded one at a time, up to 12 KiB); the sectors the code leaves free hold the app’s rec_log record log (2 sectors at most)" }],
+      ],
+      note: { fr: "Juste sous les assets firmware. La numérotation descendante permet d’agrandir la zone vers le bas sans déplacer une app installée, en déplaçant le journal APRS qui la borde en 0x188000. Un big slot accepte n’importe quelle app ; seule une app paginée (API niveau 5) utilise plus de 4 Kio de code. Le journal rec_log est effacé avec le slot à chaque installation ou mise à jour de l’app. Un firmware antérieur à l’API niveau 5 ignore cette zone.", en: "Right below the firmware assets. Numbering downward lets the area grow downward without moving an installed app, by moving the APRS log that borders it at 0x188000. A big slot takes any app; only a paged app (API level 5) uses more than 4 KiB of code. The rec_log record log is erased with the slot whenever the app is installed or updated. A firmware older than API level 5 ignores this area." },
+    },
+    {
+      id: "aprs-log", range: [0x188000, 0x189FFF],
+      title: { fr: "Journal APRS", en: "APRS log" },
+      rows: [
+        [0x188000, 0x188FFF, { fr: "Secteur A : mot de génération (4 octets), puis les trames reçues à la suite", en: "Sector A: generation word (4 bytes), then the frames received, one after another" }],
+        [0x189000, 0x189FFF, { fr: "Secteur B : même format. Le secteur de génération la plus haute reçoit les nouvelles trames ; une fois plein, l’autre est effacé et prend la génération suivante", en: "Sector B: same format. The sector with the higher generation takes the new frames; once it is full, the other one is erased and takes the next generation" }],
+      ],
+      note: { fr: "Journal de l’APRS RX résident de Fusion (app/aprs.c), au même format que sur l’UV-K10 Pro, alimenté en arrière-plan quand AprsRx est actif et pendant que l’app APRS RX tourne ; l’app le parcourt via aprs_ctl (API niveau 5). Chaque trame est un mot de début (0xA5, −RSSI en dBm, longueur), un mot de fin mis à 0 une fois la trame écrite, puis la trame AX.25 telle que reçue, FCS compris (330 octets max), complétée à un multiple de 4 octets ; environ 100 trames, conservées à l’extinction. Placé juste sous le big slot 79 : étendre les big slots vers le bas impose de le déplacer.", en: "Log of Fusion’s resident APRS RX (app/aprs.c), in the same format as on the UV-K10 Pro, fed in the background while AprsRx is on and while the APRS RX app runs; the app browses it through aprs_ctl (API level 5). Each frame is a start word (0xA5, −RSSI in dBm, length), a done word set to 0 once the frame is written, then the AX.25 frame as received, FCS included (330 bytes at most), padded to a multiple of 4 bytes; about 100 frames, kept across a switch-off. Placed right below big slot 79: growing the big slots downward means moving it." },
     },
     {
       id: "fw-assets", range: [0x1CA000, 0x1DDFFF],
@@ -194,12 +219,13 @@ const FLASH_MAP_K1 = {
       note: { fr: "Zone réservée à Sonic 4K à la suite d’un accord de coordination avec Robby. F4HWN ne doit ni l’allouer à ses apps overlay ni y écrire. Le dernier segment contient exactement 4096 attributs : d’éventuels enregistrements supplémentaires, notamment ceux des VFO, doivent rester ailleurs afin de ne pas dépasser 0x1FFFFF.", en: "Area reserved for Sonic 4K following a coordination agreement with Robby. F4HWN must neither allocate it to overlay apps nor write to it. The final segment holds exactly 4096 attributes: any additional records, including VFO records, must remain elsewhere to avoid crossing 0x1FFFFF." },
     },
     {
-      id: "unused", range: [0x012000, 0x017FFF],
+      id: "unused", multiRange: true, range: [0x012000, 0x187FFF],
       title: { fr: "Zones non attribuées", en: "Unallocated areas" },
       rows: [
         [0x012000, 0x017FFF, { fr: "Non attribué (24 Kio)", en: "Unallocated (24 KiB)" }],
+        [0x182000, 0x187FFF, { fr: "Non attribué (24 Kio), entre les slots classiques et le journal APRS", en: "Unallocated (24 KiB), between the classic slots and the APRS log" }],
       ],
-      note: { fr: "Cette fenêtre reste libre dans l’allocation coordonnée.", en: "This window remains free in the coordinated allocation." },
+      note: { fr: "Deux zones non contiguës, 48 Kio au total, libres dans l’allocation coordonnée.", en: "Two non-contiguous areas, 48 KiB in total, free in the coordinated allocation." },
     },
   ],
 };
@@ -212,7 +238,7 @@ const I18N = {
         title: "Carte de la Flash externe UV-K1 / UV-K5 V3",
         subtitle: "PY25Q16 · 2 Mio · offsets physiques 0x000000 à 0x1FFFFF",
         sourceIntro: "cette carte est dérivée des constantes et des accès physiques du firmware.",
-        mappingWarning: "Cette carte décrit l’allocation de la v7 : 0x012000–0x017FFF reste libre, le journal RX/TX occupe 0x018000–0x01FFFF, les 64 slots d’apps vont jusqu’à 0x181FFF, l’extension Apps (100 slots au plus) s’arrête à 0x1C9FFF, les assets firmware occupent 0x1CA000–0x1DDFFF, puis Sonic 4K occupe 0x1DE000–0x1FFFFF.",
+        mappingWarning: "Cette carte décrit l’allocation de la v7 : 0x012000–0x017FFF reste libre, le journal RX/TX occupe 0x018000–0x01FFFF, les 64 slots d’apps vont jusqu’à 0x181FFF, 0x182000–0x187FFF reste libre, le journal APRS occupe 0x188000–0x189FFF, les 16 big slots d’apps (API niveau 5) occupent 0x18A000–0x1C9FFF, les assets firmware occupent 0x1CA000–0x1DDFFF, puis Sonic 4K occupe 0x1DE000–0x1FFFFF.",
       },
       k10: {
         eyebrow: "F4HWN · UV-K10 Pro · Référence développeur",
@@ -243,7 +269,7 @@ const I18N = {
         title: "UV-K1 / UV-K5 V3 external Flash map",
         subtitle: "PY25Q16 · 2 MiB · physical offsets 0x000000 to 0x1FFFFF",
         sourceIntro: "this map is derived from the firmware constants and physical accesses.",
-        mappingWarning: "This map describes the v7 allocation: 0x012000–0x017FFF remains free, the RX/TX log occupies 0x018000–0x01FFFF, the 64 app slots end at 0x181FFF, app expansion (100 slots at most) stops at 0x1C9FFF, firmware assets occupy 0x1CA000–0x1DDFFF, then Sonic 4K occupies 0x1DE000–0x1FFFFF.",
+        mappingWarning: "This map describes the v7 allocation: 0x012000–0x017FFF remains free, the RX/TX log occupies 0x018000–0x01FFFF, the 64 app slots end at 0x181FFF, 0x182000–0x187FFF remains free, the APRS log occupies 0x188000–0x189FFF, the 16 big app slots (API level 5) occupy 0x18A000–0x1C9FFF, firmware assets occupy 0x1CA000–0x1DDFFF, then Sonic 4K occupies 0x1DE000–0x1FFFFF.",
       },
       k10: {
         eyebrow: "F4HWN · UV-K10 Pro · Developer reference",
@@ -280,6 +306,7 @@ const SOURCE_LINKS = {
     ["App/fw_assets.h", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/fw_assets.h"],
     ["App/ui/welcome.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/ui/welcome.c"],
     ["App/app/rxtx_log.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/app/rxtx_log.c"],
+    ["App/app/aprs.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/app/aprs.c"],
     ["Sonic/App/radio.h", "https://github.com/Robby69400/Sonic/blob/main/App/radio.h"],
   ],
   k10: [
