@@ -4,14 +4,18 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const planApi = require('../js/gps-map-plan.js');
 
-test('calculates native 128x64 monochrome tile capacity', () => {
+test('budgets balanced v13 bitstreams for every 128x64 tile', () => {
   const plan = planApi.calculatePlan({ widthKm: 25, heightKm: 15, metersPerPixel: 10 });
   assert.equal(plan.columns, 20);
   assert.equal(plan.rows, 24);
   assert.equal(plan.tileCount, 480);
-  assert.equal(plan.rawBytes, 480 * 1024);
-  assert.equal(plan.indexBytes, 0);
-  assert.equal(plan.totalBytes, 4096 + 480 * 1024);
+  assert.equal(plan.tileBytes, 120);
+  assert.equal(plan.rawBytes, 480 * 120);
+  assert.equal(plan.indexBytes, 480 * 2 + 24 * 4);
+  assert.equal(plan.pageMetadataBytes, 0);
+  assert.equal(planApi.ESTIMATED_PAGE_DATA_RATIO, 1);
+  assert.equal(plan.estimatedPageBytes, 480 * 120);
+  assert.equal(plan.totalBytes, 4096 + 480 * 2 + 24 * 4 + 480 * 120);
   assert.equal(plan.actualWidthMeters, 25600);
   assert.equal(plan.actualHeightMeters, 15360);
   assert.equal(plan.screenWidthMeters, 1280);
@@ -29,13 +33,53 @@ test('reports plans that exceed the 640 KiB map region at the end of the first 2
 test('combines five zoom levels and accounts for physical flash sectors', () => {
   const plan = planApi.calculatePyramid({ widthKm: 25, heightKm: 15 });
   assert.deepEqual(plan.levels.map(level => level.metersPerPixel), [10, 20, 50, 100, 250]);
-  assert.deepEqual(plan.levels.map(level => level.tileCount), [480, 120, 20, 6, 1]);
-  assert.equal(plan.totalTileCount, 627);
-  assert.equal(plan.rawBytes, 627 * 1024);
-  assert.equal(plan.dataBytes, 628 * 1024);
-  assert.equal(plan.totalBytes, 632 * 1024);
+  assert.deepEqual(plan.levels.map(level => level.tileBytes), [120, 120, 120, 120, 120]);
+  assert.deepEqual(plan.levels.map(level => level.tileCount), [480, 480, 480, 480, 480]);
+  assert.deepEqual(plan.levels.map(level => level.coverageScale), [1, 2, 5, 10, 25]);
+  assert.deepEqual(plan.levels.map(level => level.actualWidthMeters),
+    [25600, 51200, 128000, 256000, 640000]);
+  assert.equal(plan.totalTileCount, 2400);
+  assert.equal(plan.rawBytes, 2400 * 120);
+  assert.equal(plan.dataBytes, 294912);
+  assert.equal(plan.totalBytes, 299008);
   assert.equal(plan.capacityBytes, 0x0A0000);
   assert.equal(plan.fits, true);
+});
+
+test('builds a selectable zoom pyramid including the 5 m level', () => {
+  const plan = planApi.calculatePyramid({
+    widthKm: 5,
+    heightKm: 3,
+    resolutions: [100, 5, 10]
+  });
+  assert.deepEqual(plan.levels.map(level => level.metersPerPixel), [5, 10, 100]);
+  assert.deepEqual(plan.levels.map(level => level.tileCount), [80, 80, 80]);
+  assert.deepEqual(plan.levels.map(level => level.actualWidthMeters), [5120, 10240, 102400]);
+  assert.equal(plan.totalTileCount, 240);
+  assert.equal(plan.totalBytes, 9 * 4096);
+  assert.equal(plan.fits, true);
+});
+
+test('builds a street-detail pyramid at 1, 2 and 5 m per pixel', () => {
+  const plan = planApi.calculatePyramid({
+    widthKm: 1,
+    heightKm: 1,
+    resolutions: [1, 2, 5]
+  });
+  assert.deepEqual(plan.levels.map(level => level.metersPerPixel), [1, 2, 5]);
+  assert.deepEqual(plan.levels.map(level => level.tileCount), [128, 128, 128]);
+  assert.deepEqual(plan.levels.map(level => level.actualWidthMeters), [1024, 2048, 5120]);
+  assert.deepEqual(plan.levels.map(level => level.tileBytes), [175, 175, 120]);
+  assert.equal(plan.totalBytes, 16 * 4096);
+  assert.equal(plan.fits, true);
+});
+
+test('limits selectable pyramids to five supported levels', () => {
+  assert.throws(() => planApi.calculatePyramid({
+    widthKm: 5,
+    heightKm: 3,
+    resolutions: [1, 2, 5, 10, 20, 50]
+  }), /between 1 and 5/);
 });
 
 test('automatically scales an oversized area to the largest fitting pyramid', () => {
@@ -53,6 +97,58 @@ test('automatically scales an oversized area to the largest fitting pyramid', ()
   assert.equal(next.fits, false);
 });
 
+test('fits the selected levels instead of charging for unselected zooms', () => {
+  const fitted = planApi.fitPyramid({
+    widthKm: 20,
+    heightKm: 12,
+    resolutions: [5, 10, 100]
+  });
+  assert.deepEqual(fitted.plan.levels.map(level => level.metersPerPixel), [5, 10, 100]);
+  assert.equal(fitted.plan.fits, true);
+});
+
+test('expands a single selected level to use almost all map Flash', () => {
+  const maximized = planApi.maximizePyramid({
+    widthKm: 1,
+    heightKm: 1,
+    resolutions: [1]
+  });
+  assert.equal(maximized.expanded, true);
+  assert.equal(maximized.limited, false);
+  assert.equal(maximized.plan.fits, true);
+  assert.ok(maximized.plan.capacityRatio >= 0.96);
+  assert.equal(maximized.plan.levels[0].tileCount, 3655);
+  assert.deepEqual(
+    [maximized.plan.levels[0].actualWidthMeters, maximized.plan.levels[0].actualHeightMeters],
+    [5504, 5440]
+  );
+});
+
+test('maximizes several nested levels while preserving the requested ratio', () => {
+  const maximized = planApi.maximizePyramid({
+    widthKm: 2,
+    heightKm: 1,
+    resolutions: [1, 10, 100]
+  });
+  assert.equal(maximized.plan.fits, true);
+  assert.ok(maximized.plan.capacityRatio >= 0.93);
+  assert.ok(Math.abs(maximized.widthKm / maximized.heightKm - 2) < 1e-9);
+  assert.deepEqual(maximized.plan.levels.map(level => level.tileCount), [1521, 1521, 1521]);
+  assert.deepEqual(maximized.plan.levels.map(level => level.tileBytes), [175, 120, 120]);
+});
+
+test('trades stored coverage against feature fidelity', () => {
+  const surface = planApi.maximizePyramid({
+    widthKm: 1, heightKm: 1, resolutions: [1], quality: 'surface'
+  });
+  const faithful = planApi.maximizePyramid({
+    widthKm: 1, heightKm: 1, resolutions: [1], quality: 'faithful'
+  });
+  assert.ok(surface.plan.levels[0].tileCount > faithful.plan.levels[0].tileCount);
+  assert.equal(surface.plan.levels[0].quality, 'surface');
+  assert.equal(faithful.plan.levels[0].quality, 'faithful');
+});
+
 test('round-trips Web Mercator coordinates', () => {
   const source = { latitude: 48.8566, longitude: 2.3522 };
   const point = planApi.project(source.latitude, source.longitude, 12);
@@ -67,4 +163,30 @@ test('creates geographic bounds around the selected aligned coverage', () => {
   assert.ok(bounds.south < 48.8566);
   assert.ok(bounds.east > 2.3522);
   assert.ok(bounds.west < 2.3522);
+});
+
+test('limits how far overview levels reach around the detail area', () => {
+  const full = planApi.calculatePyramid({ widthKm: 4, heightKm: 2, resolutions: [2, 10, 50] });
+  assert.equal(full.spread, Infinity);
+  assert.deepEqual(full.levels.map(level => level.coverageScale), [1, 5, 25]);
+  const narrow = planApi.calculatePyramid({ widthKm: 4, heightKm: 2, resolutions: [2, 10, 50], spread: 2 });
+  assert.deepEqual(narrow.levels.map(level => level.coverageScale), [1, 2, 2]);
+  assert.ok(narrow.levels[2].actualWidthMeters >= narrow.levels[0].actualWidthMeters * 2);
+  assert.ok(narrow.levels[2].tileCount < full.levels[2].tileCount);
+  assert.equal(planApi.normalizeSpread(0.5), Infinity);
+  assert.equal(planApi.normalizeSpread('4'), 4);
+});
+
+test('gives the detail level more room when overviews only cover it', () => {
+  const options = { widthKm: 25, heightKm: 15, resolutions: [2, 5, 10, 50, 250] };
+  const full = planApi.maximizePyramid(options);
+  const narrow = planApi.maximizePyramid({ ...options, spread: 1 });
+  assert.equal(narrow.plan.fits, true);
+  assert.equal(narrow.plan.spread, 1);
+  for (const level of narrow.plan.levels.slice(1)) {
+    assert.ok(level.actualWidthMeters >= narrow.plan.levels[0].actualWidthMeters);
+    assert.ok(level.actualHeightMeters >= narrow.plan.levels[0].actualHeightMeters);
+  }
+  const area = plan => plan.levels[0].actualWidthMeters * plan.levels[0].actualHeightMeters;
+  assert.ok(area(narrow.plan) > area(full.plan) * 3);
 });

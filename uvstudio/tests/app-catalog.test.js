@@ -193,7 +193,7 @@ test('adds presentation metadata without changing the app binary format', () => 
   assert.deepEqual(catalog.appDetails('GPSMap.app'), {
     id: 'gpsmap',
     category: 'tools',
-    description: 'Browse offline maps installed from UVStudio, with five zoom levels and smooth keypad navigation.',
+    description: 'Browse offline maps installed from UVStudio, with up to five selectable zoom levels and smooth keypad navigation.',
     descriptionKey: 'appDescription_gpsmap',
     author: 'armel',
     label: 'GPS Map'

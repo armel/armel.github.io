@@ -80,7 +80,7 @@
     flashmap:    ['tools', 'Browse the external flash map: firmware slots, apps, active state, security registers and a hex viewer.'],
     foxhunt:     ['radio', 'Assist with radio direction finding.'],
     geonav:      ['tools', 'Azimuth, distance and elevation from the APRS position to a radiosonde or an APRS station, opened from Sonde M10, M20, MRZ, RS41 or APRS RX.'],
-    gpsmap:      ['tools', 'Browse offline maps installed from UVStudio, with five zoom levels and smooth keypad navigation.'],
+    gpsmap:      ['tools', 'Browse offline maps installed from UVStudio, with up to five selectable zoom levels and smooth keypad navigation.'],
     hellmaze:    ['games', 'First-person shooter in a demon-haunted maze.'],
     kisstnc:     ['tools', 'Use the radio as a KISS TNC over USB-C: APRSdroid or any KISS client, 1200-baud AFSK.'],
     minesweeper: ['games', 'The classic mine-clearing puzzle.'],

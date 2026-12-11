@@ -10,7 +10,7 @@
 <link href="css/viewer.css?v=13" rel="stylesheet">
 <link href="css/tools.css?v=82" rel="stylesheet">
 <link href="css/studio.css?v=40" rel="stylesheet">
-<link href="css/gps-map.css?v=5" rel="stylesheet">
+<link href="css/gps-map.css?v=22" rel="stylesheet">
 </head>
 <body data-theme="light">
 
@@ -552,7 +552,7 @@
                             <div>
                                 <div>
                                     <h3 id="gpsMapAreaTitle" data-i18n="gps_map_area_title">Place the coverage area</h3>
-                                    <p data-i18n="gps_map_area_hint">Drag and zoom the map. The blue rectangle is the area that would be stored.</p>
+                                    <p data-i18n="gps_map_area_hint">The smallest rectangle is the detailed area; every coarser zoom covers a wider area.</p>
                                 </div>
                             </div>
                             <div class="gps-map-map-actions">
@@ -563,7 +563,9 @@
                         </div>
                         <div class="gps-map-canvas" id="gpsMapCanvas" tabindex="0" role="application" data-i18n-aria-label="gps_map_canvas_aria" aria-label="Interactive map selector">
                             <div class="gps-map-tiles" aria-hidden="true"></div>
-                            <div class="gps-map-selection" id="gpsMapSelection" aria-hidden="true"><span id="gpsMapSelectionBadge"></span></div>
+                            <div class="gps-map-coverages" id="gpsMapCoverages" aria-hidden="true">
+                                <div class="gps-map-selection" id="gpsMapSelection"><span id="gpsMapSelectionBadge"></span></div>
+                            </div>
                             <span class="gps-map-center" aria-hidden="true"></span>
                             <span class="gps-map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://www.openstreetmap.fr/" target="_blank" rel="noopener">OSM France</a></span>
                         </div>
@@ -592,14 +594,30 @@
                                 <input id="gpsMapHeight" type="number" min="1" max="500" step="0.1" value="15">
                             </div>
                             <div class="gps-map-zoom-block">
-                                <span class="gps-map-select-label" id="gpsMapZoomLevelsLabel" data-i18n="gps_map_zoom_levels">Stored zoom levels</span>
+                                <span class="gps-map-select-label" id="gpsMapZoomLevelsLabel"><span data-i18n="gps_map_zoom_levels">Stored zoom levels</span><small>max. 5</small></span>
                                 <div class="gps-map-zoom-list" aria-labelledby="gpsMapZoomLevelsLabel">
-                                    <span class="gps-map-zoom"><strong>10</strong><small>m/px</small></span>
-                                    <span class="gps-map-zoom"><strong>20</strong><small>m/px</small></span>
-                                    <span class="gps-map-zoom"><strong>50</strong><small>m/px</small></span>
-                                    <span class="gps-map-zoom"><strong>100</strong><small>m/px</small></span>
-                                    <span class="gps-map-zoom"><strong>250</strong><small>m/px</small></span>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="1"><strong>1</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="2" checked><strong>2</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="5"><strong>5</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="10"><strong>10</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="20"><strong>20</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="50"><strong>50</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="100"><strong>100</strong><small>m/px</small></label>
+                                    <label class="gps-map-zoom"><input type="checkbox" name="gpsMapZoomLevel" value="250"><strong>250</strong><small>m/px</small></label>
                                 </div>
+                            </div>
+                            <div class="gps-map-spread-block">
+                                <label class="gps-map-select-label" for="gpsMapSpread"><span data-i18n="gps_map_spread">Overview coverage</span><output id="gpsMapSpreadValue" for="gpsMapSpread">—</output></label>
+                                <input id="gpsMapSpread" type="range" min="0" max="4" step="1" value="4" aria-describedby="gpsMapSpreadHint">
+                                <small class="gps-map-spread-hint" id="gpsMapSpreadHint" data-i18n="gps_map_spread_hint">How far the coarser levels reach around the detail area. Narrower overviews leave more room for detail.</small>
+                            </div>
+                            <div class="gps-map-quality-block">
+                                <label class="gps-map-select-label" for="gpsMapQuality" data-i18n="gps_map_quality">Coverage profile</label>
+                                <select id="gpsMapQuality">
+                                    <option value="surface" data-i18n="gps_map_quality_surface">Maximum area</option>
+                                    <option value="balanced" data-i18n="gps_map_quality_balanced" selected>Balanced</option>
+                                    <option value="faithful" data-i18n="gps_map_quality_faithful">Maximum fidelity</option>
+                                </select>
                             </div>
                         </section>
 
@@ -627,16 +645,20 @@
                         <div>
                             <div>
                                 <h3 id="gpsMapPreviewTitle" data-i18n="gps_map_preview_title">Radio preview</h3>
-                                <p data-i18n="gps_map_preview_hint">Schematic road map using the radio's bitmap font. The cross represents the GPS position.</p>
+                                <p id="gpsMapPreviewHint" data-i18n="gps_map_preview_hint">Drag the screen or use the arrow keys to explore the stored area.</p>
                             </div>
                         </div>
                         <button class="btn primary" id="gpsMapConfirm" type="button" data-i18n="gps_map_install">Install map on radio</button>
                     </div>
                     <div class="gps-map-preview-row">
-                        <div class="gps-radio-preview" id="gpsRadioPreview" role="img" data-i18n-aria-label="gps_map_preview_aria" aria-label="Monochrome radio map preview">
+                        <div class="gps-radio-preview" id="gpsRadioPreview" role="img" tabindex="0" aria-describedby="gpsMapPreviewHint" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" data-i18n-aria-label="gps_map_preview_aria" aria-label="Monochrome radio map preview">
                             <canvas id="gpsRadioPreviewCanvas" width="128" height="64" aria-hidden="true"></canvas>
                         </div>
                         <div class="gps-map-preview-copy">
+                            <label class="gps-map-preview-level-picker">
+                                <span id="gpsMapPreviewLevelsLabel" data-i18n="gps_map_zoom_levels">Stored zoom levels</span>
+                                <select id="gpsMapPreviewLevel" aria-labelledby="gpsMapPreviewLevelsLabel"></select>
+                            </label>
                             <strong id="gpsMapPreviewScale">—</strong>
                             <span data-i18n="gps_map_preview_source">Roads and names are ranked by detail level, simplified and placed without overlap from OpenStreetMap data.</span>
                             <p id="gpsMapSelectionStatus" hidden></p>
@@ -1473,16 +1495,16 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=98"></script>
-<script src="locales/fr.js?v=98"></script>
-<script src="locales/it.js?v=98"></script>
-<script src="locales/es.js?v=98"></script>
-<script src="locales/de.js?v=98"></script>
-<script src="locales/pt.js?v=98"></script>
-<script src="locales/ru.js?v=98"></script>
-<script src="locales/pl.js?v=98"></script>
-<script src="locales/zh.js?v=98"></script>
-<script src="locales/nl.js?v=98"></script>
+<script src="locales/en.js?v=109"></script>
+<script src="locales/fr.js?v=109"></script>
+<script src="locales/it.js?v=109"></script>
+<script src="locales/es.js?v=109"></script>
+<script src="locales/de.js?v=109"></script>
+<script src="locales/pt.js?v=109"></script>
+<script src="locales/ru.js?v=109"></script>
+<script src="locales/pl.js?v=109"></script>
+<script src="locales/zh.js?v=109"></script>
+<script src="locales/nl.js?v=109"></script>
 <script src="js/studio-preferences.js?v=3"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1494,15 +1516,15 @@
 <script src="js/calibration-package.js?v=3"></script>
 <script src="js/radio-profiles.js?v=3"></script>
 <script src="js/bootloader-protocol.js?v=1"></script>
-<script src="js/flash.js?v=130"></script>
+<script src="js/flash.js?v=133"></script>
 <script src="js/flash-catalog.js?v=22"></script>
 <script src="js/app-screens.js?v=10"></script>
-<script src="js/app-catalog.js?v=38"></script>
+<script src="js/app-catalog.js?v=39"></script>
 <script src="js/app-submit.js?v=1"></script>
-<script src="js/gps-map-plan.js?v=8"></script>
-<script src="js/gps-map-package.js?v=6"></script>
+<script src="js/gps-map-plan.js?v=20"></script>
+<script src="js/gps-map-package.js?v=17"></script>
 <script src="js/gps-map-region.js?v=1"></script>
-<script src="js/gps-map-poc.js?v=18"></script>
+<script src="js/gps-map-poc.js?v=58"></script>
 <script src="js/studio.js?v=31"></script>
 <script src="js/studio-flash-counter.js?v=3"></script>
 </body>

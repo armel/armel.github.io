@@ -2647,22 +2647,23 @@ async function writeGpsMapSector(expected, address, timestamp, crcSupported, era
   await verifyGpsMapSector(expected, address, timestamp, crcSupported, io);
 }
 
-/* Install the complete row-major grid of native 128 x 64 ST7565 tiles.
+/* Install the complete row-major grid of compact 128 x 64 vector tiles.
  * The header sector is invalidated first and committed last, so an interrupted
  * transfer cannot make the overlay accept a half-written map. */
 async function installGpsMap(image) {
   const format = window.UVStudioGPSMapPackage;
+  const supportedResolutions = [1, 2, 5, 10, 20, 50, 100, 250];
   if (!format || !(image?.headerSector instanceof Uint8Array) ||
       !Array.isArray(image?.dataSectors) ||
-      !(image?.tiles instanceof Uint8Array) ||
-      !Array.isArray(image?.levels) || image.levels.length !== 5 ||
+      !(image?.payload instanceof Uint8Array) ||
+      !Array.isArray(image?.levels) || image.levels.length < 1 ||
+      image.levels.length > format.MAX_LEVELS ||
       image.headerSector.length !== FLASH_SECTOR_SIZE ||
       image.dataSectors.length < 1 ||
       image.dataSectors.some(sector => !(sector instanceof Uint8Array) ||
         sector.length !== FLASH_SECTOR_SIZE) ||
-      image.tiles.length !== image.levels.reduce(
-        (sum, level) => sum + level.columns * level.rows * format.TILE_SIZE, 0
-      ) ||
+      image.payload.length < 1 ||
+      image.dataSectors.length !== Math.ceil(image.payload.length / FLASH_SECTOR_SIZE) ||
       format.TILE_OFFSET + image.dataSectors.length * FLASH_SECTOR_SIZE > format.MAP_CAPACITY ||
       image.address !== format.MAP_BASE) {
     throw new Error(t('gps_map_install_invalid'));
@@ -2672,8 +2673,10 @@ async function installGpsMap(image) {
       parsed.levels.some((level, index) => level.columns !== image.levels[index].columns ||
         level.rows !== image.levels[index].rows ||
         level.metersPerPixel !== image.levels[index].metersPerPixel ||
-        level.metersPerPixel !== [10, 20, 50, 100, 250][index]) ||
-      format.crc32(image.tiles) !== parsed.tilesCrc32) {
+        !supportedResolutions.includes(level.metersPerPixel) ||
+        (index > 0 && level.metersPerPixel <= parsed.levels[index - 1].metersPerPixel)) ||
+      parsed.payloadSize !== image.payload.length ||
+      format.crc32(image.payload) !== parsed.payloadCrc32) {
     throw new Error(t('gps_map_install_invalid'));
   }
 

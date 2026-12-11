@@ -8,11 +8,30 @@
 
     const TILE_WIDTH = 128;
     const TILE_HEIGHT = 64;
-    const TILE_BYTES = (TILE_WIDTH * TILE_HEIGHT) / 8;
-    const INDEX_BYTES_PER_TILE = 0; // v3 level payloads are contiguous, row-major
+    // Conservative v13 bitstream estimates derived from the measured v12
+    // profiles and the 26.9-27.6% lossless gain on real Annecy packages. They
+    // only seed the plan: the
+    // generator grows an under-filled map and crops an over-full one with the
+    // real encoded bytes, so the detail value stays on the cautious side.
+    const QUALITY_TILE_BYTES = Object.freeze({
+        surface: Object.freeze({ detail: 132, coarse: 88 }),
+        balanced: Object.freeze({ detail: 175, coarse: 120 }),
+        faithful: Object.freeze({ detail: 226, coarse: 157 })
+    });
+    const TILE_BYTES = QUALITY_TILE_BYTES.balanced.coarse;
+    const DETAIL_TILE_BYTES = QUALITY_TILE_BYTES.balanced.detail;
+    const INDEX_BYTES_PER_TILE = 2;
+    const PAGE_METADATA_BYTES_PER_TILE = 0;
+    const LEVEL_DIRECTORY_END_BYTES = 0;
+    const INDEX_BYTES_PER_ROW = 4;
+    // The generator enforces the resolution-specific maximum for every tile.
+    const ESTIMATED_PAGE_DATA_RATIO = 1;
     const HEADER_BYTES = 4096;
     const FLASH_CAPACITY = 0x0A0000; // 640 KiB: 0x160000..0x1FFFFF
-    const PYRAMID_RESOLUTIONS = Object.freeze([10, 20, 50, 100, 250]);
+    const MAX_LEVELS = 5;
+    const AVAILABLE_RESOLUTIONS = Object.freeze([1, 2, 5, 10, 20, 50, 100, 250]);
+    const DEFAULT_RESOLUTIONS = Object.freeze([10, 20, 50, 100, 250]);
+    const PYRAMID_RESOLUTIONS = DEFAULT_RESOLUTIONS;
     const EARTH_RADIUS = 6378137;
     const EARTH_CIRCUMFERENCE = 2 * Math.PI * EARTH_RADIUS;
     const MAX_LATITUDE = 85.05112878;
@@ -25,6 +44,15 @@
         return ((longitude + 180) % 360 + 360) % 360 - 180;
     }
 
+    function normalizeQuality(value) {
+        return Object.prototype.hasOwnProperty.call(QUALITY_TILE_BYTES, value) ? value : "balanced";
+    }
+
+    function tileBytesForResolution(metersPerPixel, quality) {
+        const sizes = QUALITY_TILE_BYTES[normalizeQuality(quality)];
+        return metersPerPixel <= 2 ? sizes.detail : sizes.coarse;
+    }
+
     function calculatePlan(options) {
         const widthKm = clamp(Number(options?.widthKm) || 1, 0.1, 1000);
         const heightKm = clamp(Number(options?.heightKm) || 1, 0.1, 1000);
@@ -34,23 +62,33 @@
         const columns = Math.max(1, Math.ceil(requestedWidthPixels / TILE_WIDTH));
         const rows = Math.max(1, Math.ceil(requestedHeightPixels / TILE_HEIGHT));
         const tileCount = columns * rows;
-        const rawBytes = tileCount * TILE_BYTES;
-        const indexBytes = tileCount * INDEX_BYTES_PER_TILE;
-        const totalBytes = HEADER_BYTES + indexBytes + rawBytes;
+        const quality = normalizeQuality(options?.quality);
+        const tileBytes = tileBytesForResolution(metersPerPixel, quality);
+        const rawBytes = tileCount * tileBytes;
+        const indexBytes = tileCount * INDEX_BYTES_PER_TILE + rows * INDEX_BYTES_PER_ROW;
+        const pageMetadataBytes = tileCount * PAGE_METADATA_BYTES_PER_TILE;
+        const estimatedPageBytes = Math.ceil(rawBytes * ESTIMATED_PAGE_DATA_RATIO);
+        const estimatedPayloadBytes = indexBytes + pageMetadataBytes + estimatedPageBytes;
+        const totalBytes = HEADER_BYTES + estimatedPayloadBytes;
         const actualWidthMeters = columns * TILE_WIDTH * metersPerPixel;
         const actualHeightMeters = rows * TILE_HEIGHT * metersPerPixel;
 
         return Object.freeze({
             widthKm,
             heightKm,
+            quality,
             metersPerPixel,
             requestedWidthPixels,
             requestedHeightPixels,
             columns,
             rows,
             tileCount,
+            tileBytes,
             rawBytes,
             indexBytes,
+            pageMetadataBytes,
+            estimatedPageBytes,
+            estimatedPayloadBytes,
             headerBytes: HEADER_BYTES,
             totalBytes,
             actualWidthMeters,
@@ -63,19 +101,62 @@
         });
     }
 
+    function normalizeResolutions(values) {
+        const source = values == null ? DEFAULT_RESOLUTIONS : Array.from(values);
+        const resolutions = [...new Set(source.map(Number).filter(value =>
+            Number.isInteger(value) && AVAILABLE_RESOLUTIONS.includes(value)
+        ))].sort((first, second) => first - second);
+        if (!resolutions.length || resolutions.length > MAX_LEVELS) {
+            throw new RangeError(`GPS map requires between 1 and ${MAX_LEVELS} zoom levels.`);
+        }
+        return resolutions;
+    }
+
+    // How much wider than the detail level an overview level may be. Infinity
+    // keeps the historical pyramid, where every level stores as many tiles as
+    // the detail one; 1 makes every overview cover just the detail area.
+    function normalizeSpread(value) {
+        const spread = Number(value);
+        return Number.isFinite(spread) && spread >= 1 ? spread : Infinity;
+    }
+
     function calculatePyramid(options) {
-        const levels = PYRAMID_RESOLUTIONS.map(metersPerPixel =>
-            calculatePlan({ ...options, metersPerPixel })
-        );
+        const resolutions = normalizeResolutions(options?.resolutions);
+        const detailWidthKm = clamp(Number(options?.widthKm) || 1, 0.1, 1000);
+        const detailHeightKm = clamp(Number(options?.heightKm) || 1, 0.1, 1000);
+        const detailResolution = resolutions[0];
+        const spread = normalizeSpread(options?.spread);
+        const detail = calculatePlan({ ...options, widthKm: detailWidthKm,
+            heightKm: detailHeightKm, metersPerPixel: detailResolution });
+        const levels = resolutions.map(metersPerPixel => {
+            const coverageScale = Math.min(metersPerPixel / detailResolution, spread);
+            // A capped overview measures from the stored (tile-rounded) detail
+            // area, so zooming out never shows a blank strip around it.
+            const capped = coverageScale < metersPerPixel / detailResolution;
+            const plan = calculatePlan({
+                ...options,
+                widthKm: (capped ? detail.actualWidthMeters / 1000 : detailWidthKm) * coverageScale,
+                heightKm: (capped ? detail.actualHeightMeters / 1000 : detailHeightKm) * coverageScale,
+                metersPerPixel
+            });
+            return Object.freeze({ ...plan, coverageScale });
+        });
         const rawBytes = levels.reduce((sum, level) => sum + level.rawBytes, 0);
-        const dataBytes = Math.ceil(rawBytes / HEADER_BYTES) * HEADER_BYTES;
+        const indexBytes = levels.reduce((sum, level) => sum + level.indexBytes, 0);
+        const pageMetadataBytes = levels.reduce((sum, level) => sum + level.pageMetadataBytes, 0);
+        const estimatedPayloadBytes = levels.reduce((sum, level) => sum + level.estimatedPayloadBytes, 0);
+        const dataBytes = Math.ceil(estimatedPayloadBytes / HEADER_BYTES) * HEADER_BYTES;
         const totalBytes = HEADER_BYTES + dataBytes;
         return Object.freeze({
-            widthKm: levels[0].widthKm,
-            heightKm: levels[0].heightKm,
+            widthKm: detailWidthKm,
+            heightKm: detailHeightKm,
+            spread,
             levels: Object.freeze(levels),
             totalTileCount: levels.reduce((sum, level) => sum + level.tileCount, 0),
             rawBytes,
+            indexBytes,
+            pageMetadataBytes,
+            estimatedPayloadBytes,
             dataBytes,
             headerBytes: HEADER_BYTES,
             totalBytes,
@@ -88,9 +169,15 @@
     function fitPyramid(options) {
         const requestedWidthKm = clamp(Number(options?.widthKm) || 1, 1, 1000);
         const requestedHeightKm = clamp(Number(options?.heightKm) || 1, 1, 1000);
+        const resolutions = normalizeResolutions(options?.resolutions);
+        const quality = normalizeQuality(options?.quality);
+        const spread = normalizeSpread(options?.spread);
         const requested = calculatePyramid({
             widthKm: requestedWidthKm,
-            heightKm: requestedHeightKm
+            heightKm: requestedHeightKm,
+            resolutions,
+            quality,
+            spread
         });
         if (requested.fits) {
             return Object.freeze({
@@ -105,14 +192,17 @@
         let maximum = 1;
         let widthKm = 1;
         let heightKm = 1;
-        let plan = calculatePyramid({ widthKm, heightKm });
+        let plan = calculatePyramid({ widthKm, heightKm, resolutions, quality, spread });
         for (let iteration = 0; iteration < 32; iteration += 1) {
             const scale = (minimum + maximum) / 2;
             const candidateWidthKm = Math.max(1, requestedWidthKm * scale);
             const candidateHeightKm = Math.max(1, requestedHeightKm * scale);
             const candidate = calculatePyramid({
                 widthKm: candidateWidthKm,
-                heightKm: candidateHeightKm
+                heightKm: candidateHeightKm,
+                resolutions,
+                quality,
+                spread
             });
             if (candidate.fits) {
                 minimum = scale;
@@ -124,6 +214,54 @@
             }
         }
         return Object.freeze({ plan, widthKm, heightKm, limited: true });
+    }
+
+    function maximizePyramid(options) {
+        const requestedWidthKm = clamp(Number(options?.widthKm) || 1, 1, 1000);
+        const requestedHeightKm = clamp(Number(options?.heightKm) || 1, 1, 1000);
+        const resolutions = normalizeResolutions(options?.resolutions);
+        const quality = normalizeQuality(options?.quality);
+        const spread = normalizeSpread(options?.spread);
+        const fitted = fitPyramid({
+            widthKm: requestedWidthKm,
+            heightKm: requestedHeightKm,
+            resolutions,
+            quality,
+            spread
+        });
+        const maximumScale = Math.min(1000 / fitted.widthKm, 1000 / fitted.heightKm);
+        let minimum = 1;
+        let maximum = Math.max(1, maximumScale);
+        let widthKm = fitted.widthKm;
+        let heightKm = fitted.heightKm;
+        let plan = fitted.plan;
+        for (let iteration = 0; iteration < 40 && maximum - minimum > 1e-9; iteration += 1) {
+            const scale = (minimum + maximum) / 2;
+            const candidateWidthKm = fitted.widthKm * scale;
+            const candidateHeightKm = fitted.heightKm * scale;
+            const candidate = calculatePyramid({
+                widthKm: candidateWidthKm,
+                heightKm: candidateHeightKm,
+                resolutions,
+                quality,
+                spread
+            });
+            if (candidate.fits) {
+                minimum = scale;
+                widthKm = candidateWidthKm;
+                heightKm = candidateHeightKm;
+                plan = candidate;
+            } else {
+                maximum = scale;
+            }
+        }
+        return Object.freeze({
+            plan,
+            widthKm,
+            heightKm,
+            limited: widthKm < requestedWidthKm - 1e-6 || heightKm < requestedHeightKm - 1e-6,
+            expanded: widthKm > requestedWidthKm + 1e-6 || heightKm > requestedHeightKm + 1e-6
+        });
     }
 
     function boundsFromCenter(latitude, longitude, widthMeters, heightMeters) {
@@ -188,20 +326,30 @@
         TILE_WIDTH,
         TILE_HEIGHT,
         TILE_BYTES,
+        DETAIL_TILE_BYTES,
         INDEX_BYTES_PER_TILE,
+        PAGE_METADATA_BYTES_PER_TILE,
+        LEVEL_DIRECTORY_END_BYTES,
+        INDEX_BYTES_PER_ROW,
+        ESTIMATED_PAGE_DATA_RATIO,
         HEADER_BYTES,
         FLASH_CAPACITY,
+        MAX_LEVELS,
+        AVAILABLE_RESOLUTIONS,
+        DEFAULT_RESOLUTIONS,
         PYRAMID_RESOLUTIONS,
         MAX_LATITUDE,
         calculatePlan,
         calculatePyramid,
         fitPyramid,
+        maximizePyramid,
         boundsFromCenter,
         project,
         unproject,
         groundResolution,
         zoomForBounds,
         zoomForResolution,
+        tileBytesForResolution, normalizeQuality, normalizeSpread, QUALITY_TILE_BYTES,
         normalizeLongitude
     });
 });
