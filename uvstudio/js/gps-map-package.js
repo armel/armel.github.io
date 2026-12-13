@@ -1346,7 +1346,7 @@
                     east: view.getInt32(offset + 28, true) / 360000
                 }
             };
-            validLevels = level.metersPerPixel > 0 && level.columns > 0 && level.rows > 0 &&
+            validLevels = level.metersPerPixel >= 1 && level.columns > 0 && level.rows > 0 &&
                 level.compression === COMPRESSION_VECTOR_COMMANDS &&
                 level.tileCount === level.columns * level.rows &&
                 level.dataOffset >= TILE_OFFSET && level.dataOffset < payloadEnd &&
@@ -1391,6 +1391,46 @@
         };
     }
 
+    function parseBackup(source) {
+        const bytes = source instanceof Uint8Array ? source : new Uint8Array(source || []);
+        if (bytes.length < TILE_OFFSET) throw new Error("GPS map backup is incomplete.");
+        const headerSector = bytes.slice(0, TILE_OFFSET);
+        const parsed = parse(headerSector);
+        if (!parsed.valid || parsed.payloadSize < 1 ||
+            bytes.length !== TILE_OFFSET + parsed.payloadSize) {
+            throw new Error("Invalid GPS map backup.");
+        }
+        const payload = bytes.slice(TILE_OFFSET);
+        if (crc32(payload) !== parsed.payloadCrc32) {
+            throw new Error("Damaged GPS map backup payload.");
+        }
+        const dataSectors = [];
+        for (let offset = 0; offset < payload.length; offset += SECTOR_SIZE) {
+            const sector = new Uint8Array(SECTOR_SIZE).fill(0xff);
+            sector.set(payload.subarray(offset, Math.min(offset + SECTOR_SIZE, payload.length)));
+            dataSectors.push(sector);
+        }
+        return {
+            headerSector, dataSectors, payload, levels: parsed.levels,
+            address: MAP_BASE, payloadSize: payload.length, formatVersion: VERSION
+        };
+    }
+
+    function createBackup(image) {
+        const headerSector = image?.headerSector;
+        const payload = image?.payload;
+        if (!(headerSector instanceof Uint8Array) || headerSector.length !== TILE_OFFSET ||
+            !(payload instanceof Uint8Array)) {
+            throw new Error("Invalid GPS map image for backup.");
+        }
+        const bytes = new Uint8Array(TILE_OFFSET + payload.length);
+        bytes.set(headerSector, 0);
+        bytes.set(payload, TILE_OFFSET);
+        // One validation path for freshly exported and user-selected files.
+        parseBackup(bytes);
+        return bytes;
+    }
+
     return Object.freeze({
         MAGIC, VERSION, FLAGS_COMMITTED, FORMAT_VECTOR_COMMANDS, HEADER_SIZE,
         SECTOR_SIZE, MAP_BASE, MAP_CAPACITY, TILE_OFFSET, TILE_SIZE, VECTOR_TILE_MAX, PAGE_SIZE,
@@ -1409,6 +1449,6 @@
         compressTile, decompressTile, validVectorTile, readLevelTile, readLabelDictionary,
         encodeBitPackedTile, decodeBitPackedTile, bitPackedTileSize, analyzeBitPackedPyramid,
         polylineSize, appendPolyline, stitchPolylines,
-        framebufferFromRgba, create, createMap, createPyramid, parse
+        framebufferFromRgba, create, createMap, createPyramid, parse, createBackup, parseBackup
     });
 });

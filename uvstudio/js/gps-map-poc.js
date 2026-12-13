@@ -24,6 +24,146 @@
         "X": [0x1B, 0x04, 0x1B], "Y": [0x03, 0x1C, 0x03], "Z": [0x19, 0x15, 0x13]
     });
     const POI_GLYPHS = Object.freeze([0x0fb, 0x0ba, 0x05b, 0x1d5, 0x1ed, 0x17a]);
+    const ROAD_PREFIXES = Object.freeze([
+        [/^ROND[- ]POINT(?:\s+|$)/, "RP"],
+        [/^BOULEVARD(?:\s+|$)/, "BD"],
+        [/^AVENUE(?:\s+|$)/, "AV"],
+        [/^IMPASSE(?:\s+|$)/, "IMP"],
+        [/^CHEMIN(?:\s+|$)/, "CH"],
+        [/^ROUTE(?:\s+|$)/, "RTE"],
+        [/^PASSAGE(?:\s+|$)/, "PAS"],
+        [/^ALLEE(?:\s+|$)/, "ALL"],
+        [/^PLACE(?:\s+|$)/, "PL"],
+        [/^SQUARE(?:\s+|$)/, "SQ"],
+        [/^QUAI(?:\s+|$)/, "QU"],
+        [/^COURS(?:\s+|$)/, "CRS"],
+        [/^SENTIER(?:\s+|$)/, "SEN"],
+        [/^VOIE(?:\s+|$)/, "VE"],
+        [/^AUTOROUTE(?:\s+|$)/, "A"],
+        [/^PROMENADE(?:\s+|$)/, "PRM"],
+        [/^TRAVERSE(?:\s+|$)/, "TRV"],
+        [/^MONTEE(?:\s+|$)/, "MTE"],
+        [/^DESCENTE(?:\s+|$)/, "DTE"],
+        [/^VENELLE(?:\s+|$)/, "VEN"],
+        [/^LOTISSEMENT(?:\s+|$)/, "LOT"],
+        [/^RESIDENCE(?:\s+|$)/, "RES"],
+        [/^CHAUSSEE(?:\s+|$)/, "CHS"],
+        [/^CARREFOUR(?:\s+|$)/, "CRF"],
+        [/^ROCADE(?:\s+|$)/, "ROC"],
+        [/^RUE(?:\s+|$)/, "R"],
+        [/^BD\.?(?:\s+|$)/, "BD"],
+        [/^AV\.?(?:\s+|$)/, "AV"],
+        [/^IMP\.?(?:\s+|$)/, "IMP"],
+        [/^CH\.?(?:\s+|$)/, "CH"],
+        [/^RTE\.?(?:\s+|$)/, "RTE"],
+        [/^PAS\.?(?:\s+|$)/, "PAS"],
+        [/^ALL\.?(?:\s+|$)/, "ALL"],
+        [/^PL\.?(?:\s+|$)/, "PL"],
+        [/^SQ\.?(?:\s+|$)/, "SQ"]
+    ]);
+
+    function normalizeMapLabel(value) {
+        if (!value) return "";
+        return String(value)
+            .replace(/[’‘`]/g, "'")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toUpperCase()
+            .replace(/[^A-Z0-9 '\-./]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function truncateMapLabel(text, maximumLength) {
+        const maximum = Math.max(0, Math.floor(Number(maximumLength) || 0));
+        if (!maximum) return "";
+        if (text.length <= maximum) return text;
+        if (maximum === 1) return ".";
+        return `${text.slice(0, maximum - 1).trimEnd()}.`;
+    }
+
+    function formatMapLabel(value, maximumLength) {
+        const text = normalizeMapLabel(value)
+            .replace(/^BOULEVARD\s+/, "BD ")
+            .replace(/^AVENUE\s+/, "AV ")
+            .replace(/^CHEMIN\s+/, "CH ")
+            .replace(/^ROUTE\s+/, "RTE ")
+            .replace(/^RUE\s+/, "");
+        return truncateMapLabel(text, maximumLength);
+    }
+
+    function formatRoadMapLabel(value, maximumLength) {
+        let name = normalizeMapLabel(value);
+        if (!name) return "";
+        let prefix = "";
+        let hasRoadPrefix = false;
+        for (const [pattern, abbreviation] of ROAD_PREFIXES) {
+            const match = name.match(pattern);
+            if (!match) continue;
+            name = name.slice(match[0].length);
+            prefix = abbreviation;
+            hasRoadPrefix = true;
+            break;
+        }
+        if (hasRoadPrefix) {
+            // The road type and its article are much less useful on a 12-cell
+            // display than the distinctive part of the name.
+            name = name.replace(/^(?:DE LA|DE L[' ]|DU|DES|D[' ]|DE|LE|LA|LES|L[' ])\s*/, "");
+        }
+        name = name
+            .replace(/^GENERAL\s+/, "GAL ")
+            .replace(/^MARECHAL\s+/, "MAL ")
+            .replace(/^PRESIDENT\s+/, "PDT ")
+            .replace(/^DOCTEUR\s+/, "DR ")
+            .replace(/^SAINTE\s+/, "STE ")
+            .replace(/^SAINT\s+/, "ST ")
+            .trim();
+        if (!name) return prefix;
+        const typed = prefix ? `${prefix} ${name}` : name;
+        // Keep the abbreviated type only when the complete useful name still
+        // fits. Otherwise spend every cell on the distinguishing name.
+        return truncateMapLabel(typed.length <= maximumLength ? typed : name, maximumLength);
+    }
+
+    window.UVStudioGPSMapLabels = Object.freeze({
+        format: formatMapLabel,
+        formatRoad: formatRoadMapLabel
+    });
+
+    function isClosedMapArea(element) {
+        const geometry = element?.geometry || [];
+        if (geometry.length < 4) return false;
+        const first = geometry[0];
+        const last = geometry[geometry.length - 1];
+        return Number.isFinite(first?.lat) && Number.isFinite(first?.lon) &&
+            Number.isFinite(last?.lat) && Number.isFinite(last?.lon) &&
+            Math.abs(first.lat - last.lat) < 1e-7 &&
+            Math.abs(first.lon - last.lon) < 1e-7;
+    }
+
+    function isMapTileBoundaryEdge(first, second) {
+        return (first.x === 0 && second.x === 0) ||
+            (first.x === 127 && second.x === 127) ||
+            (first.y === 0 && second.y === 0) ||
+            (first.y === 63 && second.y === 63);
+    }
+
+    function strokeMapPolygonOutline(context, points) {
+        context.beginPath();
+        for (let index = 0; index < points.length; index += 1) {
+            const first = points[index];
+            const second = points[(index + 1) % points.length];
+            if (isMapTileBoundaryEdge(first, second)) continue;
+            context.moveTo(first.x, first.y);
+            context.lineTo(second.x, second.y);
+        }
+        context.stroke();
+    }
+
+    window.UVStudioGPSMapGeometry = Object.freeze({
+        isClosedArea: isClosedMapArea,
+        isTileBoundaryEdge: isMapTileBoundaryEdge
+    });
     const canvas = document.getElementById("gpsMapCanvas");
     const previewElement = document.getElementById("gpsRadioPreview");
     const previewCanvas = document.getElementById("gpsRadioPreviewCanvas");
@@ -48,10 +188,11 @@
         previewLevel: document.getElementById("gpsMapPreviewLevel"),
         previewScale: document.getElementById("gpsMapPreviewScale"),
         quality: document.getElementById("gpsMapQuality"),
-        spread: document.getElementById("gpsMapSpread"),
-        spreadValue: document.getElementById("gpsMapSpreadValue"),
         confirmation: document.getElementById("gpsMapSelectionStatus"),
         confirm: document.getElementById("gpsMapConfirm"),
+        exportMap: document.getElementById("gpsMapExport"),
+        importMap: document.getElementById("gpsMapImport"),
+        importFile: document.getElementById("gpsMapImportFile"),
         locate: document.getElementById("gpsMapLocate"),
         fit: document.getElementById("gpsMapFit"),
         zoomIn: document.getElementById("gpsMapZoomIn"),
@@ -255,16 +396,21 @@
     const HIGHWAYS_REGIONAL = "^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link)$";
     const HIGHWAYS_REGIONAL_LOCAL = "^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$";
     const HIGHWAYS_OVERVIEW = "^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link)$";
+    // At 100/250 m the short *_link ways mostly become isolated interchange
+    // stubs. Keep the through roads and spend the tiny screen on continuity.
+    const HIGHWAYS_OVERVIEW_CORE = "^(motorway|trunk|primary|secondary)$";
+    const HIGHWAYS_OVERVIEW_URBAN = "^(motorway|trunk|primary|secondary|tertiary)$";
+    const MAX_INITIAL_QUERY_CHUNKS_PER_AXIS = 4;
 
     const LEVEL_PROFILES = Object.freeze({
         1: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(bank|post_office|cafe|townhall|hospital|fuel)$", buildings: "all", tileBytes: 480, queryChunkMeters: 3000, buildingSimplify: 0.6, buildingBytes: 220, minorMode: "all", pathMode: "all", simplify: 0.45, maxLabels: 6, roadQuota: 3, labelBytes: 90, labelLength: 14, preferRef: false, limits: [24, 28, 40, 20, 12, 16], priorities: [16, 20, 30, 38, 34, 52, 64, 78], roadLabels: [90, 85, 80, 70], placesPriority: [108, 104, 100, 82], poiPriority: 76 },
         2: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(bank|post_office|cafe|townhall|hospital|fuel)$", buildings: "all", tileBytes: 480, queryChunkMeters: 3000, buildingSimplify: 0.9, buildingBytes: 160, minorMode: "all", pathMode: "all", simplify: 0.55, maxLabels: 5, roadQuota: 3, labelBytes: 84, labelLength: 14, preferRef: false, limits: [22, 26, 36, 18, 11, 10], priorities: [16, 20, 29, 37, 33, 51, 64, 78], roadLabels: [90, 84, 79, 68], placesPriority: [108, 104, 100, 82], poiPriority: 74 },
         5: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(post_office|townhall|hospital|fuel)$", buildings: "", tileBytes: 240, queryChunkMeters: 12000, minorMode: "named-service", pathMode: "important", simplify: 0.75, maxLabels: 5, roadQuota: 3, labelBytes: 76, labelLength: 14, preferRef: false, limits: [20, 22, 28, 12, 9, 0], priorities: [16, 20, 0, 34, 32, 50, 64, 79], roadLabels: [91, 83, 76, 62], placesPriority: [108, 104, 100, 80], poiPriority: 72 },
-        10: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(hospital|fuel)$", buildings: "", tileBytes: 273, queryChunkMeters: 12000, minorMode: "named", pathMode: "important", simplify: 0.9, maxLabels: 5, roadQuota: 3, labelBytes: 72, labelLength: 14, preferRef: false, limits: [20, 22, 24, 10, 9, 0], priorities: [16, 20, 0, 29, 31, 47, 66, 80], roadLabels: [92, 82, 72, 58], placesPriority: [100, 98, 96, 82], poiPriority: 74 },
-        20: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail)$", places: "^(city|town|village|hamlet)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 16000, minorMode: "named", pathMode: "named", simplify: 1, maxLabels: 4, roadQuota: 2, labelBytes: 62, labelLength: 14, preferRef: false, limits: [22, 24, 14, 6, 8, 0], priorities: [17, 22, 0, 20, 29, 38, 68, 82], roadLabels: [88, 78, 60, 0], placesPriority: [108, 104, 98, 90], poiPriority: 0 },
-        50: { highways: HIGHWAYS_REGIONAL_LOCAL, waterways: "^(river|canal)$", railways: "^rail$", places: "^(city|town|village|hamlet)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 30000, minorMode: "named", pathMode: "none", simplify: 1.25, maxLabels: 4, roadQuota: 2, labelBytes: 58, labelLength: 14, preferRef: true, limits: [24, 22, 12, 0, 8, 0], priorities: [18, 24, 0, 0, 31, 40, 68, 84], roadLabels: [86, 72, 58, 0], placesPriority: [116, 111, 102, 92], poiPriority: 0 },
-        100: { highways: HIGHWAYS_OVERVIEW, waterways: "^(river|canal)$", railways: "^rail$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 50000, minorMode: "none", pathMode: "none", simplify: 1.5, maxLabels: 3, roadQuota: 1, labelBytes: 48, labelLength: 16, preferRef: true, limits: [26, 18, 0, 0, 7, 0], priorities: [19, 26, 0, 0, 29, 0, 58, 86], roadLabels: [82, 64, 0, 0], placesPriority: [122, 114, 104, 0], poiPriority: 0 },
-        250: { highways: HIGHWAYS_OVERVIEW, waterways: "^(river|canal)$", railways: "^rail$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 80000, minorMode: "none", pathMode: "none", simplify: 2, maxLabels: 3, roadQuota: 1, labelBytes: 44, labelLength: 16, preferRef: true, villageFallback: true, limits: [28, 12, 0, 0, 6, 0], priorities: [20, 28, 0, 0, 25, 0, 45, 88], roadLabels: [78, 54, 0, 0], placesPriority: [126, 118, 92, 0], poiPriority: 0 }
+        10: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village)$", amenities: "^(hospital|fuel)$", buildings: "", tileBytes: 273, queryChunkMeters: 4000, minorMode: "named", pathMode: "named", simplify: 0.9, maxLabels: 3, roadQuota: 2, labelBytes: 54, labelLength: 12, preferRef: false, limits: [20, 22, 24, 10, 9, 0], priorities: [16, 20, 0, 29, 31, 47, 66, 80], roadLabels: [92, 82, 72, 58], placesPriority: [106, 102, 98, 0], poiPriority: 74 },
+        20: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail)$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 16000, minorMode: "named", pathMode: "named", simplify: 1, maxLabels: 3, roadQuota: 1, labelBytes: 48, labelLength: 12, preferRef: false, spreadNetwork: true, limits: [22, 24, 14, 6, 8, 0], priorities: [17, 22, 0, 20, 29, 38, 68, 82], roadLabels: [88, 78, 60, 0], placesPriority: [112, 108, 100, 0], poiPriority: 0 },
+        50: { highways: HIGHWAYS_REGIONAL_LOCAL, waterways: "^(river|canal)$", railways: "^rail$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 30000, minorMode: "named", pathMode: "none", simplify: 1.25, maxLabels: 3, roadQuota: 1, labelBytes: 44, labelLength: 12, preferRef: true, spreadNetwork: true, limits: [24, 22, 12, 0, 8, 0], priorities: [18, 24, 0, 0, 31, 40, 68, 84], roadLabels: [86, 72, 58, 0], placesPriority: [116, 111, 102, 92], poiPriority: 0 },
+        100: { highways: HIGHWAYS_OVERVIEW_URBAN, waterways: "^(river|canal)$", railways: "^rail$", mainRailways: true, places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 480, queryChunkMeters: 8000, minorMode: "none", pathMode: "none", simplify: 1.5, maxLabels: 2, roadQuota: 1, labelBytes: 32, labelLength: 12, preferRef: true, spreadNetwork: true, routeAware: true, separateArterials: true, minRoadPixels: 3, limits: [80, 120, 0, 0, 5, 0], priorities: [19, 26, 0, 0, 27, 0, 72, 84], roadLabels: [84, 66, 0, 0], placesPriority: [122, 114, 104, 0], poiPriority: 0 },
+        250: { highways: HIGHWAYS_OVERVIEW_CORE, waterways: "^(river|canal)$", railways: "", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 420, queryChunkMeters: 16000, minorMode: "none", pathMode: "none", simplify: 2, maxLabels: 2, roadQuota: 1, labelBytes: 28, labelLength: 12, preferRef: true, spreadNetwork: true, routeAware: true, separateArterials: true, minRoadPixels: 4, villageFallback: true, limits: [100, 80, 0, 0, 0, 0], priorities: [20, 28, 0, 0, 0, 0, 68, 88], roadLabels: [80, 58, 0, 0], placesPriority: [126, 118, 92, 0], poiPriority: 0 }
     });
 
     // Every profile names its own tile budget so the quality factor applies to
@@ -353,24 +499,25 @@
             );
         }
 
-        storePolyline(points, style, priority) {
+        storePolyline(points, style, priority, routeKey = "") {
             if (points.length < 2) return;
             // Selection budgets each piece as if stored alone. finish() then
             // stitches the selected pieces, so the tile only gets smaller.
             this.polylines.push({
                 style,
                 priority,
+                routeKey,
                 points,
                 size: packageApi.polylineSize(points),
                 order: this.polylines.length
             });
         }
 
-        addPolyline(points, style, priority) {
+        addPolyline(points, style, priority, routeKey = "") {
             let chain = [];
             let chainPriority = priority;
             const flush = () => {
-                this.storePolyline(chain, style, chainPriority);
+                this.storePolyline(chain, style, chainPriority, routeKey);
                 chain = [];
                 chainPriority = priority;
             };
@@ -379,7 +526,12 @@
                 if (!clipped || (clipped[0] === clipped[2] && clipped[1] === clipped[3])) continue;
                 const distance = Math.hypot((clipped[0] + clipped[2]) / 2 - 64,
                     (clipped[1] + clipped[3]) / 2 - 32);
-                const proximity = Math.max(0, 4 - Math.floor(distance / 20));
+                // At overview scales the selected network is already spread
+                // across the screen. A second centre bonus here used to throw
+                // its outer roads away again and made 50, 100 and 250 m/px
+                // display almost the same central fragments.
+                const proximity = this.profile?.spreadNetwork
+                    ? 0 : Math.max(0, 4 - Math.floor(distance / 20));
                 const start = { x: clipped[0], y: clipped[1] };
                 const end = { x: clipped[2], y: clipped[3] };
                 const previous = chain[chain.length - 1];
@@ -520,6 +672,31 @@
         }
 
         finish() {
+            if (this.profile?.routeAware) {
+                const routes = new Map();
+                for (const polyline of this.polylines) {
+                    if (!polyline.routeKey) continue;
+                    const route = routes.get(polyline.routeKey) || {
+                        polylines: [], length: 0, cells: new Set()
+                    };
+                    route.polylines.push(polyline);
+                    for (let index = 1; index < polyline.points.length; index += 1) {
+                        const start = polyline.points[index - 1];
+                        const end = polyline.points[index];
+                        route.length += Math.hypot(end.x - start.x, end.y - start.y);
+                        const x = (start.x + end.x) / 2;
+                        const y = (start.y + end.y) / 2;
+                        route.cells.add(Math.max(0, Math.min(3, Math.floor(x / 32))) +
+                            Math.max(0, Math.min(1, Math.floor(y / 32))) * 4);
+                    }
+                    routes.set(polyline.routeKey, route);
+                }
+                for (const route of routes.values()) {
+                    const bonus = Math.min(12, Math.floor(route.length / 16) +
+                        route.cells.size + Math.min(4, route.polylines.length));
+                    for (const polyline of route.polylines) polyline.priority += bonus;
+                }
+            }
             const candidates = [
                 ...this.polylines.map(polyline => ({
                     kind: "polyline",
@@ -572,11 +749,48 @@
                     used += candidate.size;
                 }
             };
+            const reserveNetwork = budget => {
+                const buckets = Array.from({ length: 8 }, () => []);
+                for (const candidate of candidates) {
+                    if (candidate.kind !== "polyline") continue;
+                    const points = candidate.value.points;
+                    const center = points.reduce((sum, point) => ({
+                        x: sum.x + point.x,
+                        y: sum.y + point.y
+                    }), { x: 0, y: 0 });
+                    center.x /= points.length;
+                    center.y /= points.length;
+                    const column = Math.max(0, Math.min(3, Math.floor(center.x / 32)));
+                    const row = Math.max(0, Math.min(1, Math.floor(center.y / 32)));
+                    buckets[row * 4 + column].push(candidate);
+                }
+                for (const bucket of buckets) bucket.sort((first, second) =>
+                    second.priority - first.priority || first.value.order - second.value.order);
+                let used = 0;
+                while (buckets.some(bucket => bucket.length)) {
+                    let added = false;
+                    for (const bucket of buckets) {
+                        while (bucket.length) {
+                            const candidate = bucket.shift();
+                            if (used + candidate.size > budget ||
+                                size + candidate.size > tileBudget) continue;
+                            selected.push(candidate);
+                            selectedCandidates.add(candidate);
+                            size += candidate.size;
+                            used += candidate.size;
+                            added = true;
+                            break;
+                        }
+                    }
+                    if (!added) break;
+                }
+            };
             reserve(candidate => candidate.kind === "label", labelBudget);
             reserve(candidate => candidate.kind === "water", waterBudget);
             reserve(candidate => candidate.kind === "building", buildingBudget);
             reserve(candidate => candidate.kind === "poi", poiBudget);
-            reserve(candidate => candidate.kind === "polyline", geometryBudget);
+            if (this.profile?.routeAware) reserveNetwork(geometryBudget);
+            else reserve(candidate => candidate.kind === "polyline", geometryBudget);
             for (const candidate of candidates) {
                 if (selectedCandidates.has(candidate) ||
                     size + candidate.size > tileBudget) continue;
@@ -705,6 +919,37 @@
         makeQuery(bounds, metersPerPixel) {
             const bbox = `${bounds.south},${bounds.west},${bounds.north},${bounds.east}`;
             const profile = levelProfile(metersPerPixel);
+            const namedKeys = `^(name|name:${language().toLowerCase().split(/[-_]/)[0]}|` +
+                "short_name|official_name|ref)$";
+            const named = `[~"${namedKeys}"~"."]`;
+            const highway = pattern => `way["highway"~"${pattern}"](${bbox});`;
+            const namedHighway = pattern =>
+                `way["highway"~"${pattern}"]${named}(${bbox});`;
+            let highways;
+            if (profile.minorMode === "all" && profile.pathMode === "all") {
+                highways = highway(profile.highways);
+            } else {
+                const regionalBase = profile.highways === HIGHWAYS_OVERVIEW_CORE ||
+                    profile.highways === HIGHWAYS_OVERVIEW_URBAN
+                    ? profile.highways
+                    : profile.highways === HIGHWAYS_OVERVIEW
+                        ? HIGHWAYS_OVERVIEW : HIGHWAYS_REGIONAL;
+                const clauses = [highway(regionalBase)];
+                if (profile.minorMode === "named-service") {
+                    clauses.push(highway("^(unclassified|residential|living_street|pedestrian)$"));
+                    clauses.push(namedHighway("^service$"));
+                } else if (profile.minorMode === "named") {
+                    clauses.push(highway("^unclassified$"));
+                    clauses.push(namedHighway("^(residential|living_street|pedestrian|service)$"));
+                }
+                if (profile.pathMode === "important") {
+                    clauses.push(highway("^(track|cycleway)$"));
+                    clauses.push(namedHighway("^(path|footway)$"));
+                } else if (profile.pathMode === "named") {
+                    clauses.push(namedHighway("^(track|path|footway|cycleway)$"));
+                }
+                highways = clauses.join("\n");
+            }
             const amenities = profile.amenities
                 ? `node["amenity"~"${profile.amenities}"](${bbox});` : "";
             const buildings = profile.buildings === "all"
@@ -712,9 +957,13 @@
                 : profile.buildings
                     ? `way["building"]["amenity"~"${profile.buildings}"](${bbox});`
                     : "";
-            return `[out:json][timeout:60];(
-way["highway"~"${profile.highways}"](${bbox});
-way["railway"~"${profile.railways}"](${bbox});
+            const railways = !profile.railways ? ""
+                : profile.mainRailways
+                    ? `way["railway"~"${profile.railways}"]["usage"="main"](${bbox});`
+                    : `way["railway"~"${profile.railways}"](${bbox});`;
+            return `[out:json][timeout:25];(
+${highways}
+${railways}
 way["waterway"~"${profile.waterways}"](${bbox});
 way["natural"~"^(water|coastline)$"](${bbox});
 way["water"](${bbox});
@@ -736,7 +985,7 @@ ${buildings}
             return this.loadFeaturesForBounds(bounds, key, metersPerPixel);
         }
 
-        async loadFeaturesForBounds(bounds, key, metersPerPixel) {
+        async loadFeaturesForBounds(bounds, key, metersPerPixel, onStatus = null) {
             const region = regionApi.regionForBounds(bounds);
             const cacheKey = `${region}/${key}`;
             if (this.cache.has(cacheKey)) return this.cache.get(cacheKey);
@@ -752,7 +1001,13 @@ ${buildings}
                     signal: controller.signal
                 });
                 if (!response.ok) {
-                    if (attempt === 0 && [429, 502, 503, 504].includes(response.status)) {
+                    if (response.status === 504) {
+                        const runtime = new Error("Overpass HTTP 504");
+                        runtime.code = "UVSTUDIO_OVERPASS_DENSE";
+                        throw runtime;
+                    }
+                    if (attempt === 0 && [429, 502, 503].includes(response.status)) {
+                        onStatus?.({ phase: "retrying", metersPerPixel });
                         await new Promise(resolve => setTimeout(resolve, 900));
                         return request(1);
                     }
@@ -765,20 +1020,29 @@ ${buildings}
                     // `remark`; treating it as an empty successful result used
                     // to install completely blank overview levels.
                     if (parsed?.remark) {
-                        if (attempt === 0) {
-                            await new Promise(resolve => setTimeout(resolve, 900));
-                            return request(1);
-                        }
-                        throw new Error(`Overpass: ${parsed.remark}`);
+                        const runtime = new Error(`Overpass: ${parsed.remark}`);
+                        // Retrying the identical dense query costs another
+                        // minute and fails again. The area loader catches this
+                        // marker and recursively subdivides the offending box.
+                        runtime.code = "UVSTUDIO_OVERPASS_DENSE";
+                        throw runtime;
                     }
                     return parsed;
                 } catch (error) {
                     if (String(error?.message || error).startsWith("Overpass:")) throw error;
-                    if (attempt === 0 && payload.trimStart().startsWith("<")) {
+                    // Gateways occasionally answer HTTP 200 with an empty,
+                    // HTML or truncated body. One quick retry absorbs a
+                    // transient response; if it repeats, subdivide this box
+                    // exactly like an explicit Overpass timeout.
+                    if (attempt === 0) {
+                        onStatus?.({ phase: "retrying", metersPerPixel });
                         await new Promise(resolve => setTimeout(resolve, 900));
                         return request(1);
                     }
-                    throw new Error("Overpass returned an invalid response.", { cause: error });
+                    const invalid = new Error("Overpass returned an invalid response.",
+                        { cause: error });
+                    invalid.code = "UVSTUDIO_OVERPASS_DENSE";
+                    throw invalid;
                 }
             };
             const promise = request().then(result => (result.elements || []).map(element => {
@@ -834,24 +1098,72 @@ ${buildings}
             return chunks;
         }
 
-        async loadFeaturesForArea(bounds, key, metersPerPixel) {
+        initialQueryChunkMeters(bounds, minimumMeters) {
+            const middleLatitude = (bounds.north + bounds.south) / 2;
+            const latitudeMeters = Math.max(0, bounds.north - bounds.south) * 111320;
+            let longitudeDegrees = bounds.east - bounds.west;
+            if (longitudeDegrees < 0) longitudeDegrees += 360;
+            const longitudeMeters = longitudeDegrees * 111320 *
+                Math.max(0.01, Math.cos(middleLatitude * Math.PI / 180));
+            // A 4 km urban selection should be queried directly, but a very
+            // large rural selection must not start with hundreds of requests.
+            // Start with at most 4 × 4 areas; only a dense area that Overpass
+            // rejects is recursively split into smaller requests.
+            return Math.max(minimumMeters,
+                latitudeMeters / MAX_INITIAL_QUERY_CHUNKS_PER_AXIS,
+                longitudeMeters / MAX_INITIAL_QUERY_CHUNKS_PER_AXIS);
+        }
+
+        async loadFeaturesForArea(bounds, key, metersPerPixel, onStatus = null) {
             const profile = levelProfile(metersPerPixel);
             // Every level is bounded. Overview levels cover much wider areas
             // than the detail level and were formerly sent as one enormous
             // Overpass query, which could time out into an empty HTTP-200
             // response. Fine levels use smaller chunks because they include
             // every building; coarse road-only levels can safely use more.
-            const chunks = this.chunkBounds(bounds, profile.queryChunkMeters);
-            if (chunks.length === 1) return this.loadFeaturesForBounds(bounds, key, metersPerPixel);
+            const initialChunkMeters = this.initialQueryChunkMeters(
+                bounds, profile.queryChunkMeters
+            );
+            const chunks = this.chunkBounds(bounds, initialChunkMeters);
             const unique = new Map();
-            for (let index = 0; index < chunks.length; index += 1) {
-                const elements = await this.loadFeaturesForBounds(
-                    chunks[index], `${key}/chunk-${index}`, metersPerPixel
-                );
+            const merge = elements => {
                 for (const element of elements) {
                     const elementKey = `${element.type}/${element.id}`;
                     if (!unique.has(elementKey)) unique.set(elementKey, element);
                 }
+            };
+            const loadChunk = async (chunk, chunkKey, maximumMeters, depth = 0) => {
+                try {
+                    return await this.loadFeaturesForBounds(
+                        chunk, chunkKey, metersPerPixel, onStatus
+                    );
+                } catch (error) {
+                    if (error?.code !== "UVSTUDIO_OVERPASS_DENSE" || depth >= 4) throw error;
+                    const smaller = this.chunkBounds(chunk, maximumMeters / 2);
+                    if (smaller.length < 2) throw error;
+                    onStatus?.({ phase: "splitting", metersPerPixel, depth: depth + 1 });
+                    const elements = new Map();
+                    for (let index = 0; index < smaller.length; index += 1) {
+                        const part = await loadChunk(smaller[index],
+                            `${chunkKey}/split-${index}`, maximumMeters / 2, depth + 1);
+                        for (const element of part)
+                            elements.set(`${element.type}/${element.id}`, element);
+                        if (index + 1 < smaller.length)
+                            await new Promise(resolve => setTimeout(resolve, 100));
+                    }
+                    return Array.from(elements.values());
+                }
+            };
+            for (let index = 0; index < chunks.length; index += 1) {
+                onStatus?.({
+                    phase: "downloading",
+                    metersPerPixel,
+                    chunk: index + 1,
+                    chunks: chunks.length
+                });
+                const elements = await loadChunk(chunks[index], `${key}/chunk-${index}`,
+                    initialChunkMeters);
+                merge(elements);
                 if (index + 1 < chunks.length) {
                     await new Promise(resolve => setTimeout(resolve, 200));
                 }
@@ -871,15 +1183,16 @@ ${buildings}
         // level pixels. It keeps a name from being stored again in a nearby
         // tile, where both copies would show at once around the tile seam.
         async buildVectorTileGrid(plan, bounds, center, onProgress, reuse = null,
-                                  labels = new Map()) {
+                                  labels = new Map(), onStatus = null) {
             const key = `area/${bounds.north.toFixed(5)}/${bounds.west.toFixed(5)}/` +
                 `${bounds.south.toFixed(5)}/${bounds.east.toFixed(5)}/${plan.metersPerPixel}`;
             const allFeatures = reuse
-                ? await this.loadFeaturesForRing(bounds, reuse, plan.metersPerPixel)
-                : await this.loadFeaturesForArea(bounds, key, plan.metersPerPixel);
+                ? await this.loadFeaturesForRing(bounds, reuse, plan.metersPerPixel, onStatus)
+                : await this.loadFeaturesForArea(bounds, key, plan.metersPerPixel, onStatus);
             const tiles = new Array(plan.tileCount);
             const pending = plan.tileCount - (reuse ? reuse.columns * reuse.rows : 0);
             let generated = 0;
+            onProgress?.(0, pending);
             let longitudeSpan = bounds.east - bounds.west;
             if (longitudeSpan < 0) longitudeSpan += 360;
             for (let row = 0; row < plan.rows; row += 1) {
@@ -942,7 +1255,7 @@ ${buildings}
         // Features for the ring added around an already generated grid: four
         // strips, each overlapping the previous area by a quarter tile so the
         // margins of the new edge tiles are complete.
-        async loadFeaturesForRing(bounds, inner, metersPerPixel) {
+        async loadFeaturesForRing(bounds, inner, metersPerPixel, onStatus = null) {
             const latitudeMargin = (inner.bounds.north - inner.bounds.south) / inner.rows / 4;
             let innerSpan = inner.bounds.east - inner.bounds.west;
             if (innerSpan < 0) innerSpan += 360;
@@ -966,7 +1279,9 @@ ${buildings}
             for (const strip of strips) {
                 const key = `ring/${strip.north.toFixed(5)}/${strip.west.toFixed(5)}/` +
                     `${strip.south.toFixed(5)}/${strip.east.toFixed(5)}/${metersPerPixel}`;
-                for (const element of await this.loadFeaturesForArea(strip, key, metersPerPixel)) {
+                for (const element of await this.loadFeaturesForArea(
+                    strip, key, metersPerPixel, onStatus
+                )) {
                     const elementKey = `${element.type}/${element.id}`;
                     if (!unique.has(elementKey)) unique.set(elementKey, element);
                 }
@@ -977,7 +1292,7 @@ ${buildings}
         // Grow a generated level by whole tiles on every side. The inner tiles
         // keep their exact centres, so they are reused and only the ring is
         // fetched and drawn.
-        async extendVectorTileGrid(level, extraColumns, extraRows, onProgress) {
+        async extendVectorTileGrid(level, extraColumns, extraRows, onProgress, onStatus = null) {
             const latitudeStep = (level.bounds.north - level.bounds.south) / level.rows;
             let longitudeSpan = level.bounds.east - level.bounds.west;
             if (longitudeSpan < 0) longitudeSpan += 360;
@@ -1010,7 +1325,7 @@ ${buildings}
                 })));
             }
             grown.tiles = await this.buildVectorTileGrid(grown, bounds, null, onProgress,
-                { ...level, extraColumns, extraRows }, grown.labels);
+                { ...level, extraColumns, extraRows }, grown.labels, onStatus);
             return grown;
         }
 
@@ -1087,8 +1402,46 @@ ${buildings}
             return points;
         }
 
+        visibleSegmentLength(start, end) {
+            let x0 = start.x;
+            let y0 = start.y;
+            let x1 = end.x;
+            let y1 = end.y;
+            const code = (x, y) => (x < 0 ? 1 : x > this.canvas.width - 1 ? 2 : 0) |
+                (y < 0 ? 4 : y > this.canvas.height - 1 ? 8 : 0);
+            for (;;) {
+                const first = code(x0, y0);
+                const second = code(x1, y1);
+                if (!(first | second)) return Math.hypot(x1 - x0, y1 - y0);
+                if (first & second) return 0;
+                const outside = first || second;
+                let x;
+                let y;
+                if (outside & 8) {
+                    x = x0 + (x1 - x0) * (this.canvas.height - 1 - y0) / (y1 - y0);
+                    y = this.canvas.height - 1;
+                } else if (outside & 4) {
+                    x = x0 + (x1 - x0) * -y0 / (y1 - y0);
+                    y = 0;
+                } else if (outside & 2) {
+                    y = y0 + (y1 - y0) * (this.canvas.width - 1 - x0) / (x1 - x0);
+                    x = this.canvas.width - 1;
+                } else {
+                    y = y0 + (y1 - y0) * -x0 / (x1 - x0);
+                    x = 0;
+                }
+                if (outside === first) {
+                    x0 = x;
+                    y0 = y;
+                } else {
+                    x1 = x;
+                    y1 = y;
+                }
+            }
+        }
+
         stroke(elements, latitude, longitude, metersPerPixel, width, dash, style, priority,
-               tolerance) {
+               tolerance, minimumPixels = 0) {
             const context = this.context;
             context.strokeStyle = this.dark;
             context.lineWidth = width;
@@ -1098,8 +1451,17 @@ ${buildings}
             for (const element of elements) {
                 const points = this.trace(element, latitude, longitude, metersPerPixel, tolerance);
                 if (!points) continue;
+                const visibleLength = points.slice(1).reduce((sum, point, index) =>
+                    sum + this.visibleSegmentLength(points[index], point), 0);
+                if (visibleLength < minimumPixels) continue;
                 const namedBonus = this.featureName(element.tags) ? 2 : 0;
-                this.vectorWriter?.addPolyline(points, style, priority + namedBonus);
+                const tags = element.tags || {};
+                const identity = tags.ref || this.featureName(tags);
+                const routeKey = this.vectorWriter?.profile?.routeAware &&
+                    style >= VECTOR_STYLE.minor
+                    ? `${style}/${String(identity || `${tags.highway || "road"}/${element.id}`)
+                        .trim().toUpperCase()}` : "";
+                this.vectorWriter?.addPolyline(points, style, priority + namedBonus, routeKey);
                 context.stroke();
             }
             context.setLineDash([]);
@@ -1133,12 +1495,12 @@ ${buildings}
             context.strokeStyle = this.dark;
             context.lineWidth = 1;
             context.setLineDash([]);
-            path();
-            context.stroke();
+            strokeMapPolygonOutline(context, points);
         }
 
         fillBuildings(elements, latitude, longitude, metersPerPixel, profile) {
             for (const element of elements) {
+                if (!isClosedMapArea(element)) continue;
                 const points = this.trace(element, latitude, longitude, metersPerPixel,
                     profile.buildingSimplify || profile.simplify);
                 if (!points) continue;
@@ -1159,6 +1521,7 @@ ${buildings}
             patternContext.fillRect(3, 3, 1, 1);
             const pattern = context.createPattern(patternCanvas, "repeat");
             for (const element of elements) {
+                if (!isClosedMapArea(element)) continue;
                 const points = this.trace(element, latitude, longitude, metersPerPixel,
                     profile.simplify);
                 if (!points) continue;
@@ -1195,24 +1558,20 @@ ${buildings}
         }
 
         roadLabel(tags, profile) {
-            if (profile.preferRef && tags?.ref) return tags.ref;
-            return this.featureName(tags);
+            // Overview screens need route identifiers, not a random central
+            // street name that consumes half of the 128-pixel display.
+            if (profile.preferRef) return tags?.ref || "";
+            const name = this.featureName(tags);
+            const shortName = tags?.short_name || "";
+            return shortName && shortName.length < name.length ? shortName : name;
         }
 
         labelText(value, maximumLength) {
-            if (!value) return "";
-            let text = String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-            text = text
-                .replace(/^BOULEVARD\s+/, "BD ")
-                .replace(/^AVENUE\s+/, "AV ")
-                .replace(/^CHEMIN\s+/, "CH ")
-                .replace(/^ROUTE\s+/, "RTE ")
-                .replace(/^RUE\s+/, "")
-                .replace(/[^A-Z0-9 '\-./]/g, " ")
-                .replace(/\s+/g, " ")
-                .trim();
-            if (text.length > maximumLength) text = text.slice(0, maximumLength).trimEnd();
-            return text;
+            return formatMapLabel(value, maximumLength);
+        }
+
+        roadLabelText(value, maximumLength) {
+            return formatRoadMapLabel(value, maximumLength);
         }
 
         textWidth(text) {
@@ -1267,16 +1626,120 @@ ${buildings}
                          preferNamed = true) {
             if (!limit) return [];
             if (elements.length <= limit) return elements;
-            return elements.map(element => ({
+            const profile = levelProfile(metersPerPixel);
+            const candidates = elements.map(element => ({
                 element,
                 name: this.featureName(element.tags),
+                ref: element.tags?.ref || "",
                 anchor: this.roadAnchor(element, latitude, longitude, metersPerPixel)
-            })).filter(candidate => candidate.anchor)
-                .sort((first, second) =>
-                    (preferNamed && second.name ? 20 : 0) + second.anchor.score -
-                    ((preferNamed && first.name ? 20 : 0) + first.anchor.score))
-                .slice(0, limit)
-                .map(candidate => candidate.element);
+            })).filter(candidate => candidate.anchor);
+            const score = candidate => (preferNamed && candidate.ref ? 36 : 0) +
+                (preferNamed && candidate.name ? 18 : 0) + candidate.anchor.score;
+            if (!profile.spreadNetwork) {
+                return candidates.sort((first, second) => score(second) - score(first))
+                    .slice(0, limit).map(candidate => candidate.element);
+            }
+
+            if (profile.routeAware) {
+                // OSM splits a through road at junctions, bridges and tagging
+                // changes. Ranking those ways independently creates isolated
+                // strokes at 100/250 m. Rank the whole named/ref route first,
+                // then keep adjacent pieces together within the feature cap.
+                const endpointKeys = candidate => {
+                    const geometry = candidate.element.geometry || [];
+                    if (!geometry.length) return [];
+                    const key = point => `${Number(point.lat).toFixed(5)}/${Number(point.lon).toFixed(5)}`;
+                    return [key(geometry[0]), key(geometry[geometry.length - 1])];
+                };
+                const groups = new Map();
+                for (const candidate of candidates) {
+                    const routeName = (candidate.ref || candidate.name).trim().toUpperCase();
+                    const key = routeName || `${candidate.element.type}/${candidate.element.id}`;
+                    const group = groups.get(key) || { candidates: [], cells: new Set(), ref: false,
+                        name: false };
+                    group.candidates.push(candidate);
+                    group.ref ||= Boolean(candidate.ref);
+                    group.name ||= Boolean(candidate.name);
+                    const column = Math.max(0, Math.min(3,
+                        Math.floor(candidate.anchor.x / (this.canvas.width / 4))));
+                    const row = Math.max(0, Math.min(1,
+                        Math.floor(candidate.anchor.y / (this.canvas.height / 2))));
+                    group.cells.add(row * 4 + column);
+                    groups.set(key, group);
+                }
+                const routeScore = group => (preferNamed && group.ref ? 44 : 0) +
+                    (preferNamed && group.name ? 20 : 0) + group.cells.size * 50 +
+                    Math.min(60, group.candidates.length * 4) +
+                    Math.max(...group.candidates.map(score)) * 0.25;
+                const orderedGroups = Array.from(groups.values())
+                    .sort((first, second) => routeScore(second) - routeScore(first));
+                const selected = [];
+                const leftovers = [];
+                const routeShares = [0.38, 0.24, 0.14, 0.09, 0.08, 0.07];
+                for (let groupIndex = 0; groupIndex < orderedGroups.length; groupIndex += 1) {
+                    const group = orderedGroups[groupIndex];
+                    const remaining = group.candidates.slice()
+                        .sort((first, second) => score(second) - score(first));
+                    const connected = [];
+                    const endpoints = new Set();
+                    while (remaining.length) {
+                        let index = 0;
+                        if (connected.length) {
+                            const adjacent = remaining.findIndex(candidate =>
+                                endpointKeys(candidate).some(key => endpoints.has(key)));
+                            if (adjacent >= 0) index = adjacent;
+                        }
+                        const candidate = remaining.splice(index, 1)[0];
+                        connected.push(candidate);
+                        for (const key of endpointKeys(candidate)) endpoints.add(key);
+                    }
+                    const firstPassLimit = groupIndex < routeShares.length
+                        ? Math.max(2, Math.ceil(limit * routeShares[groupIndex])) : 0;
+                    if (firstPassLimit) {
+                        selected.push(...connected.slice(0, firstPassLimit));
+                        leftovers.push(...connected.slice(firstPassLimit));
+                    } else leftovers.push(...connected);
+                    if (selected.length >= limit || groupIndex + 1 >= routeShares.length) break;
+                }
+                if (selected.length < limit) {
+                    leftovers.sort((first, second) => score(second) - score(first));
+                    selected.push(...leftovers.slice(0, limit - selected.length));
+                }
+                return selected.slice(0, limit).map(candidate => candidate.element);
+            }
+
+            // Overview maps must reveal the surrounding network. Take the
+            // best road from every 32 x 32 screen cell in rounds instead of
+            // filling the whole budget with ways nearest the position cross.
+            const bucketColumns = 4;
+            const bucketRows = 2;
+            const buckets = Array.from({ length: bucketColumns * bucketRows }, () => []);
+            for (const candidate of candidates) {
+                const column = Math.max(0, Math.min(bucketColumns - 1,
+                    Math.floor(candidate.anchor.x / (this.canvas.width / bucketColumns))));
+                const row = Math.max(0, Math.min(bucketRows - 1,
+                    Math.floor(candidate.anchor.y / (this.canvas.height / bucketRows))));
+                buckets[row * bucketColumns + column].push(candidate);
+            }
+            for (const bucket of buckets) bucket.sort((first, second) => score(second) - score(first));
+            const order = buckets.map((bucket, index) => ({ bucket, index }))
+                .sort((first, second) => {
+                    const distance = item => {
+                        const column = item.index % bucketColumns;
+                        const row = Math.floor(item.index / bucketColumns);
+                        return Math.hypot(column + 0.5 - bucketColumns / 2,
+                            row + 0.5 - bucketRows / 2);
+                    };
+                    return distance(first) - distance(second);
+                }).map(item => item.bucket);
+            const selected = [];
+            while (selected.length < limit && order.some(bucket => bucket.length)) {
+                for (const bucket of order) {
+                    if (bucket.length) selected.push(bucket.shift());
+                    if (selected.length >= limit) break;
+                }
+            }
+            return selected.map(candidate => candidate.element);
         }
 
         rectanglesOverlap(first, second) {
@@ -1302,7 +1765,7 @@ ${buildings}
             const addRoads = (elements, priority) => {
                 if (!priority) return;
                 for (const element of elements) {
-                    const text = this.labelText(this.roadLabel(element.tags, profile),
+                    const text = this.roadLabelText(this.roadLabel(element.tags, profile),
                         profile.labelLength);
                     if (!text) continue;
                     const anchor = this.roadAnchor(element, latitude, longitude, metersPerPixel);
@@ -1336,7 +1799,10 @@ ${buildings}
                     const priority = profile.placesPriority[placeIndex] || 0;
                     if (!priority || (profile.villageFallback && hasLargePlace &&
                         tags.place === "village")) continue;
-                    const text = this.labelText(this.featureName(tags), profile.labelLength);
+                    // Roads stay compact, but place names may use the complete
+                    // 16-character on-radio field on every zoom level.
+                    const text = this.labelText(this.featureName(tags),
+                        packageApi.VECTOR_LABEL_LENGTH_MAX);
                     if (text) candidates.push({ text, point, priority, kind: "place" });
                 } else if (tags.amenity && profile.poiPriority) {
                     const types = { fuel: 1, hospital: 2, parking: 3,
@@ -1351,7 +1817,7 @@ ${buildings}
             // Only the screen preview keeps its centre free for the position
             // cross: on the radio the cross follows the screen, not the tiles.
             const occupied = this.vectorWriter ? []
-                : [{ x: this.canvas.width / 2 - 5, y: this.canvas.height / 2 - 5, width: 11, height: 11 }];
+                : [{ x: this.canvas.width / 2 - 6, y: this.canvas.height / 2 - 6, width: 13, height: 13 }];
             let placed = 0;
             let roadsPlaced = 0;
             const placedCandidates = new Set();
@@ -1368,8 +1834,10 @@ ${buildings}
                     { x: candidate.point.x + 3, y: candidate.point.y - 3 },
                     { x: centeredX, y: candidate.point.y - 9 }
                 ] : [
-                    { x: centeredX, y: candidate.point.y - 3 },
-                    { x: centeredX, y: candidate.point.y + 4 }
+                    { x: centeredX, y: candidate.point.y - 9 },
+                    { x: centeredX, y: candidate.point.y + 4 },
+                    { x: candidate.point.x + 4, y: candidate.point.y - 3 },
+                    { x: candidate.point.x - width - 4, y: candidate.point.y - 3 }
                 ];
                 let placement = null;
                 for (const position of positions) {
@@ -1424,13 +1892,20 @@ ${buildings}
             const context = this.context;
             const centerX = this.canvas.width / 2;
             const centerY = this.canvas.height / 2;
+            // Thin four-part reticle with a one-pixel light halo. The previous
+            // boxed plus looked like a heavy # glyph and hid too much map.
             context.fillStyle = this.light;
-            context.fillRect(centerX - 4, centerY - 4, 9, 9);
+            context.fillRect(centerX - 5, centerY - 1, 4, 3);
+            context.fillRect(centerX + 2, centerY - 1, 4, 3);
+            context.fillRect(centerX - 1, centerY - 5, 3, 4);
+            context.fillRect(centerX - 1, centerY + 2, 3, 4);
+            context.fillRect(centerX - 1, centerY - 1, 3, 3);
             context.fillStyle = this.dark;
-            context.fillRect(centerX - 3, centerY, 7, 1);
-            context.fillRect(centerX, centerY - 3, 1, 7);
-            context.strokeStyle = this.dark;
-            context.strokeRect(centerX - 2.5, centerY - 2.5, 5, 5);
+            context.fillRect(centerX - 4, centerY, 2, 1);
+            context.fillRect(centerX + 3, centerY, 2, 1);
+            context.fillRect(centerX, centerY - 4, 1, 2);
+            context.fillRect(centerX, centerY + 3, 1, 2);
+            context.fillRect(centerX, centerY, 1, 1);
         }
 
         forceOneBit() {
@@ -1459,7 +1934,7 @@ ${buildings}
                 for (let x = (y & 1) ? 2 : 0; x < 128; x += 6) context.fillRect(x, y, 1, 1);
             context.restore();
             context.strokeStyle = this.dark;
-            context.stroke();
+            strokeMapPolygonOutline(context, points);
         }
 
         drawPoi(type, x, y) {
@@ -1675,30 +2150,39 @@ ${buildings}
 
             for (const element of elements) {
                 const tags = element.tags || {};
+                const highway = tags.highway || "";
                 if (element.type === "node" && (tags.place || tags.amenity)) points.push(element);
                 else if (tags.building) {
-                    landmarks.push(element);
+                    if (isClosedMapArea(element)) landmarks.push(element);
                     if (tags.amenity && amenityPattern?.test(tags.amenity)) points.push(element);
                 }
-                else if (tags.natural === "water" || tags.natural === "coastline" || tags.water || tags.landuse === "reservoir") waterAreas.push(element);
+                else if (tags.natural === "coastline") waterways.push(element);
+                else if (tags.natural === "water" || tags.water || tags.landuse === "reservoir") {
+                    if (isClosedMapArea(element)) waterAreas.push(element);
+                    else waterways.push(element);
+                }
                 else if (tags.waterway) waterways.push(element);
                 else if (tags.railway) railways.push(element);
-                else if (/^(track|path|footway|cycleway)$/.test(tags.highway || "")) {
+                else if (/^(track|path|footway|cycleway)$/.test(highway)) {
                     const named = Boolean(this.featureName(tags));
                     if (profile.pathMode === "all" ||
                         (profile.pathMode === "important" &&
-                            (tags.highway === "track" || tags.highway === "cycleway" || named)) ||
+                            (highway === "track" || highway === "cycleway" || named)) ||
                         (profile.pathMode === "named" && named)) paths.push(element);
                 }
-                else if (/^(motorway|trunk|primary)/.test(tags.highway || "")) majorRoads.push(element);
-                else if (/^(secondary|tertiary)/.test(tags.highway || "")) mediumRoads.push(element);
-                else if (/^(unclassified|residential|living_street|pedestrian|service)$/.test(tags.highway || "")) {
+                else if (profile.separateArterials && /^(motorway|trunk)$/.test(highway))
+                    majorRoads.push(element);
+                else if (profile.separateArterials && /^(primary|secondary|tertiary)$/.test(highway))
+                    mediumRoads.push(element);
+                else if (/^(motorway|trunk|primary)/.test(highway)) majorRoads.push(element);
+                else if (/^(secondary|tertiary)/.test(highway)) mediumRoads.push(element);
+                else if (/^(unclassified|residential|living_street|pedestrian|service)$/.test(highway)) {
                     const named = Boolean(this.featureName(tags));
                     if (profile.minorMode === "all" ||
                         (profile.minorMode === "named-service" &&
-                            (tags.highway !== "service" || named)) ||
+                            (highway !== "service" || named)) ||
                         (profile.minorMode === "named" &&
-                            (tags.highway === "unclassified" || named))) minorRoads.push(element);
+                            (highway === "unclassified" || named))) minorRoads.push(element);
                 }
             }
 
@@ -1724,11 +2208,15 @@ ${buildings}
             this.stroke(visibleRailways, latitude, longitude, metersPerPixel, 1,
                 [3, 2], VECTOR_STYLE.railway, profile.priorities[4], profile.simplify);
             this.stroke(visibleMinorRoads, latitude, longitude, metersPerPixel, 1, null,
-                VECTOR_STYLE.minor, profile.priorities[5], profile.simplify);
+                VECTOR_STYLE.minor, profile.priorities[5], profile.simplify,
+                profile.routeAware ? 0 : profile.minRoadPixels);
             this.stroke(visibleMediumRoads, latitude, longitude, metersPerPixel, 1, null,
-                VECTOR_STYLE.medium, profile.priorities[6], profile.simplify);
-            this.stroke(visibleMajorRoads, latitude, longitude, metersPerPixel, 2, null,
-                VECTOR_STYLE.major, profile.priorities[7], profile.simplify);
+                VECTOR_STYLE.medium, profile.priorities[6], profile.simplify,
+                profile.routeAware ? 0 : profile.minRoadPixels);
+            this.stroke(visibleMajorRoads, latitude, longitude, metersPerPixel,
+                profile.majorStyle === VECTOR_STYLE.medium ? 1 : 2, null,
+                profile.majorStyle || VECTOR_STYLE.major, profile.priorities[7], profile.simplify,
+                profile.routeAware ? 0 : profile.minRoadPixels);
             this.placeLabels({
                 majorRoads: visibleMajorRoads,
                 mediumRoads: visibleMediumRoads,
@@ -1748,7 +2236,10 @@ ${buildings}
                     this.canvas.height * metersPerPixel
                 );
                 const key = `${latitude.toFixed(4)}/${longitude.toFixed(4)}/${metersPerPixel}`;
-                const elements = await this.loadFeaturesForBounds(bounds, key, metersPerPixel);
+                // Use the same chunking and dense-query fallback as package
+                // generation. A single 250 m Paris preview can otherwise time
+                // out, leave the previous level visible and finally show DATA?.
+                const elements = await this.loadFeaturesForArea(bounds, key, metersPerPixel);
                 if (generation !== this.generation) return;
                 this.drawVectorPreview(elements, latitude, longitude, metersPerPixel);
                 this.ready = true;
@@ -1779,8 +2270,16 @@ ${buildings}
     const vectorPreview = new VectorPreview(previewCanvas);
 
     let currentPlan;
+    // Conservative starting plan and the pyramid ceiling derived from the
+    // requested finest-level area are distinct: real encoded density decides
+    // how far generation can grow between them.
+    let currentMaximumPlan;
     // The package generated for the current selection: { image, signature }.
     let currentPackage = null;
+    // A validated backup waits for a second, explicit click before replacing
+    // the map on the radio. That click preserves the Web Serial user gesture.
+    let pendingImportedMap = null;
+    let pendingImportedName = "";
     // True while a map is generated or installed: buttons stay disabled.
     let busy = false;
     let currentBounds;
@@ -1809,15 +2308,6 @@ ${buildings}
         elements.height.value = heightKm.toFixed(heightKm < 10 ? 2 : 1);
     }
 
-    function floorAreaValue(value) {
-        const precision = value < 10 ? 100 : 10;
-        return Math.max(1, Math.floor(value * precision + 1e-7) / precision);
-    }
-
-    function writeAreaValue(input, value) {
-        input.value = value.toFixed(value < 10 ? 2 : 1);
-    }
-
     function selectedResolutions() {
         return elements.zoomLevels.filter(input => input.checked)
             .map(input => Number(input.value))
@@ -1831,10 +2321,21 @@ ${buildings}
         }
     }
 
+    function previewLevels() {
+        if (!packageActive()) return currentPlan?.levels || [];
+        return currentPackage.image.levels.map((stored, index) => ({
+            ...currentPlan.levels[index],
+            columns: stored.columns,
+            rows: stored.rows,
+            actualWidthMeters: stored.columns * planApi.TILE_WIDTH * stored.metersPerPixel,
+            actualHeightMeters: stored.rows * planApi.TILE_HEIGHT * stored.metersPerPixel
+        }));
+    }
+
     function selectedPreviewLevel() {
-        return currentPlan?.levels.find(level =>
+        return previewLevels().find(level =>
             level.metersPerPixel === previewMetersPerPixel
-        ) || currentPlan?.levels[0];
+        ) || previewLevels()[0];
     }
 
     function syncPreviewOrigin(center) {
@@ -1902,7 +2403,7 @@ ${buildings}
 
     function updatePreviewLevelControls() {
         const fragment = document.createDocumentFragment();
-        for (const level of currentPlan?.levels || []) {
+        for (const level of previewLevels()) {
             const option = document.createElement("option");
             option.value = String(level.metersPerPixel);
             option.textContent = `${level.metersPerPixel} m/px`;
@@ -1915,6 +2416,9 @@ ${buildings}
     function renderCoverageOverlay(center = readCoordinates()) {
         if (!currentPlan) return;
         const detail = currentPlan.levels[0];
+        const maximumDetail = currentMaximumPlan?.levels[0] || detail;
+        const adaptive = maximumDetail.columns > detail.columns ||
+            maximumDetail.rows > detail.rows;
         const mainResolution = planApi.groundResolution(center.latitude, mainMap.zoom);
         const selectionWidth = Math.min(30000, detail.actualWidthMeters / mainResolution);
         const selectionHeight = Math.min(30000, detail.actualHeightMeters / mainResolution);
@@ -1925,6 +2429,14 @@ ${buildings}
         elements.selection.style.backgroundSize = `${Math.max(1, tileWidth)}px ${Math.max(1, tileHeight)}px`;
         elements.selection.classList.toggle("too-large", !currentPlan.fits);
         elements.selectionBadge.hidden = true;
+
+        const maximumNode = document.createElement("div");
+        maximumNode.className = "gps-map-maximum-coverage";
+        maximumNode.hidden = !adaptive;
+        maximumNode.style.width = `${Math.min(30000,
+            maximumDetail.actualWidthMeters / mainResolution)}px`;
+        maximumNode.style.height = `${Math.min(30000,
+            maximumDetail.actualHeightMeters / mainResolution)}px`;
 
         const colors = ["#7c3aed", "#0891b2", "#059669", "#d97706"];
         const coverageNodes = currentPlan.levels.slice(1).reverse().map((level, reverseIndex) => {
@@ -1961,60 +2473,46 @@ ${buildings}
             chip.className = "gps-map-coverage-chip";
             chip.style.setProperty("--gps-level-color", index === 0 ? "#2563eb" : colors[(index - 1) % colors.length]);
             resolution.textContent = `${level.metersPerPixel} m/px`;
+            const maximum = currentMaximumPlan?.levels[index];
             area.textContent = installed.length
                 ? `${formatDistance(level.widthMeters)} × ${formatDistance(level.heightMeters)} ✓`
-                : `${formatDistance(level.actualWidthMeters)} × ${formatDistance(level.actualHeightMeters)}`;
+                : maximum && (maximum.columns > level.columns || maximum.rows > level.rows)
+                    ? `${formatDistance(level.actualWidthMeters)} × ${formatDistance(level.actualHeightMeters)} → ${
+                        formatDistance(maximum.actualWidthMeters)} × ${formatDistance(maximum.actualHeightMeters)}`
+                    : `${formatDistance(level.actualWidthMeters)} × ${formatDistance(level.actualHeightMeters)}`;
             text.append(resolution, area);
             chip.appendChild(text);
             legend.appendChild(chip);
         });
-        elements.coverages.replaceChildren(...coverageNodes, elements.selection, ...installedNodes, legend);
+        elements.coverages.replaceChildren(...coverageNodes, maximumNode, elements.selection,
+            ...installedNodes, legend);
         elements.coverages.classList.toggle("too-large", !currentPlan.fits);
     }
 
-    // Overview spread slider: how many times wider than the detail level an
-    // overview level may be. The last step keeps the full pyramid.
-    const SPREAD_STEPS = Object.freeze([1, 2, 4, 8, Infinity]);
-
-    function selectedSpread() {
-        const index = Math.round(Number(elements.spread?.value));
-        return SPREAD_STEPS[Number.isInteger(index) && index >= 0 && index < SPREAD_STEPS.length
-            ? index : SPREAD_STEPS.length - 1];
-    }
-
-    function updateSpreadLabel() {
-        if (!elements.spreadValue) return;
-        const spread = selectedSpread();
-        elements.spreadValue.textContent = Number.isFinite(spread)
-            ? `${spread}×` : translate("gps_map_spread_full");
-    }
-
-    function updatePlan(maximize = false) {
+    function updatePlan() {
         const center = readCoordinates();
         const resolutions = selectedResolutions();
-        const spread = selectedSpread();
-        updateSpreadLabel();
-        const fitted = (maximize ? planApi.maximizePyramid : planApi.fitPyramid)({
+        // The finest selected resolution is always the detail reference. The
+        // requested dimensions cap that level; every coarser level may cover
+        // proportionally farther, with real tile density deciding how much of
+        // that natural zoom pyramid fits in the radio's flash budget.
+        const spread = Infinity;
+        const options = {
             widthKm: elements.width.value,
             heightKm: elements.height.value,
             resolutions,
             quality: elements.quality?.value,
             spread
-        });
-        if (fitted.limited || fitted.expanded) {
-            const widthKm = floorAreaValue(fitted.widthKm);
-            const heightKm = floorAreaValue(fitted.heightKm);
-            writeAreaValue(elements.width, widthKm);
-            writeAreaValue(elements.height, heightKm);
-            currentPlan = planApi.calculatePyramid({ widthKm, heightKm, resolutions,
-                quality: elements.quality?.value, spread });
-        } else {
-            currentPlan = fitted.plan;
-        }
+        };
+        currentMaximumPlan = planApi.calculatePyramid(options);
+        const fitted = planApi.fitPyramid(options);
+        currentPlan = fitted.plan;
         currentLevelBounds = currentPlan.levels.map(level => planApi.boundsFromCenter(
             center.latitude, center.longitude, level.actualWidthMeters, level.actualHeightMeters
         ));
-        currentBounds = currentLevelBounds[currentLevelBounds.length - 1];
+        const maximumOverview = currentMaximumPlan.levels[currentMaximumPlan.levels.length - 1];
+        currentBounds = planApi.boundsFromCenter(center.latitude, center.longitude,
+            maximumOverview.actualWidthMeters, maximumOverview.actualHeightMeters);
         renderCoverageOverlay(center);
 
         elements.size.textContent = formatBytes(currentPlan.totalBytes);
@@ -2035,10 +2533,14 @@ ${buildings}
         elements.meterRoot.setAttribute("aria-valuenow", String(Math.round(Math.min(100, percentage))));
         elements.capacityNote.classList.toggle("too-large", !currentPlan.fits);
         elements.capacityNote.classList.toggle("is-limited", fitted.limited);
-        elements.capacityNote.textContent = fitted.expanded
-            ? translate("gps_map_capacity_maximized", Math.round(percentage))
-            : fitted.limited
-            ? translate("gps_map_capacity_limited", Math.round(percentage))
+        const detail = currentPlan.levels[0];
+        const maximumDetail = currentMaximumPlan.levels[0];
+        elements.capacityNote.textContent = fitted.limited
+            ? translate("gps_map_capacity_adaptive",
+                formatDistance(detail.actualWidthMeters),
+                formatDistance(detail.actualHeightMeters),
+                formatDistance(maximumDetail.actualWidthMeters),
+                formatDistance(maximumDetail.actualHeightMeters))
             : currentPlan.fits
             ? translate("gps_map_capacity_ok", Math.round(percentage))
             : translate("gps_map_capacity_over", formatBytes(currentPlan.totalBytes - currentPlan.capacityBytes));
@@ -2048,10 +2550,10 @@ ${buildings}
         if (packageActive() && elements.confirmation.hidden && !busy) showPackageSummary();
     }
 
-    function fitSelection(maximize = false) {
-        updatePlan(maximize);
+    function fitSelection() {
+        updatePlan();
         const center = readCoordinates();
-        const overview = currentPlan.levels[currentPlan.levels.length - 1];
+        const overview = currentMaximumPlan.levels[currentMaximumPlan.levels.length - 1];
         const zoom = planApi.zoomForBounds(
             center.latitude,
             overview.actualWidthMeters,
@@ -2080,11 +2582,9 @@ ${buildings}
     elements.zoomLevels.forEach(input => input.addEventListener("change", () => {
         if (!selectedResolutions().length) input.checked = true;
         syncZoomLevelControls();
-        fitSelection(true);
+        fitSelection();
     }));
-    elements.quality?.addEventListener("change", () => fitSelection(true));
-    elements.spread?.addEventListener("input", updateSpreadLabel);
-    elements.spread?.addEventListener("change", () => fitSelection(true));
+    elements.quality?.addEventListener("change", () => fitSelection());
     elements.previewLevel.addEventListener("change", () => {
         previewMetersPerPixel = Number(elements.previewLevel.value);
         updatePreview();
@@ -2182,17 +2682,17 @@ ${buildings}
         return cropGeneratedLevelDimensions(level, level.columns * scale, level.rows * scale);
     }
 
-    // Growth of an under-filled map: only for selections sized to the Flash,
-    // at most three passes, each aiming slightly past the capacity so the
-    // final real-byte crop fills it.
-    const GROWTH_PLAN_RATIO = 0.9;
+    // Growth of an under-filled map: at most three passes, each aiming
+    // slightly past capacity, but never beyond the natural pyramid derived
+    // from the requested finest-level area. The real encoded density, not an
+    // urban/rural label, decides where the final coverage stops.
     const GROWTH_FILL_TARGET = 0.97;
     const GROWTH_OVERSHOOT = 1.03;
     const GROWTH_PASSES = 3;
 
     // Rings to add around every level, sized from the real bytes of each
     // level's outer tiles: the new tiles continue that border, not the centre.
-    function growthRings(levels, image) {
+    function growthRings(levels, image, maximumLevels) {
         const missing = packageApi.MAP_CAPACITY * GROWTH_OVERSHOOT -
             packageApi.TILE_OFFSET - image.payloadSize;
         let bytesPerScale = 0;
@@ -2212,10 +2712,17 @@ ${buildings}
             bytesPerScale += level.tileCount * border / count;
         }
         const scale = Math.min(2, Math.sqrt(1 + Math.max(0, missing) / Math.max(1, bytesPerScale)));
-        return levels.map(level => ({
-            columns: Math.max(1, Math.ceil(level.columns * (scale - 1) / 2)),
-            rows: Math.max(1, Math.ceil(level.rows * (scale - 1) / 2))
-        }));
+        return levels.map((level, index) => {
+            const maximum = maximumLevels[index];
+            const columnRoom = Math.max(0, Math.floor((maximum.columns - level.columns) / 2));
+            const rowRoom = Math.max(0, Math.floor((maximum.rows - level.rows) / 2));
+            return {
+                columns: Math.min(columnRoom,
+                    Math.max(1, Math.ceil(level.columns * (scale - 1) / 2))),
+                rows: Math.min(rowRoom,
+                    Math.max(1, Math.ceil(level.rows * (scale - 1) / 2)))
+            };
+        });
     }
 
     function createFittedPyramid(levels, center) {
@@ -2283,7 +2790,8 @@ ${buildings}
     }
 
     // Generate every planned level, then fit the real bytes into the Flash.
-    async function generateFittedMap(plan, levelBounds, center, onProgress) {
+    async function generateFittedMap(plan, maximumPlan, levelBounds, center,
+                                     onProgress, onStatus) {
         let levels = [];
         let completed = 0;
         let total = plan.totalTileCount;
@@ -2292,19 +2800,22 @@ ${buildings}
             const level = plan.levels[index];
             const labels = new Map();
             const tiles = await vectorPreview.buildVectorTileGrid(
-                level, levelBounds[index], center, progress, null, labels
+                level, levelBounds[index], center, progress, null, labels, onStatus
             );
             levels.push({ ...level, bounds: levelBounds[index], tiles, labels });
             completed += level.tileCount;
         }
+        onStatus?.({ phase: "packaging" });
+        await new Promise(resolve => requestAnimationFrame(resolve));
         let fitted = createFittedPyramid(levels, center);
-        // The plan can only estimate tile sizes, which really depend on the
-        // local OSM density. When the selection was sized to fill the Flash
-        // but the real map leaves room, grow every level by whole tiles
-        // around the same centre, then fit again with the real bytes.
-        for (let pass = 0; pass < GROWTH_PASSES && plan.capacityRatio >= GROWTH_PLAN_RATIO &&
-            !fitted.trimmed && fitted.fillRatio < GROWTH_FILL_TARGET; pass += 1) {
-            const rings = growthRings(levels, fitted.image);
+        // The conservative plan can only estimate tile sizes. Grow it toward
+        // the requested ceiling with real border-tile bytes: dense urban data
+        // stops early, while sparse rural data earns wider coverage.
+        for (let pass = 0; pass < GROWTH_PASSES && !fitted.trimmed &&
+            fitted.fillRatio < GROWTH_FILL_TARGET; pass += 1) {
+            const rings = growthRings(levels, fitted.image, maximumPlan.levels);
+            if (rings.every(ring => !ring.columns && !ring.rows)) break;
+            onStatus?.({ phase: "optimizing", pass: pass + 1, passes: GROWTH_PASSES });
             total = completed + levels.reduce((sum, level, index) => sum +
                 (level.columns + rings[index].columns * 2) * (level.rows + rings[index].rows * 2) -
                 level.tileCount, 0);
@@ -2312,7 +2823,7 @@ ${buildings}
                 const grown = [];
                 for (let index = 0; index < levels.length; index += 1) {
                     const level = await vectorPreview.extendVectorTileGrid(
-                        levels[index], rings[index].columns, rings[index].rows, progress
+                        levels[index], rings[index].columns, rings[index].rows, progress, onStatus
                     );
                     completed += level.tileCount - levels[index].tileCount;
                     grown.push(level);
@@ -2323,6 +2834,8 @@ ${buildings}
                 console.warn("UVStudio GPS map growth stopped:", error);
                 break;
             }
+            onStatus?.({ phase: "packaging" });
+            await new Promise(resolve => requestAnimationFrame(resolve));
             fitted = createFittedPyramid(levels, center);
         }
         return fitted;
@@ -2338,6 +2851,8 @@ ${buildings}
             latitude: center.latitude.toFixed(5),
             longitude: center.longitude.toFixed(5),
             levels: currentPlan.levels.map(level => [level.metersPerPixel, level.columns, level.rows]),
+            maximumLevels: currentMaximumPlan.levels.map(level =>
+                [level.metersPerPixel, level.columns, level.rows]),
             quality: planApi.normalizeQuality(elements.quality?.value),
             spread: String(currentPlan.spread),
             language: language()
@@ -2358,6 +2873,11 @@ ${buildings}
     function setBusy(value) {
         busy = value;
         elements.confirm.disabled = value;
+        if (elements.exportMap) elements.exportMap.disabled = value;
+        if (elements.importMap) elements.importMap.disabled = value;
+        elements.confirm.setAttribute("aria-busy", String(value));
+        if (value) elements.confirmation.dataset.busy = "true";
+        else delete elements.confirmation.dataset.busy;
         if (!value) refreshPackageUi();
     }
 
@@ -2375,7 +2895,7 @@ ${buildings}
     }
 
     function packageAreas(levels) {
-        return levels.map(level => `${level.metersPerPixel} m/px ${formatDistance(
+        return levels.map(level => `${level.metersPerPixel} m/px: ${formatDistance(
             level.columns * planApi.TILE_WIDTH * level.metersPerPixel)} × ${formatDistance(
             level.rows * planApi.TILE_HEIGHT * level.metersPerPixel)}`).join(" · ");
     }
@@ -2383,6 +2903,32 @@ ${buildings}
     function packageFill(image) {
         return Math.round((packageApi.TILE_OFFSET + image.payload.length) /
             packageApi.MAP_CAPACITY * 100);
+    }
+
+    function updateImportButton() {
+        if (!elements.importMap) return;
+        elements.importMap.textContent = translate(pendingImportedMap
+            ? "gps_map_import_install" : "gps_map_import");
+        elements.importMap.dataset.ready = String(Boolean(pendingImportedMap));
+    }
+
+    function clearPendingImport() {
+        pendingImportedMap = null;
+        pendingImportedName = "";
+        if (elements.importFile) elements.importFile.value = "";
+        updateImportButton();
+    }
+
+    function downloadGpsMapBackup(bytes) {
+        const blob = new Blob([bytes], { type: "application/octet-stream" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `gps-map-${new Date().toISOString().slice(0, 10)}.uvmap`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function showPackageSummary() {
@@ -2394,11 +2940,11 @@ ${buildings}
     // The package to install: the one generated earlier in this visit for
     // the same selection (an install retried after a radio error), else a
     // new one from fresh OpenStreetMap data.
-    async function ensurePackage(onProgress) {
+    async function ensurePackage(onProgress, onStatus) {
         if (packageActive()) return currentPackage;
         const signature = planSignature();
-        const fitted = await generateFittedMap(currentPlan, currentLevelBounds, readCoordinates(),
-            onProgress);
+        const fitted = await generateFittedMap(currentPlan, currentMaximumPlan,
+            currentLevelBounds, readCoordinates(), onProgress, onStatus);
         currentPackage = { image: fitted.image, signature };
         refreshPackageUi();
         return currentPackage;
@@ -2408,18 +2954,131 @@ ${buildings}
         elements.confirmation.textContent = translate("gps_map_generating", done, total);
     }
 
+    function showGenerationStatus(status) {
+        if (status.phase === "downloading") {
+            elements.confirmation.textContent = translate("gps_map_downloading",
+                status.metersPerPixel, status.chunk, status.chunks);
+        } else if (status.phase === "retrying") {
+            elements.confirmation.textContent = translate("gps_map_retrying",
+                status.metersPerPixel);
+        } else if (status.phase === "splitting") {
+            elements.confirmation.textContent = translate("gps_map_splitting",
+                status.metersPerPixel);
+        } else if (status.phase === "optimizing") {
+            elements.confirmation.textContent = translate("gps_map_optimizing",
+                status.pass, status.passes);
+        } else if (status.phase === "packaging") {
+            elements.confirmation.textContent = translate("gps_map_packaging");
+        }
+    }
+
+    function showInstallStatus(status) {
+        if (status.phase === "checking-radio") {
+            elements.confirmation.textContent = translate("gps_map_checking_radio");
+        } else if (status.phase === "checking-flash") {
+            elements.confirmation.textContent = translate("gps_map_checking_flash");
+        } else if (status.phase === "erasing") {
+            elements.confirmation.textContent = translate("gps_map_erasing");
+        } else if (status.phase === "writing") {
+            elements.confirmation.textContent = translate("gps_map_writing",
+                status.sector, status.sectors, status.percent);
+        } else if (status.phase === "committing") {
+            elements.confirmation.textContent = translate("gps_map_committing");
+        } else if (status.phase === "reading") {
+            elements.confirmation.textContent = translate("gps_map_reading", status.percent);
+        }
+    }
+
+    elements.exportMap?.addEventListener("click", async () => {
+        if (!window.UVStudioFlash?.exportGpsMap || busy) return;
+        setBusy(true);
+        elements.confirmation.textContent = translate("gps_map_connecting");
+        elements.confirmation.hidden = false;
+        try {
+            await window.UVStudioFlash.prepareGpsMapInstall();
+            const backup = await window.UVStudioFlash.exportGpsMap({
+                onStatus: showInstallStatus
+            });
+            downloadGpsMapBackup(backup.bytes);
+            elements.confirmation.textContent = translate("gps_map_exported_summary",
+                packageAreas(backup.image.levels), packageFill(backup.image));
+        } catch (error) {
+            elements.confirmation.textContent = translate(
+                "gps_map_export_error", error?.message ?? String(error)
+            );
+        } finally {
+            setBusy(false);
+        }
+    });
+
+    // Import is deliberately two-stage: choose and validate the backup first,
+    // then click again to select the serial port and overwrite the map zone.
+    elements.importMap?.addEventListener("click", async () => {
+        if (busy) return;
+        if (!pendingImportedMap) {
+            if (elements.importFile) {
+                elements.importFile.value = "";
+                elements.importFile.click();
+            }
+            return;
+        }
+        setBusy(true);
+        elements.confirmation.textContent = translate("gps_map_connecting");
+        elements.confirmation.hidden = false;
+        try {
+            await window.UVStudioFlash.prepareGpsMapInstall();
+            await window.UVStudioFlash.installGpsMap(pendingImportedMap, {
+                onStatus: showInstallStatus
+            });
+            elements.confirmation.textContent = `${translate("gps_map_installed_summary",
+                packageAreas(pendingImportedMap.levels), packageFill(pendingImportedMap))} ${
+                translate("gps_map_installed")}`;
+            clearPendingImport();
+        } catch (error) {
+            elements.confirmation.textContent = translate(
+                "gps_map_import_error", error?.message ?? String(error)
+            );
+        } finally {
+            setBusy(false);
+        }
+    });
+
+    elements.importFile?.addEventListener("change", async event => {
+        const file = event.target.files?.[0];
+        if (!file || !window.UVStudioFlash?.parseGpsMapBackup) return;
+        setBusy(true);
+        elements.confirmation.hidden = false;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            pendingImportedMap = window.UVStudioFlash.parseGpsMapBackup(bytes);
+            pendingImportedName = file.name;
+            updateImportButton();
+            elements.confirmation.textContent = translate("gps_map_import_ready",
+                pendingImportedName, packageAreas(pendingImportedMap.levels));
+        } catch (error) {
+            clearPendingImport();
+            elements.confirmation.textContent = translate(
+                "gps_map_import_error", error?.message ?? String(error)
+            );
+        } finally {
+            setBusy(false);
+        }
+    });
+
     elements.confirm.addEventListener("click", async () => {
         if (!window.UVStudioFlash?.installGpsMap || (!packageActive() && !currentPlan?.fits)) return;
         setBusy(true);
-        elements.confirmation.textContent = translate("gps_map_installing");
+        elements.confirmation.textContent = translate("gps_map_connecting");
         elements.confirmation.hidden = false;
         try {
             // requestPort() must run directly from this click. Generating the
             // vector pyramid first would make Chrome discard the user gesture.
             await window.UVStudioFlash.prepareGpsMapInstall();
-            const target = await ensurePackage(showProgress);
-            elements.confirmation.textContent = translate("gps_map_installing");
-            await window.UVStudioFlash.installGpsMap(target.image);
+            const target = await ensurePackage(showProgress, showGenerationStatus);
+            elements.confirmation.textContent = translate("gps_map_checking_radio");
+            await window.UVStudioFlash.installGpsMap(target.image, {
+                onStatus: showInstallStatus
+            });
             elements.confirmation.textContent = `${translate("gps_map_installed_summary",
                 packageAreas(target.image.levels), packageFill(target.image))} ${
                 translate("gps_map_installed")}`;
@@ -2433,10 +3092,14 @@ ${buildings}
         }
     });
 
-    window.addEventListener("uvstudio:languagechange", updatePlan);
+    window.addEventListener("uvstudio:languagechange", () => {
+        updatePlan();
+        updateImportButton();
+    });
     syncZoomLevelControls();
+    updateImportButton();
     updatePlan();
-    requestAnimationFrame(() => fitSelection(true));
+    requestAnimationFrame(() => fitSelection());
 
     window.UVStudioGPSMapPOC = Object.freeze({
         getPlan: () => currentPlan,

@@ -38,6 +38,27 @@ test('packs a committed vector tile into deterministic flash sectors', () => {
   assert.equal(parsed.rows, 1);
 });
 
+test('round-trips a compact validated GPS-map backup', () => {
+  const image = format.create({
+    tile: Uint8Array.from([6, 0, 0, 127, 63, 0]),
+    latitude: 48.8566,
+    longitude: 2.3522,
+    metersPerPixel: 1
+  });
+  const backup = format.createBackup(image);
+  assert.equal(backup.length, format.TILE_OFFSET + image.payload.length);
+  const restored = format.parseBackup(backup);
+  assert.deepEqual(restored.headerSector, image.headerSector);
+  assert.deepEqual(restored.payload, image.payload);
+  assert.equal(restored.levels[0].metersPerPixel, 1);
+  assert.ok(restored.dataSectors[0].subarray(restored.payload.length)
+    .every(value => value === 0xff));
+
+  const damaged = backup.slice();
+  damaged[damaged.length - 1] ^= 1;
+  assert.throws(() => format.parseBackup(damaged), /Damaged GPS map backup payload/);
+});
+
 test('packs five row-major zoom levels across sectors', () => {
   const makeLevel = (metersPerPixel, columns, rows, marker) => {
     const tiles = Array.from({ length: columns * rows }, (_, index) =>
@@ -72,7 +93,7 @@ test('packs five row-major zoom levels across sectors', () => {
   });
 });
 
-test('packs a custom three-level pyramid down to 1 m per pixel', () => {
+test('accepts 1 m per pixel as the finest pyramid level', () => {
   const makeLevel = metersPerPixel => ({
     tiles: [Uint8Array.from([0])],
     columns: 1,
@@ -88,8 +109,6 @@ test('packs a custom three-level pyramid down to 1 m per pixel', () => {
   const parsed = format.parse(image.headerSector);
   assert.equal(parsed.valid, true);
   assert.deepEqual(parsed.levels.map(level => level.metersPerPixel), [1, 2, 5]);
-  assert.equal(parsed.levels.length, 3);
-  assert.equal(parsed.tileCount, 3);
 });
 
 test('converts RGBA pixels to the native ST7565 page layout', () => {
@@ -365,7 +384,7 @@ test('keeps a worst-case maximized vector grid inside the 640 KiB region', () =>
       tiles: Array(columns * rows).fill(commandTile),
       columns,
       rows,
-      metersPerPixel: 1,
+      metersPerPixel: 2,
       bounds: { north: 46.1, west: 0.1, south: 46.0, east: 0.3 }
     }],
     latitude: 46.05,

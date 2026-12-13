@@ -52,7 +52,7 @@ const MSG_WRITE_FLASH = 0x073C;
 const MSG_WRITE_FLASH_RESP = 0x073D;
 const MSG_CRC_FLASH = 0x073E;
 const MSG_CRC_FLASH_RESP = 0x073F;
-// Fusion exposes a deliberately scoped writer for the reserved GPS-map zone.
+// Fusion exposes a deliberately scoped service for the reserved GPS-map zone.
 // It does not grant raw access to the rest of the external Flash.
 const MSG_GPS_MAP_INFO = 0x0762;
 const MSG_GPS_MAP_INFO_RESP = 0x0763;
@@ -62,6 +62,8 @@ const MSG_GPS_MAP_WRITE = 0x0766;
 const MSG_GPS_MAP_WRITE_RESP = 0x0767;
 const MSG_GPS_MAP_CRC = 0x0768;
 const MSG_GPS_MAP_CRC_RESP = 0x0769;
+const MSG_GPS_MAP_READ = 0x076C;
+const MSG_GPS_MAP_READ_RESP = 0x076D;
 
 const OBFUS_TBL = new Uint8Array([
   0x16, 0x6c, 0x14, 0xe6, 0x2e, 0x91, 0x0d, 0x40,
@@ -876,6 +878,8 @@ window.UVStudioFlash = Object.freeze({
   updateAppFromURL,
   deleteAppSlot,
   prepareGpsMapInstall,
+  parseGpsMapBackup,
+  exportGpsMap,
   installGpsMap,
   clearAppFromCatalog: () => beginAppImageLoad('catalog'),
   hasFirmware: () => Boolean(firmwareData),
@@ -2614,6 +2618,27 @@ async function readScopedGpsMapCrc(address, length, timestamp, format) {
   return reply.getUint32(8, true);
 }
 
+async function readScopedGpsMapChunk(address, length, timestamp, format) {
+  const offset = address - format.MAP_BASE;
+  const msg = createMessage(MSG_GPS_MAP_READ, 10);
+  const view = new DataView(msg.buffer);
+  view.setUint32(4, offset, true);
+  view.setUint16(8, length, true);
+  view.setUint32(10, timestamp, true);
+  const resp = await exchangeExternalFlashMessage(
+    msg, MSG_GPS_MAP_READ_RESP, offset, FLASH_COMMAND_TIMEOUT_MS
+  );
+  if (!resp || resp.data.length < 7) {
+    throw new Error(t('flashReadError', flashAddress(address)));
+  }
+  const reply = new DataView(resp.data.buffer, resp.data.byteOffset, resp.data.byteLength);
+  if (resp.data[6] !== 0 || reply.getUint16(4, true) !== length ||
+      resp.data.length < 7 + length) {
+    throw new Error(t('flashReadError', flashAddress(address)));
+  }
+  return resp.data.slice(7, 7 + length);
+}
+
 async function verifyGpsMapSector(expected, address, timestamp, crcSupported, io = null) {
   if (crcSupported) {
     const actualCrc = io
@@ -2647,10 +2672,116 @@ async function writeGpsMapSector(expected, address, timestamp, crcSupported, era
   await verifyGpsMapSector(expected, address, timestamp, crcSupported, io);
 }
 
+/* A .uvmap backup is the committed 4 KiB header sector followed by exactly
+ * the payload bytes named by that header. Rebuild erased sector padding here
+ * so imported bytes outside the CRC-protected payload can never reach Flash. */
+function parseGpsMapBackup(source) {
+  const format = window.UVStudioGPSMapPackage;
+  const invalid = () => new Error(t('gps_map_install_invalid'));
+  if (!format?.parseBackup) throw invalid();
+  let image;
+  try {
+    image = format.parseBackup(source);
+  } catch (_) {
+    throw invalid();
+  }
+  const supportedResolutions = [1, 2, 5, 10, 20, 50, 100, 250];
+  if (image.levels.length < 1 || image.levels.length > format.MAX_LEVELS ||
+      image.levels.some((level, index) =>
+        !supportedResolutions.includes(level.metersPerPixel) ||
+        (index > 0 && level.metersPerPixel <= image.levels[index - 1].metersPerPixel))) {
+    throw invalid();
+  }
+  return image;
+}
+
+/* Read only the committed GPS-map zone, never the rest of the external Flash.
+ * GPS-map protocol v2 provides the bounded reader. Keep the legacy raw reader
+ * as a fallback for Service and older Labs builds. */
+async function exportGpsMap(options = {}) {
+  const format = window.UVStudioGPSMapPackage;
+  if (!format) throw new Error(t('gps_map_install_invalid'));
+  const operation = beginToolsOperation('gps-map-export', false);
+  if (!operation) throw new Error(t('gps_map_install_busy'));
+  const reportStatus = (phase, detail = {}) => {
+    if (typeof options.onStatus !== 'function') return;
+    try { options.onStatus({ phase, ...detail }); }
+    catch (error) { console.warn('Unable to report GPS-map export status:', error); }
+  };
+  if (progressContainer) progressContainer.style.display = 'block';
+  updateProgress(0);
+  try {
+    if (!port) await connect();
+    readBuffer = [];
+    reportStatus('checking-radio');
+    await sleep(500);
+    const device = await requestDeviceInfo();
+    const profile = device.runtimeProfile || radioProfileRegistry?.active();
+    const storage = externalFlashStorageForDevice(device);
+    if (profile?.id !== 'k10pro' ||
+        storage.externalFlashSize < format.MAP_BASE + format.MAP_CAPACITY) {
+      throw new Error(t('gps_map_install_k10_only'));
+    }
+    reportStatus('checking-flash');
+    const scopedStorage = await probeGpsMapStorage(format);
+    let readMapChunk;
+    if (scopedStorage?.protocol >= 2) {
+      readMapChunk = (address, length) => readScopedGpsMapChunk(
+        address, length, device.timestamp, format
+      );
+    } else if (await hasExternalFlashSupport(device.timestamp, true)) {
+      readMapChunk = (address, length) => readExternalFlashChunk(
+        address, length, device.timestamp
+      );
+    } else throw new Error(t('gps_map_export_unsupported'));
+
+    const headerSector = new Uint8Array(format.TILE_OFFSET);
+    let completed = 0;
+    let totalBytes = format.MAP_CAPACITY;
+    const readRange = async (target, flashOffset) => {
+      for (let offset = 0; offset < target.length; offset += FLASH_DUMP_CHUNK) {
+        const length = Math.min(FLASH_DUMP_CHUNK, target.length - offset);
+        target.set(await readMapChunk(format.MAP_BASE + flashOffset + offset, length), offset);
+        completed += length;
+        if (completed % (FLASH_DUMP_CHUNK * 32) === 0 || offset + length === target.length) {
+          const percent = Math.min(100, Math.round(completed / Math.max(1, totalBytes) * 100));
+          updateProgress(percent);
+          reportStatus('reading', { percent });
+          await waitForProgressPaint();
+        }
+      }
+    };
+    await readRange(headerSector, 0);
+    let parsed;
+    try { parsed = format.parse(headerSector); }
+    catch (_) { throw new Error(t('gps_map_export_empty')); }
+    if (!parsed.valid || parsed.payloadSize < 1 ||
+        format.TILE_OFFSET + parsed.payloadSize > format.MAP_CAPACITY) {
+      throw new Error(t('gps_map_export_empty'));
+    }
+    totalBytes = format.TILE_OFFSET + parsed.payloadSize;
+    const payload = new Uint8Array(parsed.payloadSize);
+    await readRange(payload, format.TILE_OFFSET);
+    const bytes = new Uint8Array(totalBytes);
+    bytes.set(headerSector, 0);
+    bytes.set(payload, format.TILE_OFFSET);
+    const image = parseGpsMapBackup(bytes);
+    updateProgress(100);
+    reportStatus('reading', { percent: 100 });
+    return { bytes, image };
+  } finally {
+    endToolsOperation(operation);
+    setTimeout(() => {
+      if (progressContainer) progressContainer.style.display = 'none';
+      updateProgress(0);
+    }, 1000);
+  }
+}
+
 /* Install the complete row-major grid of compact 128 x 64 vector tiles.
  * The header sector is invalidated first and committed last, so an interrupted
  * transfer cannot make the overlay accept a half-written map. */
-async function installGpsMap(image) {
+async function installGpsMap(image, options = {}) {
   const format = window.UVStudioGPSMapPackage;
   const supportedResolutions = [1, 2, 5, 10, 20, 50, 100, 250];
   if (!format || !(image?.headerSector instanceof Uint8Array) ||
@@ -2682,11 +2813,20 @@ async function installGpsMap(image) {
 
   const operation = beginToolsOperation('gps-map-install', true);
   if (!operation) throw new Error(t('gps_map_install_busy'));
+  const reportStatus = (phase, detail = {}) => {
+    if (typeof options.onStatus !== 'function') return;
+    try {
+      options.onStatus({ phase, ...detail });
+    } catch (error) {
+      console.warn('Unable to report GPS-map installation status:', error);
+    }
+  };
   if (progressContainer) progressContainer.style.display = 'block';
   updateProgress(0);
   try {
     if (!port) await connect();
     readBuffer = [];
+    reportStatus('checking-radio');
     await sleep(500);
     const device = await requestDeviceInfo();
     const profile = device.runtimeProfile || radioProfileRegistry?.active();
@@ -2696,6 +2836,8 @@ async function installGpsMap(image) {
           image.dataSectors.length * FLASH_SECTOR_SIZE) {
       throw new Error(t('gps_map_install_k10_only'));
     }
+    updateProgress(1);
+    reportStatus('checking-flash');
     const scopedStorage = await probeGpsMapStorage(format);
     let io = null;
     let crcSupported = true;
@@ -2716,10 +2858,17 @@ async function installGpsMap(image) {
 
     log(t('gps_map_installing'), 'info');
     // Invalidate the previous committed header before changing its tile grid.
+    updateProgress(3);
+    reportStatus('erasing');
     if (io) await io.erase(format.MAP_BASE);
     else await eraseExternalFlashSector(format.MAP_BASE, device.timestamp);
     updateProgress(5);
     for (let index = 0; index < image.dataSectors.length; index += 1) {
+      reportStatus('writing', {
+        sector: index + 1,
+        sectors: image.dataSectors.length,
+        percent: Math.round(5 + index / image.dataSectors.length * 90)
+      });
       await writeGpsMapSector(
         image.dataSectors[index],
         format.MAP_BASE + format.TILE_OFFSET + index * FLASH_SECTOR_SIZE,
@@ -2731,6 +2880,7 @@ async function installGpsMap(image) {
       updateProgress(5 + Math.round((index + 1) / image.dataSectors.length * 90));
       await waitForProgressPaint();
     }
+    reportStatus('committing');
     await writeGpsMapSector(
       image.headerSector,
       format.MAP_BASE,
