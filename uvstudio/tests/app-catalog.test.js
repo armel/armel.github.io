@@ -49,6 +49,22 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'armel',
     label: 'CW Decode'
   });
+  assert.deepEqual(catalog.appDetails('APRS.app'), {
+    id: 'aprs',
+    category: 'radio',
+    description: 'Receive and decode APRS packets, configure and transmit beacons, and relay packets as a digipeater — all in one app.',
+    descriptionKey: 'appDescription_aprs',
+    author: 'armel',
+    label: 'APRS'
+  });
+  assert.deepEqual(catalog.appDetails('Debug.app'), {
+    id: 'debug',
+    category: 'tools',
+    description: 'Display live diagnostic information for firmware development and troubleshooting.',
+    descriptionKey: 'appDescription_debug',
+    author: 'armel',
+    label: 'Debug'
+  });
   assert.equal(catalog.appDetails('Tetris.app').category, 'games');
   assert.equal(catalog.appDetails('Spectrum3D.app').category, 'radio');
   assert.equal(catalog.appDetails('FoxHunt.app').category, 'radio');
@@ -291,8 +307,8 @@ test('compares app versions numerically and treats a release as newer than its p
 
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
   [
-    'acarsrx', 'aisrx', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
-    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'epirb406', 'flashmap', 'foxhunt', 'gpsmap', 'hellmaze', 'minesweeper',
+    'acarsrx', 'aisrx', 'aprs', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
+    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsmap', 'hellmaze', 'minesweeper',
     'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'skyview', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
@@ -311,7 +327,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'skyview', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
+  ['aprs', 'debug', 'foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'skyview', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.
