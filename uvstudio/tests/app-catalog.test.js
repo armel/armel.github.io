@@ -182,14 +182,16 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'jdenoy',
     label: 'Tone Call'
   });
-  assert.deepEqual(catalog.appDetails('ATISDSCRX.app'), {
+  const dscDetails = {
     id: 'atisdscrx',
     category: 'radio',
     description: 'Receive marine DSC calls on channel 70: distress, urgency, sender and position.',
     descriptionKey: 'appDescription_atisdscrx',
     author: 'jdenoy',
-    label: 'ATIS DSC RX'
-  });
+    label: 'DSC RX'
+  };
+  assert.deepEqual(catalog.appDetails('DSCRX.app'), dscDetails);
+  assert.deepEqual(catalog.appDetails('ATISDSCRX.app'), dscDetails);
   assert.equal(catalog.appDetails('ACARSRX.app').author, 'armel');
   assert.deepEqual(catalog.appDetails('FlashMap.app'), {
     id: 'flashmap',
@@ -214,13 +216,13 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'armel',
     label: 'GPS Map'
   });
-  assert.deepEqual(catalog.appDetails('SkyView.app'), {
-    id: 'skyview',
+  assert.deepEqual(catalog.appDetails('GPSInfo.app'), {
+    id: 'gpsinfo',
     category: 'tools',
-    description: 'See the satellites of the UV-K10 Pro GNSS: sky dial, signal bars and the satellites of the fix.',
-    descriptionKey: 'appDescription_skyview',
+    description: 'Local date and time, position and altitude from the UV-K10 Pro GNSS, then the satellites: sky dial, signal bars and the satellites of the fix.',
+    descriptionKey: 'appDescription_gpsinfo',
     author: 'armel',
-    label: 'Sky View'
+    label: 'GPS Info'
   });
   assert.deepEqual(catalog.appDetails('QRMap.app'), {
     id: 'qrmap',
@@ -263,9 +265,42 @@ test('reads the app identity and version from a FAP1 header', () => {
     version: '1.4.2',
     codeSize: 3584,
     assetSize: 384,
+    flags: 0,
+    hdrVersion: 0,
     slotKind: 'standard',
     slotKinds: ['standard']
   });
+  // The K10 app pool counts pages: header, code, assets past 3840 B, log.
+  assert.equal(catalog.appPoolPagesFor({ codeSize: 3584, assetSize: 384, flags: 0 }), 2);
+  assert.equal(catalog.appPoolPagesFor({ codeSize: 9000, assetSize: 9000, flags: 0x1031 }), 1 + 3 + 2 + 3);
+  assert.equal(catalog.appPoolPagesFor({ codeSize: 0 }), null);
+  // POCSAG RX / ACARS RX: 4 KiB of code and a record log of two sectors.
+  // Built for the pool (header version 2, --log-sectors 2): 16 KB, on a radio
+  // with the pool, with fixed slots or not detected yet.
+  const pooledLog = { hdrVersion: 2, codeSize: 4000, assetSize: 900, flags: 0x0021,
+    slotKinds: ['standard'] };
+  assert.equal(catalog.appFlashKib(pooledLog, 0x1000), 16);
+  assert.equal(catalog.appFlashKib(pooledLog, 0), 16);
+  // Built for fixed slots (header version 1, APP_FLAG_BIG_SLOT): the big slot
+  // it prefers, 16 KB, and in the pool the 2 log sectors of its conversion.
+  const fixedLog = { hdrVersion: 1, codeSize: 4000, assetSize: 900, flags: 0x2001,
+    slotKinds: ['super', 'standard'] };
+  assert.equal(catalog.appFlashKib(fixedLog, 0), 16);
+  assert.equal(catalog.appFlashKib(fixedLog, 0x1000), 16);
+  assert.equal(catalog.appPoolPagesAsInstalled(fixedLog, 0x1000), 4);
+  // Without a log: a classic slot, one code page in the pool.
+  const plain = { hdrVersion: 1, codeSize: 4000, assetSize: 900, flags: 0x0001,
+    slotKinds: ['standard'] };
+  assert.equal(catalog.appFlashKib(plain, 0), 8);
+  assert.equal(catalog.appFlashKib(plain, 0x1000), 8);
+  // The size the catalog names an app by: its code, in whole 4 KiB pages,
+  // and its record log apart.
+  assert.equal(catalog.appCodeKib(pooledLog), 4);
+  assert.equal(catalog.appCodeKib({ codeSize: 9000 }), 12);
+  assert.equal(catalog.appCodeKib({ codeSize: 0 }), null);
+  assert.equal(catalog.appLogKib(pooledLog), 8);
+  assert.equal(catalog.appLogKib(fixedLog), 8);
+  assert.equal(catalog.appLogKib(plain), 0);
   header.writeUInt16LE(0x2001, 18);   // APP_FLAG_BIG_SLOT: a super slot first
   assert.deepEqual(catalog.parseAppHeader(header).slotKinds, ['super', 'standard']);
   header.writeUInt32LE(10899, 8);
@@ -308,8 +343,8 @@ test('compares app versions numerically and treats a release as newer than its p
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
   [
     'acarsrx', 'aisrx', 'aprs', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
-    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsmap', 'hellmaze', 'minesweeper',
-    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'skyview', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
+    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'minesweeper',
+    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
     assert.match(catalog.appIconSVG(id), /<(?:path|circle)/);
@@ -327,7 +362,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['aprs', 'debug', 'foxhunt', 'geonav', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'skyview', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
+  ['aprs', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.

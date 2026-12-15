@@ -181,16 +181,18 @@ test('defines the dedicated K10 RFPARA calibration profile', () => {
   assert.equal(profile.storage.stateSectorSize, 0x1000);
   assert.equal(profile.storage.stateCopyCount, 2);
   assert.equal(profile.storage.appRegionBase, 0x2ec000);
-  assert.equal(profile.storage.appActiveSlotCount, 160);
+  assert.equal(profile.storage.appActiveSlotCount, 192);
+  // The app pool: slot n is the app whose header is page n (0x2EC000 + n * 4 KiB).
   assert.deepEqual(
     Array.from(profile.storage.appSlotRegions, region => ({ ...region })),
     [
-      { kind: 'standard', first: 0, count: 128, base: 0x2ec000,
-        slotSize: 0x2000, codeMax: 0x1000, direction: 1 },
-      { kind: 'super', first: 128, count: 32, top: 0x160000,
-        slotSize: 0x4000, codeMax: 0x3000, direction: -1 }
+      { kind: 'standard', first: 0, count: 192, base: 0x2ec000,
+        slotSize: 0x1000, codeMax: 0x40000, direction: 1 }
     ]
   );
+  assert.deepEqual({ ...profile.storage.appPool }, {
+    pages: 384, slots: 192, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64, hdrVersion: 2
+  });
   assert.equal(profile.storage.assetRegionBase, 0x3ec000);
   assert.equal(profile.storage.assetSlotSize, 0x4000);
   assert.equal(profile.storage.assetSlotCount, 5);
@@ -220,11 +222,14 @@ test('defines the dedicated K10 RFPARA calibration profile', () => {
   assert.equal(profile.storage.stateBase +
     profile.storage.stateCopyCount * profile.storage.stateSectorSize,
     profile.storage.appRegionBase);
-  const standardApps = profile.storage.appSlotRegions[0];
-  const superApps = profile.storage.appSlotRegions[1];
-  assert.equal(standardApps.base + standardApps.count * standardApps.slotSize,
+  // The app pool: 256 pages up to the firmware assets, 128 down from the
+  // offline maps (0x160000) to 0x0E0000; the header pages in the low region.
+  const pool = profile.storage.appPool;
+  const lowPages = 256;
+  assert.equal(profile.storage.appRegionBase + lowPages * pool.sectorSize,
     profile.storage.assetRegionBase);
-  assert.equal(superApps.top - superApps.count * superApps.slotSize, 0x0e0000);
+  assert.equal(0x160000 - (pool.pages - lowPages) * pool.sectorSize, 0x0e0000);
+  assert.ok(pool.slots <= lowPages);
   assert.equal(profile.storage.assetRegionBase +
     profile.storage.assetSlotCount * profile.storage.assetSlotSize,
     profile.storage.externalFlashSize);
@@ -260,6 +265,23 @@ test('keeps the legacy K1 and K5 V3 calibration format unchanged', () => {
   // 0x188000, then the super slots up to the firmware assets (0x1CA000).
   assert.equal(standardApps.base + standardApps.count * standardApps.slotSize, 0x182000);
   assert.equal(superApps.top - superApps.count * superApps.slotSize, 0x18a000);
+  // A firmware with the app pool takes those two regions as 192 pages of
+  // 4 KiB: 128 up from 0x102000, 64 down from the firmware assets; slot n is
+  // the app whose header is page n (0..95). Optional: older firmware keeps
+  // the fixed slots above.
+  const pool = profile.storage.appPool;
+  assert.deepEqual({ ...pool, slotRegions: undefined }, {
+    pages: 192, slots: 96, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64, hdrVersion: 2,
+    optional: true, slotRegions: undefined
+  });
+  assert.deepEqual(Array.from(pool.slotRegions, region => ({ ...region })), [
+    { kind: 'standard', first: 0, count: 96, base: 0x102000,
+      slotSize: 0x1000, codeMax: 0x40000, direction: 1 }
+  ]);
+  const lowPages = 128;
+  assert.equal(0x102000 + lowPages * pool.sectorSize, 0x182000);
+  assert.equal(superApps.top - (pool.pages - lowPages) * pool.sectorSize, 0x18a000);
+  assert.ok(pool.slots <= lowPages);
   assert.equal(profile.logo.transport, 'eeprom');
   assert.equal(profile.logo.logicalOffset, 0xc000);
   assert.equal(profile.logo.physicalBase, 0x011000);

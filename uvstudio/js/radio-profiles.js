@@ -4,24 +4,56 @@
 ;(function () {
     "use strict";
 
+    // UV-K10 Pro: the app pool (App/apps/app_overlay.h, header version 2).
+    // 384 pages of 4 KiB: 0..255 upward from 0x2EC000, 256..383 downward from
+    // 0x160000. Slot n is the app whose header is page n (0..191); the page
+    // map in its header lists the further pages it takes (code, assets past
+    // the header page, record log), which UV Studio picks among the free ones.
+    // The single region below only gives the header pages' addresses.
+    const k10AppPool = Object.freeze({
+        pages: 384,
+        slots: 192,
+        sectorSize: 0x001000,
+        mapOffset: 0x064,
+        mapMax: 64,
+        hdrVersion: 2
+    });
+    // UV-K1 / UV-K5 V3 firmware with the app pool (header version 2): 192
+    // pages of 4 KiB, 0..127 upward from 0x102000 (the former classic slots),
+    // 128..191 downward from the firmware assets at 0x1CA000 (the former big
+    // slots). Slot n is the app whose header is page n (0..95). Optional: an
+    // older K1 firmware keeps the fixed slots of k1AppSlotRegions, and UV
+    // Studio uses the pool only once the radio answers for slot 95, whose
+    // header page then stands for these regions.
+    const k1AppPool = Object.freeze({
+        pages: 192,
+        slots: 96,
+        sectorSize: 0x001000,
+        mapOffset: 0x064,
+        mapMax: 64,
+        hdrVersion: 2,
+        optional: true,
+        slotRegions: Object.freeze([
+            Object.freeze({
+                kind: "standard",
+                first: 0,
+                count: 96,
+                base: 0x102000,
+                slotSize: 0x001000,
+                codeMax: 0x040000,
+                direction: 1
+            })
+        ])
+    });
     const k10AppSlotRegions = Object.freeze([
         Object.freeze({
             kind: "standard",
             first: 0,
-            count: 128,
+            count: 192,
             base: 0x2ec000,
-            slotSize: 0x002000,
-            codeMax: 0x001000,
+            slotSize: 0x001000,
+            codeMax: 0x040000,
             direction: 1
-        }),
-        Object.freeze({
-            kind: "super",
-            first: 128,
-            count: 32,
-            top: 0x160000,
-            slotSize: 0x004000,
-            codeMax: 0x003000,
-            direction: -1
         })
     ]);
 
@@ -71,8 +103,9 @@
         stateSectorSize: 0x001000,
         stateCopyCount: 2,
         appRegionBase: 0x2ec000,
-        appActiveSlotCount: 160,
+        appActiveSlotCount: 192,
         appSlotRegions: k10AppSlotRegions,
+        appPool: k10AppPool,
         assetRegionBase: 0x3ec000,
         assetSlotSize: 0x004000,
         assetSlotCount: 5,
@@ -109,6 +142,7 @@
                 externalFlashDownloadName: "external-flash.bin",
                 appRegionBase: 0x102000,
                 appSlotRegions: k1AppSlotRegions,
+                appPool: k1AppPool,
                 protectedRanges: Object.freeze([
                     Object.freeze({ start: 0x010000, end: 0x011000 })
                 ])

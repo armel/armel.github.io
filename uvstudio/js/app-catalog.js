@@ -29,6 +29,8 @@
     directory: 'v7.0.0',
     path: 'archive/apps/v7.0.0'
   };
+  // This immutable v7.0.0 archive still contains ATISDSCRX.app. The catalog
+  // identity alias below presents it as DSC RX and also accepts DSCRX.app.
   const FALLBACK_APP_FILES = [
     ['ACARSRX.app', 4032], ['AFScope.app', 5566], ['AFSpectro.app', 4324],
     ['AISRX.app', 4487], ['APRSDIGI.app', 3552], ['APRSEdit.app', 7102],
@@ -82,6 +84,7 @@
     flashmap:    ['tools', 'Browse the external flash map: firmware slots, apps, active state, security registers and a hex viewer.'],
     foxhunt:     ['radio', 'Assist with radio direction finding.'],
     geonav:      ['tools', 'Azimuth, distance and elevation from the APRS position to a radiosonde or an APRS station, opened from Sonde M10, M20, MRZ, RS41 or APRS RX.'],
+    gpsinfo:     ['tools', 'Local date and time, position and altitude from the UV-K10 Pro GNSS, then the satellites: sky dial, signal bars and the satellites of the fix.'],
     gpsmap:      ['tools', 'Browse offline maps installed from UVStudio, with up to five selectable zoom levels and smooth keypad navigation.'],
     hellmaze:    ['games', 'First-person shooter in a demon-haunted maze.'],
     kisstnc:     ['tools', 'Use the radio as a KISS TNC over USB-C: APRSdroid or any KISS client, 1200-baud AFSK.'],
@@ -93,7 +96,6 @@
     resistor:    ['tools', 'Read resistor color codes: value, tolerance and temperature coefficient (3 to 6 bands).'],
     scan406:     ['radio', 'Scan every Cospas-Sarsat 406 MHz channel and hand detected first-generation beacon bursts to EPIRB 406.'],
     sigfinder:   ['radio', 'Find signal direction and strength.'],
-    skyview:     ['tools', 'See the satellites of the UV-K10 Pro GNSS: sky dial, signal bars and the satellites of the fix.'],
     snake:       ['games', 'Classic Snake for the radio keypad.'],
     sokoban:     ['games', 'The classic box-pushing puzzle.'],
     sonde:       ['radio', 'Decode M10, M20, MRZ and RS41 radiosondes in one app, with automatic type detection.'],
@@ -111,9 +113,9 @@
   };
   const APP_DISPLAY_NAMES = {
     acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aisrx: 'AIS RX', aprs: 'APRS', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
-    aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'ATIS DSC RX', atisrx: 'ATIS RX', broadcastfm: 'Broadcast FM', channelbook: 'Channel Book',
+    aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'DSC RX', atisrx: 'ATIS RX', broadcastfm: 'Broadcast FM', channelbook: 'Channel Book',
     cwdecode: 'CW Decode', cwkeyer: 'CW Keyer', cwmem: 'CW Mem', cwmemedit: 'CW Mem Edit', cwqsoauto: 'CW QSO Auto', cwtrainer: 'CW Trainer', cwusb: 'CW USB', cube3d: 'Cube 3D', debug: 'Debug',
-    epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', scan406: 'Scan 406', sigfinder: 'Signal Finder', skyview: 'Sky View', sonde: 'Sonde', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
+    epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsinfo: 'GPS Info', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', scan406: 'Scan 406', sigfinder: 'Signal Finder', sonde: 'Sonde', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
     spaceimpact: 'Space Impact',
     spectrum: 'Spectrum', spectrum3d: 'Spectrum 3D', systeminfo: 'System Info', tonecall: 'Tone Call'
   };
@@ -180,6 +182,7 @@
     flashmap: '<rect x="4" y="3" width="10" height="18" rx="1.5"/><path d="M4 8h10M4 12.5h10M4 16.5h10M17 5.5h3.5M17 10.2h2.5M17 14.5h3.5M17 18.8h2"/><path d="M6 5h6v1.4H6zM6 14.1h6v.9H6z" fill="currentColor" stroke="none"/>',
     foxhunt: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.5v3m0 13v3m-9.5-9.5h3m13 0h3m-7-2.5L18 6l-3.5 3.5z"/>',
     geonav: '<circle cx="12" cy="12" r="8.5"/><path d="M12 18.5v2m-8.5-8.5h2m13 0h2M17 7l-3.6 6.4L7 17l3.6-6.4z"/><path d="M12 3.6l1.4 2.4h-2.8zM17 7l-3.6 6.4-2.8-2.8z" fill="currentColor" stroke="none"/>',
+    gpsinfo: '<rect x="10" y="5.5" width="4" height="4" rx=".6"/><rect x="3.5" y="5.7" width="5" height="3.6" rx=".4"/><rect x="15.5" y="5.7" width="5" height="3.6" rx=".4"/><path d="M6 5.7v3.6M18 5.7v3.6M8.5 7.5H10M14 7.5h1.5M12 9.5v1.3M10 12.1a2.2 2.2 0 0 0 4 0zM8 16.5a5.5 5.5 0 0 0 8 0M5.5 19.2a9 9 0 0 0 13 0"/>',
     gpsmap: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v5"/><path d="M18 9.5a3 3 0 0 0-3 3c0 2.1 3 5 3 5s3-2.9 3-5a3 3 0 0 0-3-3z"/><circle cx="18" cy="12.5" r=".8" fill="currentColor" stroke="none"/>',
     hellmaze: '<path d="M4 16V4h16M20 8v12H4M8 4v8m4-4h8m-8 0v8m-4 0h8m0-4v8"/>',
     kisstnc: '<rect x="3" y="8" width="7" height="13" rx="1.3"/><path d="M5 8V3M5 12h3M5 14.5h3M10 17h2.5a1.5 1.5 0 0 0 1.5-1.5v-3A1.5 1.5 0 0 1 15.5 11"/><rect x="15.5" y="4" width="6" height="12" rx="1.3"/><path d="M17.8 14h1.4"/>',
@@ -191,7 +194,6 @@
     resistor: '<path d="M1.5 12h2m17 0h2"/><path d="M3.5 10A2.5 2.5 0 0 1 6 7.5h1.5L9 9h6l1.5-1.5H18a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5h-1.5L15 15H9l-1.5 1.5H6A2.5 2.5 0 0 1 3.5 14z"/><path d="M6.5 7.5v9m4-7.5v6m2.5-6v6m4.5-7.5v9"/>',
     scan406: '<circle cx="12" cy="12" r="8.5"/><path d="M12 12l6.3-3.6M12 3.5v2M3.5 12h2M12 18.5v2M18.5 12h2M8.2 15.8a5.4 5.4 0 0 1 0-7.6"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.3" cy="9" r=".9" fill="currentColor" stroke="none"/>',
     sigfinder: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v2m0 13v2m-8.5-8.5h2m13 0h2M12 5l2 7-2 7-2-7z"/><path d="m12 5 2 7h-4z" fill="currentColor" stroke="none"/>',
-    skyview: '<rect x="10" y="5.5" width="4" height="4" rx=".6"/><rect x="3.5" y="5.7" width="5" height="3.6" rx=".4"/><rect x="15.5" y="5.7" width="5" height="3.6" rx=".4"/><path d="M6 5.7v3.6M18 5.7v3.6M8.5 7.5H10M14 7.5h1.5M12 9.5v1.3M10 12.1a2.2 2.2 0 0 0 4 0zM8 16.5a5.5 5.5 0 0 0 8 0M5.5 19.2a9 9 0 0 0 13 0"/>',
     snake: '<path d="M5 17h5a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2h3"/><circle cx="18.3" cy="8" r="1.9"/><circle cx="18.8" cy="7.5" r=".3" fill="currentColor" stroke="none"/><path d="M5 17l-1.5-1.5M5 17l-1.5 1.5"/>',
     sokoban: '<circle cx="6.8" cy="5.9" r="1.8"/><path d="M6.3 8.2 5 14l-2 5.5M5 14l2.6 5.5M6 10.5l4.5 1.3"/><rect x="10.5" y="9.5" width="10" height="10" rx=".8"/><rect x="13.25" y="12.25" width="4.5" height="4.5" rx=".4"/>',
     sonde: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
@@ -216,7 +218,10 @@
   const appScreenFrames = new Map();
 
   function appCatalogId(filename) {
-    return String(filename).replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const id = String(filename).replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    // DSC RX was previously shipped as ATIS DSC RX. Keep one catalog identity
+    // so the renamed package updates an installed legacy copy in place.
+    return id === 'dscrx' ? 'atisdscrx' : id;
   }
 
   function appIconSVG(id) {
@@ -356,8 +361,64 @@
     return kind === 'standard' && (flags & APP_FLAG_BIG_SLOT) ? ['super', 'standard'] : [kind];
   }
 
-  function appMetadataIsSuper(metadata) {
-    return (metadata?.slotKinds?.[0] || metadata?.slotKind) === 'super';
+  // K10 app pool (header version 2): the 4 KiB pages an app takes, its header
+  // page included: code, assets past the header page (3840 B), record log
+  // sectors (flags bits 4..7). The same count as flash.js appPoolNeeds.
+  function appPoolPagesFor(metadata, sector = 0x1000) {
+    if (!Number.isFinite(metadata?.codeSize) || metadata.codeSize <= 0) return null;
+    const sectors = bytes => Math.ceil(Math.max(0, bytes) / sector);
+    return 1 + sectors(metadata.codeSize) + sectors((metadata.assetSize || 0) - 0xF00) +
+      (((metadata.flags || 0) & 0x00F0) >> 4);
+  }
+
+  // With fixed slots (a UV-K1 without the app pool), the size of the slot an
+  // app takes, its preferred one first: a classic slot of 8 KiB, a big one of
+  // 16 KiB (radio-profiles.js k1AppSlotRegions). Shown as the pool shows an
+  // app's pages, never as a slot class.
+  const FIXED_SLOT_BYTES = { standard: 0x2000, super: 0x4000 };
+
+  function appFixedSlotKib(metadata) {
+    const kind = metadata?.slotKinds?.[0] || metadata?.slotKind;
+    return FIXED_SLOT_BYTES[kind] ? FIXED_SLOT_BYTES[kind] / 1024 : null;
+  }
+
+  // The pages an app takes in the pool as it is installed there: a fixed-slot
+  // app (header version 1) is converted first (flash.js appConvertToPool), its
+  // big-slot preference (APP_FLAG_BIG_SLOT: POCSAG RX, ACARS RX) becoming 2 log
+  // sectors, which the pages must count.
+  function appPoolPagesAsInstalled(metadata, sector = 0x1000) {
+    if (metadata?.hdrVersion === 1 && (metadata.flags & APP_FLAG_BIG_SLOT)) {
+      metadata = { ...metadata, flags: (metadata.flags & ~0x00F0) | (2 << 4) };
+    }
+    return appPoolPagesFor(metadata, sector);
+  }
+
+  // An app's size in flash, in KiB: in the pool, its pages (header page and
+  // log sectors included); an app built for the pool (header version 2) is
+  // sized so on any radio, as it only installs there. With fixed slots, the
+  // size of the slot it takes.
+  function appFlashKib(metadata, poolSector = 0) {
+    const sector = poolSector || (metadata?.hdrVersion === 2 ? 0x1000 : 0);
+    if (!sector) return appFixedSlotKib(metadata);
+    const pages = appPoolPagesAsInstalled(metadata, sector);
+    return pages ? pages * sector / 1024 : null;
+  }
+
+  // An app's code, in KiB, rounded up to whole 4 KiB pages: what the catalog
+  // calls the app's size (a 4 KB app, a paged app of 8 or 12 KB). The header
+  // page, the assets and the record log come on top (appFlashKib).
+  function appCodeKib(metadata) {
+    if (!Number.isFinite(metadata?.codeSize) || metadata.codeSize <= 0) return null;
+    return Math.ceil(metadata.codeSize / 0x1000) * 4;
+  }
+
+  // The record log an app keeps, in KiB (0 without one): its log sectors, or,
+  // for a fixed-slot app with APP_FLAG_BIG_SLOT, the 2 sectors it gets in the
+  // pool (appPoolPagesAsInstalled).
+  function appLogKib(metadata) {
+    const flags = Number(metadata?.flags || 0);
+    if (metadata?.hdrVersion === 1 && (flags & APP_FLAG_BIG_SLOT)) return 8;
+    return ((flags & 0x00F0) >> 4) * 4;
   }
 
   // The cards of a community manifest, entry by entry: a malformed entry is
@@ -402,7 +463,7 @@
 
   function appDetails(filename) {
     const id = appCatalogId(filename);
-    const detail = APP_DETAILS[id] || ['other', 'Overlay app for F4HWN Labs.'];
+    const detail = APP_DETAILS[id] || ['other', 'Overlay app for F4HWN Fusion.'];
     return {
       id,
       category: detail[0],
@@ -539,6 +600,8 @@
       version: readString(36, 16),
       codeSize: view.getUint32(8, true),
       assetSize: view.getUint16(60, true),
+      flags: view.getUint16(18, true),
+      hdrVersion: view.getUint16(4, true),
       slotKind: appSlotKindForCodeSize(view.getUint32(8, true)),
       slotKinds: appSlotKindsFor(view.getUint32(8, true), view.getUint16(18, true))
     };
@@ -600,6 +663,7 @@
     let slotCapacityByKind = { standard: 0, super: 0 };
     let inventoryProfileId = '';
     let inventorySuperRegion = false;   // the radio model has super slots at all
+    let inventoryPool = null;           // K10 app pool: { freePages, freeSlots, ... }
     let installedApps = new Map();
     let catalogOperationPending = false;
     let catalogProgress = null;   // { id, percent, shown, ... } while a card installs/updates
@@ -881,9 +945,7 @@
       let visible = 0;
       view.cards.querySelectorAll('.app-catalog-card').forEach(card => {
         const categoryMatches = view.category === 'all' ||
-          (view.category === 'super'
-            ? card.dataset.super === 'true'
-            : card.dataset.category === view.category);
+          card.dataset.category === view.category;
         const queryMatches = !query || String(card.dataset.search || '').includes(query);
         card.hidden = !(categoryMatches && queryMatches);
         if (!card.hidden) visible++;
@@ -1052,14 +1114,15 @@
     function renderCardView(view) {
       if (!view.cards) return;
       const otherFilter = view.filters?.querySelector('[data-category="other"]');
-      const superFilter = view.filters?.querySelector('[data-category="super"]');
       const apps = view.apps();
+      // Every app shows its size in flash. In the app pool (the K10's, the
+      // K1's with a firmware that has it), its pages, header page included
+      // (appPoolPagesFor); with fixed slots, the size of its slot.
+      const poolSector = inventoryPool?.sectorSize ||
+        (inventoryProfileId === 'k10pro' ? 0x1000 : 0);
       const hasOtherApps = apps.some(app => app.category === 'other');
-      const hasSuperApps = apps.some(app => appMetadataIsSuper(appMetadata(app)));
       if (otherFilter) otherFilter.hidden = !hasOtherApps;
-      if (superFilter) superFilter.hidden = !hasSuperApps;
-      if ((!hasOtherApps && view.category === 'other') ||
-          (!hasSuperApps && view.category === 'super')) {
+      if (!hasOtherApps && view.category === 'other') {
         view.category = 'all';
         view.filters?.querySelectorAll('[data-category]').forEach(item => {
           item.classList.toggle('active', item.dataset.category === 'all');
@@ -1085,14 +1148,16 @@
         const card = document.createElement('article');
         card.className = 'app-catalog-card';
         card.dataset.category = app.category;
-        const isSuper = appMetadataIsSuper(metadata);
-        card.dataset.super = String(isSuper);
+        const codeKib = appCodeKib(metadata);
+        const sizeText = codeKib ? `${codeKib} KB` : '';
+        const flashKib = appFlashKib(metadata, poolSector);
+        const logKib = appLogKib(metadata);
         card.dataset.state = state;
         const translatedDescription = t(app.descriptionKey);
         const descriptionText = translatedDescription === app.descriptionKey
           ? app.description
           : translatedDescription;
-        card.dataset.search = `${app.label} ${descriptionText} ${app.description} ${app.category} ${isSuper ? t('appSuperBadge') : ''} ${app.author ? '@' + app.author : ''}`.toLocaleLowerCase();
+        card.dataset.search = `${app.label} ${descriptionText} ${app.description} ${app.category} ${sizeText} ${app.author ? '@' + app.author : ''}`.toLocaleLowerCase();
 
         const icon = createAppIcon(app);
 
@@ -1109,13 +1174,22 @@
         const badges = document.createElement('span');
         badges.className = 'app-catalog-badges';
         badges.appendChild(tag);
-        // A super app: one that needs a super slot, or prefers one
-        // (APP_FLAG_BIG_SLOT: its record log lives there).
-        if (isSuper) {
-          const slotKindTag = document.createElement('span');
-          slotKindTag.className = 'app-catalog-tag app-catalog-super-tag';
-          slotKindTag.textContent = t('appSuperBadge');
-          badges.appendChild(slotKindTag);
+        // Its size: its code (4 KB, 8 or 12 KB for a paged app); the
+        // tooltip gives what it takes in flash, header page, assets and
+        // record log included. A record log gets a tag of its own.
+        if (sizeText) {
+          const sizeTag = document.createElement('span');
+          sizeTag.className = 'app-catalog-tag app-catalog-size-tag';
+          sizeTag.textContent = sizeText;
+          if (flashKib) sizeTag.title = t('appSizeTagTitle', sizeText, flashKib);
+          badges.appendChild(sizeTag);
+        }
+        if (logKib) {
+          const logTag = document.createElement('span');
+          logTag.className = 'app-catalog-tag app-catalog-log-tag';
+          logTag.textContent = t('appLogTag', `${logKib} KB`);
+          logTag.title = t('appLogTagTitle', `${logKib} KB`);
+          badges.appendChild(logTag);
         }
         title.append(name, badges);
         if (installed && state === 'current') {
@@ -1185,15 +1259,24 @@
           const slotKind = slotKinds.length ? slotKinds[slotKinds.length - 1] : null;
           const freeForKind = slotKinds.reduce((sum, kind) => sum + Number(freeSlotsByKind[kind] || 0), 0);
           const capacityForKind = slotKinds.reduce((sum, kind) => sum + Number(slotCapacityByKind[kind] || 0), 0);
-          install.disabled = catalogOperationPending || !inventoryReady || !slotKind || freeForKind === 0;
-          install.title = !inventoryReady
+          // The app pool: the free space counts, and a free header page.
+          const poolPages = inventoryPool ? appPoolPagesAsInstalled(metadata, inventoryPool.sectorSize) : null;
+          const poolKib = pages => pages * (inventoryPool?.sectorSize || 0x1000) / 1024;
+          const poolBlock = !inventoryPool ? ''
+            : (poolPages === null ? t('appBadFile')
+              : (inventoryPool.freeSlots === 0 ? t('appPoolNoSlot', inventoryPool.slots)
+                : (poolPages > inventoryPool.freePages
+                  ? t('appPoolNoSpace', poolKib(poolPages), poolKib(inventoryPool.freePages)) : '')));
+          install.disabled = catalogOperationPending || !inventoryReady ||
+            (inventoryPool ? Boolean(poolBlock) : (!slotKind || freeForKind === 0));
+          install.title = inventoryPool && inventoryReady ? poolBlock : !inventoryReady
             ? t('appManagerScanBeforeInstall')
             : (!slotKind ? t('appBadFile')
               : (freeForKind === 0
                 ? t(slotKind === 'super'
-                  ? (!inventorySuperRegion ? 'appRequiresK10Super'
-                    : (capacityForKind === 0 ? 'appSuperUnsupportedFirmware' : 'appNoFreeSuperSlot'))
-                  : 'appManagerNoFreeSlot')
+                  ? (!inventorySuperRegion ? 'appNoLargeSlots'
+                    : (capacityForKind === 0 ? 'appLargeSlotsUnsupportedFirmware' : 'appNoFreeLargeSlot'))
+                  : 'appManagerNoFreeSlot', `${FIXED_SLOT_BYTES.super / 1024} KB`)
                 : ''));
           install.addEventListener('click', () => selectCatalogApp(app));
           actions.appendChild(install);
@@ -1602,6 +1685,7 @@
       inventoryProfileId = String(event.detail?.profileId || '');
       inventorySuperRegion = event.detail?.superRegion === true ||
         inventoryProfileId === 'k10pro';
+      inventoryPool = event.detail?.pool || null;
       const apps = Array.isArray(event.detail?.apps) ? event.detail.apps : [];
       installedApps = new Map(apps
         .filter(app => app && Number.isInteger(app.slot) && app.name)
@@ -1685,6 +1769,11 @@
     listApps,
     listVersions,
     parseAppHeader,
+    appPoolPagesFor,
+    appPoolPagesAsInstalled,
+    appFlashKib,
+    appCodeKib,
+    appLogKib,
     appSlotKindForCodeSize,
     appSlotKindsFor,
     parseVersionDirectory,

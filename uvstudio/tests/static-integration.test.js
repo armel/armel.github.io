@@ -263,11 +263,10 @@ test('selects the physical overlay-app region from the detected radio profile', 
   const k10 = { id: 'k10pro', storage: {
     appRegionBase: 0x2ec000,
     appSlotRegions: [
-      { kind: 'standard', first: 0, count: 128, base: 0x2ec000,
-        slotSize: 0x2000, codeMax: 0x1000, direction: 1 },
-      { kind: 'super', first: 128, count: 32, top: 0x160000,
-        slotSize: 0x4000, codeMax: 0x3000, direction: -1 }
-    ]
+      { kind: 'standard', first: 0, count: 192, base: 0x2ec000,
+        slotSize: 0x1000, codeMax: 0x40000, direction: 1 }
+    ],
+    appPool: { pages: 384, slots: 192, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64, hdrVersion: 2 }
   } };
   const radioProfileRegistry = {
     profiles: { k1k5v3: k1, k10pro: k10 },
@@ -286,20 +285,19 @@ test('selects the physical overlay-app region from the detected radio profile', 
      this.selectProfile = appSelectStorageProfile;
      this.slotAddress = appSlotAddress;
      this.slotSize = appSlotSize;
-     this.slotKind = appSlotKind;`,
+     this.slotKind = appSlotKind;
+     this.pool = appPool;`,
     context
   );
 
   context.selectProfile({ runtimeProfile: k10 });
+  // The K10 app pool: header page n of slot n, in the low region.
   assert.equal(context.slotAddress(0), 0x2ec000);
-  assert.equal(context.slotAddress(63), 0x36a000);
-  assert.equal(context.slotAddress(127), 0x3ea000);
-  assert.equal(context.slotAddress(128), 0x15c000);
-  assert.equal(context.slotAddress(129), 0x158000);
-  assert.equal(context.slotAddress(159), 0x0e0000);
-  assert.equal(context.slotSize(127), 0x2000);
-  assert.equal(context.slotSize(128), 0x4000);
-  assert.equal(context.slotKind(128), 'super');
+  assert.equal(context.slotAddress(128), 0x36c000);
+  assert.equal(context.slotAddress(191), 0x3ab000);
+  assert.equal(context.slotSize(128), 0x1000);
+  assert.equal(context.slotKind(128), 'standard');
+  assert.ok(context.pool());
 
   context.selectProfile({ runtimeProfile: k1 });
   assert.equal(context.slotAddress(0), 0x102000);
@@ -309,41 +307,50 @@ test('selects the physical overlay-app region from the detected radio profile', 
   assert.equal(context.slotSize(64), 0x4000);
   assert.equal(context.slotKind(64), 'super');
 
+  assert.equal(context.pool(), null);
+
   radioProfileRegistry.current = k10;
   context.selectProfile({ runtimeProfile: null });
-  assert.equal(context.slotAddress(128), 0x15c000);
+  assert.equal(context.slotAddress(128), 0x36c000);
 
   radioProfileRegistry.current = null;
   context.selectProfile({ runtimeProfile: null });
   assert.equal(context.slotAddress(0), 0x102000);
   assert.match(flashSource, /appInfo\(APP_SUPER_SLOT_FIRST, 1500\)/);
   assert.match(flashSource, /radioProfileRegistry\.activate\(profile, 'runtime-app-capacity'\)/);
-  assert.match(flashSource, /slotCount !== appActiveSlotCount \|\| storageProfileChanged/);
-  assert.match(flashSource, /appSetSlotCount\(slotCount, storageProfileChanged\)/);
+  assert.match(flashSource, /slotCount !== appActiveSlotCount \|\| storageProfileChanged \|\| poolChanged/);
+  assert.match(flashSource, /appSetSlotCount\(slotCount, storageProfileChanged \|\| poolChanged\)/);
 });
 
-test('routes only large paged images to K10 super slots', () => {
+test('routes only large paged images to K1 super slots, and sizes pool apps in pages', () => {
   const start = flashSource.indexOf('function appParseHeader');
   const end = flashSource.indexOf('\n\nasync function appInfo', start);
-  assert.ok(start >= 0 && end > start);
+  const needsStart = flashSource.indexOf('function appPoolNeeds');
+  const needsEnd = flashSource.indexOf('\n\nfunction appSlotAddress', needsStart);
+  assert.ok(start >= 0 && end > start && needsStart >= 0 && needsEnd > needsStart);
   const context = {
     APP_HDR_SIZE: 64,
     APP_CODE_MAX: 0x1000,
     APP_SUPER_CODE_MAX: 0x3000,
     APP_ASSET_MAX: 0x0f00,
     APP_FLAG_PAGED: 0x1000,
-    APP_FLAG_BIG_SLOT: 0x2000
+    APP_FLAG_BIG_SLOT: 0x2000,
+    APP_FLAG_LOG_SHIFT: 4,
+    APP_FLAG_LOG_MASK: 0x00f0
   };
   vm.runInNewContext(
-    `${flashSource.slice(start, end)};
+    `${flashSource.slice(needsStart, needsEnd)};
+     ${flashSource.slice(start, end)};
      this.parse = appParseHeader;
-     this.plan = appImagePlan;`,
+     this.plan = appImagePlan;
+     this.convert = appConvertToPool;`,
     context
   );
 
   const header = new Uint8Array(64);
   const view = new DataView(header.buffer);
   view.setUint32(0, 0x31504146, true);
+  view.setUint16(4, 1, true);   // fixed slots: header version 1
   header[6] = 1;
   header[7] = 6;
   view.setUint32(8, 10899, true);
@@ -366,6 +373,47 @@ test('routes only large paged images to K10 super slots', () => {
   parsed.flags = 0x2001;
   assert.deepEqual([...context.plan(parsed, 64 + 4096).slotKinds], ['super', 'standard']);
   assert.equal(context.plan(parsed, 64 + 4096).errorKey, null);
+
+  // Header version 2: the K10 app pool. No slot class, a size in pages: the
+  // code, the assets past the header page and the log sectors (flags 4..7).
+  const pooled = { ...parsed, hdrVersion: 2, codeSize: 20000, assetSize: 5000, flags: 0x1021 };
+  const pool = context.plan(pooled, 64 + 20000 + 5000);
+  assert.equal(pool.errorKey, null);
+  assert.equal(pool.pool, true);
+  assert.equal(pool.slotKind, 'super');
+  assert.equal(pool.pages, 5 + 1 + 2);
+  assert.equal(context.plan({ ...pooled, flags: 0x0001 }, 64 + 25000).errorKey, 'appPagedRequired');
+  assert.equal(context.plan({ ...pooled, codeSize: 65 * 4096 }, 64 + 65 * 4096 + 5000).errorKey, 'appTooBig');
+  assert.equal(context.plan({ ...pooled, hdrVersion: 3 }, 64 + 25000).pool, undefined);
+  assert.equal(context.plan({ ...pooled, hdrVersion: 3 }, 64 + 25000).errorKey, 'appBadFile');
+
+  // A standard fixed-slot app converts for the pool: header version 2, the
+  // big-slot preference becomes 2 log sectors, code and assets untouched.
+  const fixedImage = new Uint8Array(64 + 4000 + 100);
+  fixedImage.set(header);
+  const fixedView = new DataView(fixedImage.buffer);
+  fixedView.setUint32(8, 4000, true);
+  fixedView.setUint16(18, 0x2101, true);   // committed, shortcut 1, big slot
+  fixedView.setUint16(60, 100, true);
+  fixedImage.fill(0xA5, 64);
+  const converted = context.convert(fixedImage);
+  const convertedHeader = context.parse(converted);
+  assert.equal(convertedHeader.hdrVersion, 2);
+  assert.equal(convertedHeader.flags, 0x0121);
+  assert.deepEqual([...converted.subarray(64)], [...fixedImage.subarray(64)]);
+  assert.equal(context.parse(fixedImage).hdrVersion, 1, 'the original bytes are kept');
+  const convertedPlan = context.plan(convertedHeader, converted.length);
+  assert.equal(convertedPlan.pool, true);
+  assert.equal(convertedPlan.pages, 1 + 2);
+  fixedView.setUint16(18, 0x0001, true);
+  assert.equal(context.parse(context.convert(fixedImage)).flags, 0x0001);
+  // A paged fixed-slot app (FLV1 leaf directory) and a pool app do not.
+  fixedView.setUint16(18, 0x1001, true);
+  assert.equal(context.convert(fixedImage), null);
+  fixedView.setUint16(18, 0x0001, true);
+  fixedView.setUint16(4, 2, true);
+  assert.equal(context.convert(fixedImage), null);
+  assert.match(flashSource, /if \(!appMatchImageToRadio\(pool\)\) \{/);
 });
 
 test('detects K10 app capacity when runtime device info lacks model identity', async () => {
@@ -376,8 +424,9 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
   const k1 = { id: 'k1k5v3', storage: { appActiveSlotCount: 64, appSlotRegions: [
     { kind: 'standard', first: 0, count: 64 }, { kind: 'super', first: 64, count: 16 }
   ] } };
-  const k10 = { id: 'k10pro', storage: { appActiveSlotCount: 160 } };
+  const k10 = { id: 'k10pro', storage: { appActiveSlotCount: 192, appPool: { slots: 192 } } };
   let active = null;
+  const logs = [];
   const activations = [];
   const slotCounts = [];
   const context = {
@@ -386,7 +435,7 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
     port: {},
     sleep: async () => {},
     t: key => key,
-    log() {},
+    log(message) { logs.push(message); },
     radioProfileRegistry: {
       profiles: { k1k5v3: k1, k10pro: k10 },
       active: () => active,
@@ -404,6 +453,13 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
     },
     appSlotCountForFirmware: (_name, profile) => profile.storage.appActiveSlotCount,
     appSlotRegions: profile => profile?.storage?.appSlotRegions || [],
+    // As in flash.js: an optional pool (the K1's) once the probe found it.
+    appPoolFirmware: '',
+    appPool: profile => {
+      const pool = profile?.storage?.appPool || null;
+      if (!pool?.optional) return pool;
+      return context.appPoolFirmware === profile?.id ? pool : null;
+    },
     appActiveSlotCount: 64,
     appSetSlotCount(count) {
       context.appActiveSlotCount = count;
@@ -419,11 +475,11 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
   assert.equal(first.slot, 0);
   assert.equal(active, k10);
   assert.deepEqual(activations, [['k10pro', 'runtime-app-capacity']]);
-  assert.deepEqual(slotCounts, [160]);
+  assert.deepEqual(slotCounts, [192]);
 
   // A K1 firmware before API level 5 has no slot 64 either: classic slots only.
   context.appInfo = async slot => ({ slot, status: slot >= 64 ? 1 : 0 });
-  context.appActiveSlotCount = 160;
+  context.appActiveSlotCount = 192;
   activations.length = 0;
   slotCounts.length = 0;
   await context.probe({ name: 'F4HWN Fusion', runtimeProfile: null });
@@ -440,12 +496,131 @@ test('detects K10 app capacity when runtime device info lacks model identity', a
   assert.deepEqual(activations, []);
   assert.deepEqual(slotCounts, [80]);
 
-  context.appActiveSlotCount = 160;
+  // A K10 firmware of the fixed slots (160 at most) has no slot 191: the
+  // pool's layout differs, so nothing goes on before any erase.
+  context.appInfo = async slot => ({ slot, status: slot >= 160 ? 1 : 0 });
+  context.appActiveSlotCount = 192;
   activations.length = 0;
   slotCounts.length = 0;
-  await context.probe({ name: 'F4HWN Fusion', runtimeProfile: k10 });
+  logs.length = 0;
+  assert.equal(await context.probe({ name: 'F4HWN Fusion', runtimeProfile: k10 }), null);
   assert.deepEqual(activations, []);
-  assert.deepEqual(slotCounts, [128]);
+  assert.deepEqual(slotCounts, []);
+  assert.deepEqual(logs, ['appPoolOldFirmware']);
+
+  // The K1's pool is optional: a firmware of the fixed slots (80 at most)
+  // has no slot 95 and keeps them; one with the pool answers for it.
+  const k1Pool = { id: 'k1k5v3', storage: { appActiveSlotCount: 64, appSlotRegions: [
+    { kind: 'standard', first: 0, count: 64 }, { kind: 'super', first: 64, count: 16 }
+  ], appPool: { slots: 96, optional: true } } };
+  context.radioProfileRegistry.profiles.k1k5v3 = k1Pool;
+  context.appInfo = async slot => ({ slot, status: slot >= 80 ? 1 : (slot === 64 ? 2 : 0) });
+  context.appActiveSlotCount = 64;
+  activations.length = 0;
+  slotCounts.length = 0;
+  logs.length = 0;
+  await context.probe({ name: 'F4HWN Fusion', runtimeProfile: k1Pool });
+  assert.equal(context.appPoolFirmware, '');
+  assert.deepEqual(slotCounts, [80]);
+  assert.deepEqual(logs, []);
+
+  context.appInfo = async slot => ({ slot, status: slot >= 96 ? 1 : 2 });
+  slotCounts.length = 0;
+  await context.probe({ name: 'F4HWN Fusion', runtimeProfile: k1Pool });
+  assert.equal(context.appPoolFirmware, 'k1k5v3');
+  assert.deepEqual(slotCounts, [96]);
+  assert.deepEqual(logs, []);
+});
+
+test('plans K10 app-pool pages like install_app.py and writes the firmware page map', async () => {
+  const slice = (from, to) => {
+    const start = flashSource.indexOf(from);
+    const end = flashSource.indexOf(to, start);
+    assert.ok(start >= 0 && end > start, from);
+    return flashSource.slice(start, end);
+  };
+  const pool = { pages: 384, slots: 192, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64 };
+  const rows = new Map();
+  const context = {
+    APP_ASSET_MAX: 0x0f00,
+    APP_FLAG_PAGED: 0x1000,
+    APP_FLAG_LOG_SHIFT: 4,
+    APP_FLAG_LOG_MASK: 0x00f0,
+    APP_READ_CHUNK: 128,
+    appPool: () => pool,
+    appSlotStatuses: new Map(Array.from({ length: 192 }, (_, slot) => [slot, 2])),
+    appSlotPages: new Map(),
+    appsTableBody: {
+      querySelector: selector => rows.get(Number(/data-slot="(\d+)"/.exec(selector)[1])) || null
+    },
+    flash: new Map()
+  };
+  context.appReadChunk = async (slot, offset, _ts, length) =>
+    (context.flash.get(slot) || new Uint8Array(0x1000).fill(0xff)).slice(offset, offset + length);
+  vm.runInNewContext(
+    `${slice('function crc32Bytes', '\n\n')}
+     ${slice('function appPoolNeeds', '\n\nfunction appSlotAddress')}
+     ${slice('function appPoolAppPages', '\n\n// App pool: the space left counts')}
+     ${slice('function appPoolMapBytes', '\n// The pages the slot')}
+     ${slice('async function appReadPoolMap', '\nasync function appWriteChunk')}
+     ${slice('function appCatalogKey', '\n}\n')}\n}
+     ${slice('function appPoolPlan', '\n\n// App pool install')}
+     this.plan = appPoolPlan; this.mapBytes = appPoolMapBytes;
+     this.readMap = appReadPoolMap; this.usage = appPoolUsage;`,
+    context
+  );
+  const install = (slot, name, pages, flags = 0, codeSize = 0) => {
+    rows.set(slot, { dataset: { appName: name, appFlags: String(flags), appCodeSize: String(codeSize), appAssetSize: '0' } });
+    context.appSlotStatuses.set(slot, 0);
+    context.appSlotPages.set(slot, pages);
+  };
+
+  // An empty pool: the first header page, then the pages past the slots.
+  const first = context.plan('Test', 7);
+  assert.deepEqual(JSON.parse(JSON.stringify(first)), { slot: 0, pages: [192, 193, 194, 195, 196, 197, 198] });
+  install(0, 'Test', first.pages, 0x1020, 0x4000);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.plan('Plain', 1))), { slot: 1, pages: [199] });
+  // An update keeps its slot and may take its own pages again.
+  assert.deepEqual(JSON.parse(JSON.stringify(context.plan('Test', 7))), { slot: 0, pages: [192, 193, 194, 195, 196, 197, 198] });
+  // The name compares as the catalog's: spaces and case aside ("GPS Map" and "GPSMap").
+  assert.equal(context.plan('T E S T', 7).slot, 0);
+  // Past the slots' pages, the free header pages from the last one down.
+  install(1, 'Big', Array.from({ length: 64 }, (_, index) => 199 + index), 0, 0x3F001);
+  install(2, 'Big2', Array.from({ length: 64 }, (_, index) => 263 + index), 0, 0x40000);
+  const late = context.plan('Late', 60);
+  assert.equal(late.slot, 3);
+  // 327..383 are left past the slots: 57 pages, then 191, 190, 189.
+  assert.deepEqual([...late.pages.slice(55)], [382, 383, 191, 190, 189]);
+  const usage = context.usage();
+  assert.equal(usage.used, 8 + 65 + 65);
+  assert.equal(usage.free, 384 - 138);
+  // Apps by code size, in whole 4 KiB pages: 16 KB, then 256 KB twice.
+  assert.deepEqual(JSON.parse(JSON.stringify([...usage.sizes])), [[16, 1], [256, 2]]);
+  // The used space split: code; header pages and assets; record logs (KiB).
+  assert.deepEqual({ ...usage.parts }, { code: 16 + 256 * 2, overhead: 8 + 4 + 4, log: 8 });
+  assert.equal(context.plan('Huge', 300).errorKey, 'appPoolNoSpace');
+  assert.deepEqual([...context.plan('Huge', 300).args], [4 * 301, 4 * 246]);
+  // A header page another app's map lists is no free slot.
+  install(3, 'Odd', [4]);
+  assert.equal(context.plan('Next', 1).slot, 5);
+  // A damaged map: its pages are unknown, nothing is installed until it goes.
+  context.appSlotPages.set(3, null);
+  assert.equal(context.plan('Next', 1).errorKey, 'appPoolBadMap');
+
+  // The map (app_map_t): low 16 bits of the CRC32 over count, reserved, pages,
+  // the firmware's and install_app.py's (zlib) CRC.
+  const map = context.mapBytes([192, 193, 300]);
+  const body = Buffer.from([3, 0, 192, 0, 193, 0, 0x2c, 1]);
+  assert.deepEqual([...map.subarray(2)], [...body]);
+  assert.equal(map[0] | (map[1] << 8), require('node:zlib').crc32(body) & 0xffff);
+  const sector = new Uint8Array(0x1000).fill(0xff);
+  sector.set(map, 0x64);
+  context.flash.set(10, sector);
+  assert.deepEqual([...await context.readMap(10, 0)], [192, 193, 300]);
+  context.flash.set(193, sector);   // a map listing its own header page
+  assert.equal(await context.readMap(193, 0), null);
+  sector[0x64] ^= 1;                // a damaged CRC
+  assert.equal(await context.readMap(10, 0), null);
 });
 
 test('selects boot-logo storage from the detected radio profile', () => {
@@ -502,9 +677,9 @@ test('provides a catalog and compact installed-app manager', () => {
   assert.match(appCatalogSource, /localBuildButton\.textContent = t\('appLocalBuild'\)/);
   assert.doesNotMatch(appCatalogSource, /t\('appLocalBuildFolder'/);
   assert.match(html, /id="appCategoryFilters"/);
-  assert.match(html, /data-category="super"[^>]*data-i18n="appSuperBadge"[^>]*hidden/);
+  // No slot class in the catalog: every app shows its size in flash.
+  assert.doesNotMatch(html, /data-category="super"/);
   assert.match(html, /data-category="other"[^>]*hidden/);
-  assert.ok(html.indexOf('data-category="super"') < html.indexOf('data-category="other"'));
   assert.match(appCatalogSource, /APP_DETAILS\[id\] \|\| \['other'/);
   assert.match(appCatalogSource, /indexedDB\.open\(LOCAL_DIRECTORY_DB, 1\)/);
   assert.match(appCatalogSource, /store\.put\(handle, LOCAL_DIRECTORY_KEY\)/);
@@ -514,9 +689,21 @@ test('provides a catalog and compact installed-app manager', () => {
   assert.match(flashSource, /appSlotStatuses\.size !== appActiveSlotCount/);
   assert.match(flashSource, /detail: \{ ready, installed, free, freeByKind, capacityByKind,/);
   assert.match(appCatalogSource, /freeByKind\?\.super/);
-  assert.match(appCatalogSource, /function appMetadataIsSuper\(metadata\)/);
-  assert.match(appCatalogSource, /view\.category === 'super'[\s\S]*card\.dataset\.super === 'true'/);
-  assert.match(appCatalogSource, /className = 'app-catalog-tag app-catalog-super-tag'/);
+  assert.match(appCatalogSource, /const FIXED_SLOT_BYTES = \{ standard: 0x2000, super: 0x4000 \}/);
+  assert.doesNotMatch(appCatalogSource, /appSuperBadge|dataset\.super/);
+  assert.match(appCatalogSource, /className = 'app-catalog-tag app-catalog-size-tag'/);
+  assert.doesNotMatch(flashSource, /appSuperBadge|appStandardBadge/);
+  assert.match(flashSource, /group\.label = t\('appSlotSizeGroup', appSlotKindSize\(region\.kind\)\)/);
+  // Fixed slots: the summary gives the app area's memory, as the pool's does.
+  assert.match(flashSource, /appRenderCapacity\(\(totalBytes - usedBytes\) \/ 1024, totalBytes \/ 1024, sizes, parts\)/);
+  assert.match(flashSource, /appRenderCapacity\(kib\(usage\.free\), kib\(pool\.pages\), usage\.sizes, usage\.parts\)/);
+  assert.match(flashSource, /t\('appPoolCapacity', freeKib, totalKib\)/);
+  // Apps are named by their code (4 KB, 8 or 12 KB paged); the header page,
+  // assets and record log show in the summary's split bar and legend.
+  assert.match(html, /id="appCapacityDetail"/);
+  assert.match(html, /<span class="app-capacity-code"><\/span><span class="app-capacity-overhead"><\/span><span class="app-capacity-log"><\/span><span class="app-capacity-unused"><\/span>/);
+  assert.match(appCatalogSource, /className = 'app-catalog-tag app-catalog-log-tag'/);
+  assert.doesNotMatch(flashSource, /appManagerCapacity/);
   assert.match(appCatalogSource, /freeForKind === 0/);
   assert.doesNotMatch(flashSource, /appEmptyCatalogBtn/);
   assert.match(flashSource, /updateAppFromURL,/);
@@ -565,9 +752,8 @@ test('provides a catalog and compact installed-app manager', () => {
   assert.match(toolsCss, /\.app-catalog-card\[data-category="radio"\]\s*\{\s*--app-category-color:\s*#3b82f6/);
   assert.match(toolsCss, /\.app-catalog-card\[data-category="games"\]\s*\{\s*--app-category-color:\s*#f59e0b/);
   assert.match(toolsCss, /\.app-catalog-tag\s*\{[^}]*color:\s*color-mix\(in oklab, var\(--app-category-color\) 78%[^}]*background:\s*color-mix\(in oklab, var\(--app-category-color\) 12%/s);
-  assert.match(toolsCss, /\.app-catalog-super-tag\s*\{\s*--app-category-color:\s*var\(--accent\)/);
+  assert.match(toolsCss, /\.app-catalog-size-tag\s*\{\s*--app-category-color:\s*var\(--accent\)/);
   assert.match(toolsCss, /\.app-category\.btn\[data-category="radio"\]\s*\{\s*--app-category-color:\s*#3b82f6/);
-  assert.match(toolsCss, /\.app-category\.btn\[data-category="super"\]\s*\{\s*--app-category-color:\s*var\(--accent\)/);
   assert.match(toolsCss, /\.app-category\.btn\.active\s*\{[^}]*var\(--app-category-color\) 84%[^}]*var\(--app-category-color\) 14%/s);
   assert.match(appCatalogSource, /catalogTabEl\.addEventListener\('click', \(\) => \{ void load\(\); \}\)/);
   assert.match(appCatalogSource, /communityTabEl\.addEventListener\('click', openApps\)/);
@@ -610,8 +796,8 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=82/);
-  assert.match(html, /js\/flash\.js\?v=134/);
+  assert.match(html, /css\/tools\.css\?v=89/);
+  assert.match(html, /js\/flash\.js\?v=145/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -714,6 +900,17 @@ test('marks an installed app only when the catalog has a newer version', () => {
   assert.equal(context.compare('v1.3', '1.3.0'), 0);
   assert.ok(context.compare('2.0.0', '1.9.9') > 0);
   assert.equal(context.compare('development', '1.0.0'), null);
+  const keyStart = flashSource.indexOf('function appCatalogKey');
+  const keyEnd = flashSource.indexOf('\n\nfunction appFirmwareVersionFromName', keyStart);
+  assert.ok(keyStart >= 0 && keyEnd > keyStart);
+  const keyContext = {};
+  vm.runInNewContext(
+    `${flashSource.slice(keyStart, keyEnd)}; this.catalogKey = appCatalogKey;`,
+    keyContext
+  );
+  assert.equal(keyContext.catalogKey('DSC RX'), 'atisdscrx');
+  assert.equal(keyContext.catalogKey('ATIS DSC RX'), 'atisdscrx');
+  assert.equal(keyContext.catalogKey('DSCRX.app'), 'atisdscrx');
   assert.match(flashSource, /uvstudio:appcatalogversions/);
   assert.match(flashSource, /className = 'btn table-icon-action is-primary app-update-button'/);
   assert.match(flashSource, /className = 'btn table-icon-action is-danger app-act-delete'/);
@@ -750,7 +947,7 @@ test('marks an installed app only when the catalog has a newer version', () => {
   assert.doesNotMatch(flashSource, /class="(?:app|slot)-update-cell"/);
 });
 
-test('checks installed apps against the detected Labs catalog', () => {
+test('checks installed apps against the detected Fusion catalog', () => {
   const start = flashSource.indexOf('function appVersionParts');
   const end = flashSource.indexOf('\n\nconst appFileInput', start);
   assert.ok(start >= 0 && end > start);
@@ -857,23 +1054,23 @@ test('groups paired maintenance actions into resource views', () => {
   });
 });
 
-test('keeps Labs-only tools together in the sidebar', () => {
+test('keeps Fusion-only tools together in the sidebar', () => {
   const apps = html.indexOf('data-route="apps"');
   const externalFlash = html.indexOf('data-route="external-flash"');
   const factoryReset = html.indexOf('data-route="factory-reset"');
   const calibration = html.indexOf('data-route="calibration"');
   assert.ok(apps >= 0 && externalFlash > apps && factoryReset > externalFlash && calibration > factoryReset);
-  assert.match(html, /class="nav-item nav-item-labs" data-route="apps"[^>]+data-name="Apps \(Labs only\)"/);
-  assert.match(html, /class="nav-item nav-item-labs" data-route="external-flash"[^>]+data-name="External Flash \(Labs only\)"/);
-  assert.match(html, /class="nav-item nav-item-labs" data-route="factory-reset"[^>]+data-name="Factory Reset \(Labs only\)"/);
-  assert.equal((html.match(/class="tag" data-i18n="studio_nav_labs_only"/g) || []).length, 3);
-  assert.equal((html.match(/class="tag" data-i18n="studio_nav_labs_only" hidden/g) || []).length, 3);
-  assert.match(studioCss, /\.nav-item-labs\s*\{[^}]*gap:\s*8px/);
-  assert.match(studioCss, /\.nav-item-labs \.tag\s*\{[^}]*margin-left:\s*auto/);
-  assert.match(studioCss, /\.nav-item-labs \.tag\s*\{[^}]*margin-right:\s*0/);
+  assert.match(html, /class="nav-item nav-item-fusion" data-route="apps"[^>]+data-name="Apps \(Fusion only\)"/);
+  assert.match(html, /class="nav-item nav-item-fusion" data-route="external-flash"[^>]+data-name="External Flash \(Fusion only\)"/);
+  assert.match(html, /class="nav-item nav-item-fusion" data-route="factory-reset"[^>]+data-name="Factory Reset \(Fusion only\)"/);
+  assert.equal((html.match(/class="tag" data-i18n="studio_nav_fusion_only"/g) || []).length, 3);
+  assert.equal((html.match(/class="tag" data-i18n="studio_nav_fusion_only" hidden/g) || []).length, 3);
+  assert.match(studioCss, /\.nav-item-fusion\s*\{[^}]*gap:\s*8px/);
+  assert.match(studioCss, /\.nav-item-fusion \.tag\s*\{[^}]*margin-left:\s*auto/);
+  assert.match(studioCss, /\.nav-item-fusion \.tag\s*\{[^}]*margin-right:\s*0/);
   assert.match(studioCss, /\.nav-item:disabled > svg,\s*\.nav-item:disabled \.nav-item-label\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(studioCss, /\.nav-item:disabled \.tag\s*\{[^}]*opacity:\s*1[^}]*filter:\s*none/s);
-  assert.match(html, /css\/studio\.css\?v=40/);
+  assert.match(html, /css\/studio\.css\?v=41/);
 });
 
 test('adapts tool badges to the connected firmware generation', () => {
@@ -949,11 +1146,11 @@ test('adapts tool badges to the connected firmware generation', () => {
   assert.equal(context.externalFlashNavigationItem.dataset.capabilityDisabled, 'true');
   assert.equal(context.factoryResetNavigationItem.dataset.capabilityDisabled, 'true');
   assert.equal(context.appsNavigationTag.hidden, false);
-  assert.equal(context.appsNavigationTag['data-i18n'], 'studio_nav_labs_only');
+  assert.equal(context.appsNavigationTag['data-i18n'], 'studio_nav_fusion_only');
   assert.equal(context.externalFlashNavigationTag.hidden, false);
-  assert.equal(context.externalFlashNavigationTag['data-i18n'], 'studio_nav_labs_only');
+  assert.equal(context.externalFlashNavigationTag['data-i18n'], 'studio_nav_fusion_only');
   assert.equal(context.factoryResetNavigationTag.hidden, false);
-  assert.equal(context.factoryResetNavigationTag['data-i18n'], 'studio_nav_labs_only');
+  assert.equal(context.factoryResetNavigationTag['data-i18n'], 'studio_nav_fusion_only');
   context.applyCapabilities({ apps: false, externalFlash: true });
   assert.equal(context.appsNavigationItem.dataset.capabilityDisabled, 'true');
   assert.equal(context.externalFlashNavigationItem.dataset.capabilityDisabled, 'true');
@@ -1251,8 +1448,8 @@ test('uses the shared modal UI to confirm external flash restoration', () => {
 });
 
 test('provides verified two-stage factory restore workflows for K1, K5 V3 and K10 Pro', () => {
-  assert.match(html, /class="nav-item nav-item-labs"[^>]+data-route="factory-reset"[^>]+data-tool-view="factory-reset"/);
-  assert.match(html, /data-section-i18n="studio_nav_factory_reset"[\s\S]+data-i18n="studio_nav_labs_only"/);
+  assert.match(html, /class="nav-item nav-item-fusion"[^>]+data-route="factory-reset"[^>]+data-tool-view="factory-reset"/);
+  assert.match(html, /data-section-i18n="studio_nav_factory_reset"[\s\S]+data-i18n="studio_nav_fusion_only"/);
   assert.match(html, /id="factory-reset-content"[^>]+role="region"/);
   assert.doesNotMatch(html, /id="factory-reset-tab"/);
   assert.match(html, /class="factory-reset-actions"/);
@@ -1429,7 +1626,7 @@ test('keeps app management and catalog descriptions translated in every locale',
     'appManagerInstalledHint', 'appManagerCategories', 'appCategoryAll',
     'appCategoryRadio', 'appCategoryTools', 'appCategoryGames', 'appCategoryDemos',
     'appManagerSearch', 'appManagerNoResults', 'appManagerLocalInstall',
-    'appManagerNoInstalled', 'appManagerInstalledCount', 'appManagerCapacity',
+    'appManagerNoInstalled', 'appManagerInstalledCount', 'appPoolCapacity',
     'appManagerCheckingCompatibility', 'appManagerCatalogCompatible',
     'appManagerCatalogUnavailable', 'appManagerResultCount', 'appManagerForFirmware',
     'appManagerScanBeforeInstall', 'appManagerNoFreeSlot',
@@ -1482,8 +1679,10 @@ test('uses one consistent vocabulary for maintenance actions in every locale', (
     assert.notEqual(dictionary.flashDumpBtn, dictionary.flashDumpDownloadText, `${file}: flash read vs download`);
     assert.doesNotMatch(dictionary.studio_nav_apps, /Labs/, `${file}: compact Apps label`);
     assert.doesNotMatch(dictionary.studio_nav_external_flash, /Labs/, `${file}: compact flash label`);
-    assert.match(dictionary.studio_nav_labs_only, /Labs/, `${file}: Labs-only badge`);
-    assert.notEqual(dictionary.studio_nav_labs_only, 'Labs', `${file}: explicit Labs restriction`);
+    assert.match(dictionary.studio_nav_fusion_only, /Fusion/, `${file}: Fusion-only badge`);
+    assert.notEqual(dictionary.studio_nav_fusion_only, 'Fusion', `${file}: explicit Fusion restriction`);
+    assert.equal('studio_nav_labs_only' in dictionary, false, `${file}: obsolete Labs badge`);
+    assert.doesNotMatch(JSON.stringify(dictionary), /\bLabs\b/, `${file}: Labs is now Fusion`);
     assert.equal('factoryResetBtn' in dictionary, false, `${file}: obsolete single-model action`);
     assert.ok(dictionary.factoryResetK1Btn, `${file}: UV-K1 factory action`);
     assert.ok(dictionary.factoryResetK5V3Btn, `${file}: UV-K5 V3 factory action`);

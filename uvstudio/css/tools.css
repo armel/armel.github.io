@@ -937,6 +937,10 @@ display: none !important;
   line-height: 1.2;
   vertical-align: middle;
 }
+/* Installed apps: the columns follow their content, Actions only its buttons;
+   the name keeps a fair share however long a status gets. */
+#pane-tools .apps-table-wrap .app-col-name { width: 26%; }
+#pane-tools .apps-table-wrap .slot-type .app-slot-kind-badge { margin-left: 0; }
 #pane-tools .apps-table-wrap .app-slot-kind-badge {
   padding: 2px 10px;
   border-color: color-mix(in oklab, var(--accent) 40%, var(--border));
@@ -1076,6 +1080,12 @@ display: none !important;
   width: auto;
   min-width: 72px;
 }
+/* The K10 app pool lists its apps only and picks their slot itself: its free
+   header pages are hidden rows, its target selector is hidden. */
+#pane-tools .slots-write-row [hidden],
+#pane-tools .apps-table-wrap .slots-table tbody tr[hidden] {
+  display: none;
+}
 #pane-tools .slots-write-row input#slotName {
   flex: 0 1 180px;
   width: 180px;
@@ -1162,19 +1172,46 @@ display: none !important;
 }
 #pane-tools .app-capacity-copy { text-align: right; }
 #pane-tools .app-capacity-track {
+  display: flex;
   width: 170px;
   height: 7px;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in oklab, var(--text-muted) 16%, transparent);
 }
+/* The used space in parts: code, header pages and assets, record logs and,
+   with fixed slots, the room the slots leave unused. */
 #pane-tools .app-capacity-track span {
   display: block;
+  flex: 0 0 auto;
   width: 0;
   height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #3b82f6, #2563eb);
+  background: var(--app-capacity-color);
   transition: width 0.2s ease;
+}
+#pane-tools .app-capacity-code { --app-capacity-color: #2563eb; }
+#pane-tools .app-capacity-overhead { --app-capacity-color: #94a3b8; }
+#pane-tools .app-capacity-log { --app-capacity-color: #f59e0b; }
+#pane-tools .app-capacity-unused { --app-capacity-color: #dbe2ea; }
+#pane-tools .app-capacity-copy .app-capacity-detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  margin-top: 2px;
+}
+#pane-tools .app-capacity-copy .app-capacity-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+#pane-tools .app-capacity-copy .app-capacity-legend::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--app-capacity-color);
 }
 #pane-tools .app-manager-tabs-row {
   display: flex;
@@ -1424,7 +1461,6 @@ display: none !important;
 #pane-tools .app-category.btn[data-category="tools"] { --app-category-color: #10b981; }
 #pane-tools .app-category.btn[data-category="games"] { --app-category-color: #f59e0b; }
 #pane-tools .app-category.btn[data-category="demos"] { --app-category-color: #ec4899; }
-#pane-tools .app-category.btn[data-category="super"] { --app-category-color: var(--accent); }
 #pane-tools .app-category.btn[data-category="other"] { --app-category-color: #8b5cf6; }
 #pane-tools .app-category.btn:hover:not(:disabled),
 #pane-tools .app-category.btn.active {
@@ -1567,8 +1603,11 @@ display: none !important;
   font-size: 9px;
   white-space: nowrap;
 }
-#pane-tools .app-catalog-super-tag {
+#pane-tools .app-catalog-size-tag {
   --app-category-color: var(--accent);
+}
+#pane-tools .app-catalog-log-tag {
+  --app-category-color: #f59e0b;
 }
 #pane-tools .app-catalog-status {
   flex: 0 0 auto;
@@ -1994,6 +2033,17 @@ display: none !important;
   }
   #pane-tools .slots-table .slot-idx { grid-area: idx; align-items: flex-start; color: var(--accent); font-weight: 700; }
   #pane-tools .slots-table .slot-name { grid-area: name; color: var(--text); font-weight: 700; }
+  /* The type closes the actions' line, under the size. */
+  #pane-tools .apps-table-wrap .slots-table tbody tr {
+    grid-template-columns: 36px minmax(0, 1fr) fit-content(55%);
+    grid-template-areas:
+      "idx name state"
+      "idx version size"
+      "idx actions type";
+  }
+  #pane-tools .apps-table-wrap .slots-table .slot-type { grid-area: type; justify-content: flex-end; }
+  #pane-tools .apps-table-wrap .slot-state { max-width: 100%; white-space: normal; }
+  #pane-tools .apps-table-wrap .slot-type:empty { display: none; }
   #pane-tools .slots-table .slot-version { grid-area: version; color: var(--text-secondary); }
   #pane-tools .slots-table .slot-size { grid-area: size; align-items: flex-end; justify-content: center; flex-direction: column; color: var(--text-muted); font-size: 11px; }
   #pane-tools .slots-table td:has(.slot-state) { grid-area: state; justify-content: flex-end; }
@@ -2002,6 +2052,7 @@ display: none !important;
   #pane-tools .slots-table .slot-actions:not(:has(button:not([hidden]))) { display: none; }
   #pane-tools .apps-table-wrap .slots-table tbody tr.app-slot-pending,
   #pane-tools .apps-table-wrap .slots-table tbody tr.app-slot-empty { display: none; }
+  #pane-tools .apps-table-wrap .slots-table tbody tr[hidden] { display: none; }
 }
 /* The Community shortcuts take the line under the search on a phone, side
    by side when both labels fit, else one under the other. */

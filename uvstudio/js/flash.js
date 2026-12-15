@@ -413,9 +413,9 @@ function updateNavigationTag(element, key, hidden) {
 
 function renderFirmwareNavigationTags() {
   if (!firmwareNavigationConnected) {
-    updateNavigationTag(appsNavigationTag, 'studio_nav_labs_only', true);
-    updateNavigationTag(externalFlashNavigationTag, 'studio_nav_labs_only', true);
-    updateNavigationTag(factoryResetNavigationTag, 'studio_nav_labs_only', true);
+    updateNavigationTag(appsNavigationTag, 'studio_nav_fusion_only', true);
+    updateNavigationTag(externalFlashNavigationTag, 'studio_nav_fusion_only', true);
+    updateNavigationTag(factoryResetNavigationTag, 'studio_nav_fusion_only', true);
     return;
   }
 
@@ -429,11 +429,11 @@ function renderFirmwareNavigationTags() {
     return;
   }
 
-  const labsAppsRequired = navigationCapabilities?.apps === false;
-  const labsFlashRequired = navigationCapabilities?.externalFlash === false;
-  updateNavigationTag(appsNavigationTag, 'studio_nav_labs_only', !labsAppsRequired);
-  updateNavigationTag(externalFlashNavigationTag, 'studio_nav_labs_only', !labsFlashRequired);
-  updateNavigationTag(factoryResetNavigationTag, 'studio_nav_labs_only', !labsFlashRequired);
+  const fusionAppsRequired = navigationCapabilities?.apps === false;
+  const fusionFlashRequired = navigationCapabilities?.externalFlash === false;
+  updateNavigationTag(appsNavigationTag, 'studio_nav_fusion_only', !fusionAppsRequired);
+  updateNavigationTag(externalFlashNavigationTag, 'studio_nav_fusion_only', !fusionFlashRequired);
+  updateNavigationTag(factoryResetNavigationTag, 'studio_nav_fusion_only', !fusionFlashRequired);
 }
 
 function applyFirmwareNavigationPolicy(deviceInfoName, connected) {
@@ -479,12 +479,12 @@ function clearFirmwareNavigationProfile() {
 function applyNavigationCapabilities(capabilities) {
   let resolvedCapabilities = capabilities || null;
   if (resolvedCapabilities && !firmwareUsesServiceNavigation(connectedFirmwareName)) {
-    const labsFirmware = resolvedCapabilities.apps === true &&
+    const fusionFirmware = resolvedCapabilities.apps === true &&
       resolvedCapabilities.externalFlash === true;
     resolvedCapabilities = {
       ...resolvedCapabilities,
-      apps: labsFirmware,
-      externalFlash: labsFirmware
+      apps: fusionFirmware,
+      externalFlash: fusionFirmware
     };
   }
 
@@ -752,7 +752,7 @@ function setFirmwareBuffer(buf, name = 'firmware.bin') {
 // ---------- CHIRP driver offer ----------
 // All stable F4HWN editions share the matching CHIRP driver release asset named
 // f4hwn.fusion.chirp.v<version>.py (one driver covers Fusion, FieldOps, Transfer,
-// Labs, Service, UV-K1 and UV-K5 V3). After a successful flash, resolve the driver
+// Service, UV-K1 and UV-K5 V3). After a successful flash, resolve the driver
 // for the flashed version and offer it.
 const CHIRP_DRIVER_REPO = 'armel/uv-k1-k5v3-firmware-custom';
 
@@ -2528,7 +2528,7 @@ async function verifyExternalFlashSector(data, sector, sectorEnd, timestamp, crc
   if (crcSupported &&
       await externalFlashSectorMatches(data, sector, sectorEnd, timestamp)) return;
 
-  // Fall back to a byte comparison for older Labs firmware, or to locate the
+  // Fall back to a byte comparison for older Fusion firmware, or to locate the
   // exact failing address when a sector CRC does not match.
   for (let address = sector; address < sectorEnd; address += FLASH_DUMP_CHUNK) {
     const expected = data.subarray(address, Math.min(address + FLASH_DUMP_CHUNK, sectorEnd));
@@ -2697,7 +2697,7 @@ function parseGpsMapBackup(source) {
 
 /* Read only the committed GPS-map zone, never the rest of the external Flash.
  * GPS-map protocol v2 provides the bounded reader. Keep the legacy raw reader
- * as a fallback for Service and older Labs builds. */
+ * as a fallback for Service and older Fusion builds. */
 async function exportGpsMap(options = {}) {
   const format = window.UVStudioGPSMapPackage;
   if (!format) throw new Error(t('gps_map_install_invalid'));
@@ -3168,7 +3168,7 @@ async function runFactoryReset(targetKey) {
   if (!operation) return;
 
   try {
-    // Check the Labs-only external-flash service before asking to confirm a
+    // Check the Fusion-only external-flash service before asking to confirm a
     // destructive restore that could not run anyway.
     if (!port) await connect();
     readBuffer = [];
@@ -4944,11 +4944,24 @@ const APP_FLAG_BIG_SLOT = 0x2000; // fits a classic slot, keeps a record log in 
 const APP_WRITE_CHUNK = 128;      // keep the whole command under the 256 B VCP ring
 const APP_READ_CHUNK = 128;       // firmware reply stays below MAX_REPLY_SIZE
 const APP_ERASE_EXACT = 1;        // discard target settings when restoring a complete slot
+// App pool (App/apps/app_overlay.h, header version 2; geometry in the radio
+// profile's storage.appPool: the K10's, and the K1's with a firmware that has
+// it). An app is its header page (slot n is page
+// n) plus the pages its page map lists: its code from logical offset 0x1000,
+// its assets past APP_ASSET_MAX after the code, then its record log sectors.
+// Offsets of 0x0734 / 0x0760 are logical: the firmware follows the map.
+const APP_ERASE_PAGES = 2;        // 0x0732: erase the pages the slot's map lists
+const APP_FLAG_LOG_SHIFT = 4;     // APP_FLAG_LOG_MASK 0x00F0: the record log sectors
+const APP_FLAG_LOG_MASK = 0x00F0;
 
 // Old K1/K5 runtime replies do not carry a model identity. They deliberately
 // retain the historical K1 profile as their fallback; an explicit K10 runtime
 // identity selects its compacted Apps region before any physical/raw access.
 let appStorageProfile = radioProfileRegistry?.profiles?.k1k5v3 || null;
+// An optional pool (the K1's) is used only once appsProbe found a firmware
+// that has it: the id of that radio's profile, '' otherwise. An older K1
+// firmware keeps its fixed slots.
+let appPoolFirmware = '';
 function appSelectStorageProfile(deviceInfo) {
   const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.active() ||
     radioProfileRegistry?.profiles?.k1k5v3;
@@ -4965,6 +4978,8 @@ function appRegionBase() {
 }
 
 function appSlotRegions(profile = appStorageProfile) {
+  const pool = appPool(profile);
+  if (Array.isArray(pool?.slotRegions) && pool.slotRegions.length) return pool.slotRegions;
   const configured = profile?.storage?.appSlotRegions;
   if (Array.isArray(configured) && configured.length) return configured;
   return [{
@@ -4994,6 +5009,21 @@ function appSlotCodeMax(slot, profile = appStorageProfile) {
 
 function appSlotKind(slot, profile = appStorageProfile) {
   return appSlotRegion(slot, profile)?.kind || 'standard';
+}
+
+function appPool(profile = appStorageProfile) {
+  const pool = profile?.storage?.appPool || null;
+  if (!pool?.optional) return pool;
+  return appPoolFirmware && appPoolFirmware === profile?.id ? pool : null;
+}
+
+// Pages an app takes past its header page: its code, its assets past the
+// header page, its record log (app_overlay.c app_launch: the map lists exactly
+// these). Asset bytes up to APP_ASSET_MAX stay in the header page.
+function appPoolNeeds(codeSize, assetSize, flags, sector = 0x1000) {
+  const sectors = bytes => Math.ceil(Math.max(0, bytes) / sector);
+  return sectors(codeSize) + sectors(assetSize - APP_ASSET_MAX) +
+    ((flags & APP_FLAG_LOG_MASK) >> APP_FLAG_LOG_SHIFT);
 }
 
 function appSlotAddress(slot) {
@@ -5047,7 +5077,12 @@ function appCompareVersions(current, available) {
   return a.suffix.localeCompare(b.suffix, undefined, { numeric: true });
 }
 
-function appCatalogKey(name) { return String(name || '').trim().toLowerCase(); }
+function appCatalogKey(name) {
+  const key = String(name || '').replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  // DSC RX was previously shipped as ATIS DSC RX. Treat both header names as
+  // one app so an installed legacy copy receives the renamed update.
+  return key === 'dscrx' ? 'atisdscrx' : key;
+}
 
 function appFirmwareVersionFromName(name) {
   const version = String(name || '').match(/\bv?(\d+(?:\.\d+){1,2})\b/i)?.[1];
@@ -5093,6 +5128,7 @@ const appInstalledCount = document.getElementById('appInstalledCount');
 const appInstalledTabCount = document.getElementById('appInstalledTabCount');
 const appCapacityText = document.getElementById('appCapacityText');
 const appCapacityBar = document.getElementById('appCapacityBar');
+const appCapacityDetail = document.getElementById('appCapacityDetail');
 const appManagerFirmware = document.getElementById('appManagerFirmware');
 const appManagerCompatibility = document.getElementById('appManagerCompatibility');
 const appInstalledTab = document.getElementById('appInstalledTab');
@@ -5105,6 +5141,7 @@ const appManagerPanels = {
 };
 
 let appImage = null;   // full .app bytes (header + code)
+let appImageFixedSlot = null;   // the original bytes of a fixed-slot app converted for the pool
 let appMeta  = { name: '', version: '', codeSize: 0, assetSize: 0,
   apiMin: 0, flags: 0, slotKind: 'standard', slotKinds: ['standard'] };
 let appImageLoadSeq = 0;
@@ -5121,6 +5158,9 @@ let appCompatibilityKnown = false;
 let appUpdateDownloadPending = false;
 const appSlotStatuses = new Map();
 const appSlotOrders = new Map();
+// App pool: the pages each installed app's map lists past its header page
+// (null when that map is not valid), read with the scan.
+const appSlotPages = new Map();
 let appOrderBaseline = [];
 let appOrderDraft = [];
 let appOrderDragSlot = null;
@@ -5141,27 +5181,176 @@ function appManagerSelectPanel(name) {
   });
 }
 
+// App pool: the pages an installed app takes, its header page included: the
+// pages its map lists, or, when the map is not valid, those its header asks
+// for, wherever they are.
+function appPoolAppPages(slot, row, pool) {
+  const pages = appSlotPages.get(slot);
+  if (Array.isArray(pages)) return 1 + pages.length;
+  return 1 + appPoolNeeds(Number(row?.dataset.appCodeSize || 0),
+    Number(row?.dataset.appAssetSize || 0), Number(row?.dataset.appFlags || 0),
+    pool.sectorSize);
+}
+
+// An installed app's code, in KiB, rounded up to whole 4 KiB pages: the size
+// the app manager names it by (a 4 KB app, a paged app of 8 or 12 KB), as the
+// catalog does (app-catalog.js appCodeKib). 0 when the row does not say.
+function appRowCodeKib(row) {
+  const codeSize = Number(row?.dataset.appCodeSize || 0);
+  return codeSize > 0 ? Math.ceil(codeSize / 0x1000) * 4 : 0;
+}
+
+// App pool: the pages in use (every installed app's header page and the pages
+// its map lists), how many apps have each code size (KB -> apps), and the
+// used space split into code, header pages and assets, and record logs (KiB).
+function appPoolUsage() {
+  const pool = appPool();
+  const taken = new Set();
+  const sizes = new Map();
+  const parts = { code: 0, overhead: 0, log: 0 };
+  let used = 0;
+  let broken = 0;
+  for (const [slot, status] of appSlotStatuses) {
+    if (status !== 0) continue;
+    const row = appsTableBody?.querySelector(`tr[data-slot="${slot}"]`);
+    const pages = appSlotPages.get(slot);
+    taken.add(slot);
+    if (Array.isArray(pages)) pages.forEach(page => taken.add(page));
+    else broken++;
+    const count = appPoolAppPages(slot, row, pool);
+    const pageKib = pool.sectorSize / 1024;
+    const codeKib = Math.min(appRowCodeKib(row), count * pageKib);
+    const logKib = Math.min(((Number(row?.dataset.appFlags || 0) & APP_FLAG_LOG_MASK) >>
+      APP_FLAG_LOG_SHIFT) * pageKib, count * pageKib - codeKib);
+    if (codeKib) sizes.set(codeKib, (sizes.get(codeKib) || 0) + 1);
+    parts.code += codeKib;
+    parts.log += logKib;
+    parts.overhead += count * pageKib - codeKib - logKib;
+    used += count;
+  }
+  let freeSlots = 0;
+  for (let slot = 0; slot < pool.slots; slot++) {
+    if (appSlotStatuses.get(slot) === 2 && !taken.has(slot)) freeSlots++;
+  }
+  return { taken, used, free: Math.max(0, pool.pages - used), sizes, parts, broken, freeSlots };
+}
+
+// The summary above the app cards, pool or fixed slots alike: the free space
+// against the total, the apps by code size ("3 × 4 KB · 1 × 12 KB"), then a
+// bar and its legend splitting the used space. The code sizes do not add up to
+// the used space: each app also takes a header page (its small assets in it,
+// larger ones past it) and, for some, a record log; with fixed slots, the room
+// its slot leaves unused as well.
+function appRenderCapacity(freeKib, totalKib, sizes, parts) {
+  if (appCapacityText) {
+    appCapacityText.textContent = [t('appPoolCapacity', freeKib, totalKib),
+      ...[...sizes].sort((a, b) => a[0] - b[0]).map(([kb, apps]) => `${apps} × ${kb} KB`)].join(' · ');
+  }
+  const segments = [
+    ['code', parts.code, 'appCapacityCode'],
+    ['overhead', parts.overhead, 'appCapacityOverhead'],
+    ['log', parts.log, 'appCapacityLogs'],
+    ['unused', parts.unused || 0, 'appCapacityUnused']
+  ];
+  if (appCapacityDetail) {
+    appCapacityDetail.textContent = '';
+    for (const [kind, kib, key] of segments) {
+      if (!kib) continue;
+      const item = document.createElement('span');
+      item.className = `app-capacity-legend app-capacity-${kind}`;
+      item.textContent = t(key, kib);
+      appCapacityDetail.appendChild(item);
+    }
+  }
+  if (appCapacityBar) {
+    const usedKib = parts.code + parts.overhead + parts.log + (parts.unused || 0);
+    appCapacityBar.setAttribute('aria-valuemax', String(totalKib));
+    appCapacityBar.setAttribute('aria-valuenow', String(usedKib));
+    for (const [kind, kib, key] of segments) {
+      const fill = appCapacityBar.querySelector(`.app-capacity-${kind}`);
+      if (!fill) continue;
+      fill.style.width = `${totalKib ? Math.min(100, kib / totalKib * 100) : 0}%`;
+      fill.title = kib ? t(key, kib) : '';
+    }
+  }
+}
+
+// App pool: the space left counts, not the slots. The summary gives the free
+// space, then the apps by size ("3 × 4 KB · 1 × 12 KB"); the inventory tells the catalog
+// the free pages and header pages, against which each app's needs are checked.
+function appUpdatePoolSummary(pool, installed) {
+  const ready = appSlotStatuses.size === appActiveSlotCount;
+  const usage = appPoolUsage();
+  const kib = pages => pages * pool.sectorSize / 1024;
+  appRenderCapacity(kib(usage.free), kib(pool.pages), usage.sizes, usage.parts);
+  if (appEmptyInstalled) appEmptyInstalled.hidden = installed !== 0;
+  if (appEmptyInstalledText) {
+    appEmptyInstalledText.textContent = ready ? t('appManagerNoInstalled') : t('appManagerConnectHint');
+  }
+  const apps = [];
+  appsTableBody?.querySelectorAll('tr[data-app-name]').forEach(row => {
+    const slot = Number.parseInt(row.dataset.slot || '', 10);
+    if (!Number.isInteger(slot) || appSlotStatuses.get(slot) !== 0) return;
+    apps.push({ slot, name: row.dataset.appName || '', version: row.dataset.appVersion || '' });
+  });
+  const free = ready && usage.freeSlots && usage.free ? usage.freeSlots : 0;
+  window.dispatchEvent(new CustomEvent('uvstudio:appinventory', {
+    detail: { ready, installed, free,
+      freeByKind: { standard: free, super: free },
+      capacityByKind: { standard: pool.slots, super: pool.slots },
+      superRegion: true,
+      pool: ready ? { freePages: usage.free, totalPages: pool.pages,
+        freeSlots: usage.freeSlots, slots: pool.slots, sectorSize: pool.sectorSize,
+        mapMax: pool.mapMax } : null,
+      profileId: appStorageProfile?.id || '', apps }
+  }));
+}
+
 function appUpdateManagerSummary() {
   let installed = 0;
   for (const status of appSlotStatuses.values()) if (status === 0) installed++;
   if (appInstalledCount) appInstalledCount.textContent = t('appManagerInstalledCount', installed);
   if (appInstalledTabCount) appInstalledTabCount.textContent = String(installed);
+  const pool = appPool();
+  if (pool) {
+    appUpdatePoolSummary(pool, installed);
+    return;
+  }
   const regions = appSlotRegions().filter(region => region.first < appActiveSlotCount);
   const usedByKind = new Map(regions.map(region => [region.kind, 0]));
   for (const [slot, status] of appSlotStatuses) {
     if (status === 0) usedByKind.set(appSlotKind(slot), (usedByKind.get(appSlotKind(slot)) || 0) + 1);
   }
-  if (appCapacityText) {
-    appCapacityText.textContent = regions.length > 1
-      ? regions.map(region => `${usedByKind.get(region.kind) || 0}/${region.count} ${t(region.kind === 'super' ? 'appSuperBadge' : 'appStandardBadge')}`).join(' · ')
-      : t('appManagerCapacity', installed, appActiveSlotCount);
+  // Fixed slots, summed up as the app pool is: the free memory of the app
+  // area against its total (the slots the firmware exposes), the installed
+  // apps by code size ("3 × 4 KB · 1 × 12 KB"), and the used space split into
+  // code, header pages (the first 4 KiB of a slot, small assets in it), the
+  // record log an app with APP_FLAG_BIG_SLOT keeps in a big slot (2 sectors),
+  // and the room the slot leaves unused.
+  let totalBytes = 0;
+  let usedBytes = 0;
+  for (const region of regions) {
+    totalBytes += Math.min(region.count, appActiveSlotCount - region.first) * region.slotSize;
+    usedBytes += (usedByKind.get(region.kind) || 0) * region.slotSize;
   }
-  if (appCapacityBar) {
-    appCapacityBar.setAttribute('aria-valuemax', String(appActiveSlotCount));
-    appCapacityBar.setAttribute('aria-valuenow', String(installed));
-    const fill = appCapacityBar.querySelector('span');
-    if (fill) fill.style.width = `${installed / appActiveSlotCount * 100}%`;
+  const sizes = new Map();
+  const parts = { code: 0, overhead: 0, log: 0, unused: 0 };
+  for (const [slot, status] of appSlotStatuses) {
+    if (status !== 0) continue;
+    const row = appsTableBody?.querySelector(`tr[data-slot="${slot}"]`);
+    const slotKib = (appSlotRegion(slot)?.slotSize || 0) / 1024;
+    const headerKib = Math.min(4, slotKib);
+    const codeKib = Math.min(appRowCodeKib(row), slotKib - headerKib);
+    const bigLog = appSlotKind(slot) === 'super' &&
+      (Number(row?.dataset.appFlags || 0) & APP_FLAG_BIG_SLOT);
+    const logKib = bigLog ? Math.min(8, slotKib - headerKib - codeKib) : 0;
+    if (codeKib) sizes.set(codeKib, (sizes.get(codeKib) || 0) + 1);
+    parts.code += codeKib;
+    parts.overhead += headerKib;
+    parts.log += logKib;
+    parts.unused += slotKib - headerKib - codeKib - logKib;
   }
+  appRenderCapacity((totalBytes - usedBytes) / 1024, totalBytes / 1024, sizes, parts);
   const ready = appSlotStatuses.size === appActiveSlotCount;
   const free = ready ? [...appSlotStatuses.values()].filter(status => status === 2).length : 0;
   const freeByKind = {};
@@ -5199,6 +5388,15 @@ function appUpdateManagerSummary() {
 
 function appUpdateTargetOptions() {
   if (!appTargetSelect) return;
+  // The pool picks the slot and the pages itself (appPoolPlan).
+  const poolActive = Boolean(appPool());
+  appTargetSelect.hidden = poolActive;
+  const targetLabel = document.querySelector('label[for="appTarget"]');
+  if (targetLabel) targetLabel.hidden = poolActive;
+  if (poolActive) {
+    for (const option of appTargetSelect.options) option.disabled = false;
+    return;
+  }
   const acceptedKinds = appImage ? appMeta.slotKinds : null;
   for (const option of appTargetSelect.options) {
     option.disabled = Boolean(acceptedKinds && !acceptedKinds.includes(appSlotKind(Number(option.value))));
@@ -5214,6 +5412,7 @@ function appUpdateTargetOptions() {
 
 // kinds: one slot kind, or several in order of preference (appImagePlan).
 function appSelectFirstEmptySlot(kinds = appImage ? appMeta.slotKinds : ['standard']) {
+  if (appPool()) return true;   // appInstallFlow plans the slot and the pages
   if (!appTargetSelect) return false;
   appUpdateTargetOptions();
   for (const kind of Array.isArray(kinds) ? kinds : [kinds]) {
@@ -5229,13 +5428,22 @@ function appSelectFirstEmptySlot(kinds = appImage ? appMeta.slotKinds : ['standa
   return false;
 }
 
+// The size a slot kind takes in the external flash ("8 KB", "16 KB"). With
+// fixed slots (a UV-K1 without the app pool) an app is shown by the size of
+// the slot it takes, as an app of the pool by its pages: no slot class names.
+function appSlotKindSize(kind, profile = appStorageProfile) {
+  const region = appSlotRegions(profile).find(candidate => candidate.kind === kind);
+  const bytes = region ? region.slotSize : (kind === 'super' ? 0x4000 : 0x2000);
+  return `${bytes / 1024} KB`;
+}
+
 function appMissingSlotErrorKey(kind) {
   if (kind !== 'super') return 'appManagerNoFreeSlot';
   const region = appSlotRegions().find(candidate => candidate.kind === 'super');
-  if (!region) return 'appRequiresK10Super';
+  if (!region) return 'appNoLargeSlots';
   return region.first >= appActiveSlotCount
-    ? 'appSuperUnsupportedFirmware'
-    : 'appNoFreeSuperSlot';
+    ? 'appLargeSlotsUnsupportedFirmware'
+    : 'appNoFreeLargeSlot';
 }
 
 function appOrderIsDirty() {
@@ -5257,7 +5465,7 @@ function appSuperSlotsActive() {
 }
 
 function appUsesLogicalOrder() {
-  return appStorageProfile?.id === 'k10pro' || appSuperSlotsActive();
+  return appStorageProfile?.id === 'k10pro' || Boolean(appPool()) || appSuperSlotsActive();
 }
 
 function appLogicalOrderAssignments(order = appOrderDraft) {
@@ -5481,16 +5689,33 @@ async function appsProbe(fw) {
   const previousStorageProfileId = appStorageProfile?.id || '';
   profile = appSelectStorageProfile({ runtimeProfile: profile });
   const storageProfileChanged = previousStorageProfileId !== profile.id;
-  // A K10 firmware that answers APP_ERR_SLOT for slot 128 does not implement
-  // super slots. Keep the hardware profile, but expose only its 128 usable
-  // slots and give super apps an actionable message instead of "no space".
-  let slotCount = profile.id === 'k10pro' && superProbe?.status === 1
-    ? APP_SUPER_SLOT_FIRST
-    : appSlotCountForFirmware(fw?.name, profile);
-  // UV-K1 / UV-K5 V3: its super slots follow the 64 classic ones from API
-  // level 5 on. An older firmware answers APP_ERR_SLOT (1) for slot 64 and
-  // keeps the classic slots only, in their physical order.
-  const superRegion = profile.id !== 'k10pro'
+  // The app pool: its last slot exists only there. A firmware of the fixed
+  // slots (160 at most on the K10, 80 on the K1) answers APP_ERR_SLOT (1)
+  // for it. The K10 then refuses before any erase, since its slots are laid
+  // out differently; the K1 keeps its fixed slots (an optional pool).
+  const poolLayout = profile.storage?.appPool || null;
+  const previousPoolFirmware = appPoolFirmware;
+  appPoolFirmware = '';
+  if (poolLayout) {
+    let poolProbe = null;
+    try { poolProbe = await appInfo(poolLayout.slots - 1, 1500); }
+    catch (error) {
+      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    }
+    if (poolProbe && poolProbe.status !== 1) {
+      appPoolFirmware = profile.id;
+    } else if (!poolLayout.optional) {
+      log(t('appPoolOldFirmware'), 'error');
+      return null;
+    }
+  }
+  const pool = appPool(profile);
+  const poolChanged = previousPoolFirmware !== appPoolFirmware;
+  let slotCount = pool ? pool.slots : appSlotCountForFirmware(fw?.name, profile);
+  // UV-K1 / UV-K5 V3 without the pool: its super slots follow the 64 classic
+  // ones from API level 5 on. An older firmware answers APP_ERR_SLOT (1) for
+  // slot 64 and keeps the classic slots only, in their physical order.
+  const superRegion = profile.id !== 'k10pro' && !pool
     ? appSlotRegions(profile).find(region => region.kind === 'super')
     : null;
   if (superRegion && slotCount === superRegion.first) {
@@ -5501,8 +5726,8 @@ async function appsProbe(fw) {
       if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
     }
   }
-  if (slotCount !== appActiveSlotCount || storageProfileChanged) {
-    appSetSlotCount(slotCount, storageProfileChanged);
+  if (slotCount !== appActiveSlotCount || storageProfileChanged || poolChanged) {
+    appSetSlotCount(slotCount, storageProfileChanged || poolChanged);
   }
   return firstInfo;
 }
@@ -5514,6 +5739,7 @@ function appParseHeader(b) {
   //               name@20 version@36 linkVma@52 caps@56 assetSize@60 assetCrc@62.
   return {
     magic: dv.getUint32(0, true),
+    hdrVersion: dv.getUint16(4, true),
     abiMajor: b[6],
     apiMin: b[7],
     codeSize: dv.getUint32(8, true),
@@ -5528,6 +5754,21 @@ function appParseHeader(b) {
 
 function appImagePlan(header, fileSize) {
   const codeEnd = APP_HDR_SIZE + header.codeSize;
+  // Header version 2: an app of the app pool, its size in pages only. Its
+  // type (a paged "super" app or a standard one) is shown, never a slot class.
+  if (header.hdrVersion === 2) {
+    const slotKind = header.flags & APP_FLAG_PAGED ? 'super' : 'standard';
+    const pages = appPoolNeeds(header.codeSize, header.assetSize, header.flags);
+    let errorKey = null;
+    if (header.codeSize === 0 || codeEnd > fileSize || fileSize - codeEnd !== header.assetSize) {
+      errorKey = 'appBadFile';
+    } else if (header.codeSize > APP_CODE_MAX && !(header.flags & APP_FLAG_PAGED)) {
+      errorKey = 'appPagedRequired';
+    } else if (pages > 64) {   // APP_MAP_MAX
+      errorKey = 'appTooBig';
+    }
+    return { codeEnd, slotKind, slotKinds: [slotKind], errorKey, pool: true, pages };
+  }
   const slotKind = header.codeSize > APP_CODE_MAX ? 'super' : 'standard';
   // The kinds it may go to, preferred first: an app that keeps a record log
   // (APP_FLAG_BIG_SLOT) takes a super slot when one is free, else a standard
@@ -5538,12 +5779,35 @@ function appImagePlan(header, fileSize) {
   if (header.codeSize === 0 || codeEnd > fileSize ||
       fileSize - codeEnd !== header.assetSize) {
     errorKey = 'appBadFile';
+  } else if (header.hdrVersion !== 1) {
+    errorKey = 'appBadFile';
   } else if (header.codeSize > APP_SUPER_CODE_MAX || header.assetSize > APP_ASSET_MAX) {
     errorKey = 'appTooBig';
   } else if (slotKind === 'super' && !(header.flags & APP_FLAG_PAGED)) {
     errorKey = 'appPagedRequired';
   }
   return { codeEnd, slotKind, slotKinds, errorKey };
+}
+
+// An app packed for the fixed slots (header version 1) on a firmware with the
+// app pool (header version 2): its code still runs there (same ABI, append-only
+// API, same overlay address), only its header differs. A standard app is
+// converted on the fly: header version 2, and its big-slot preference
+// (APP_FLAG_BIG_SLOT: a record log of 2 sectors past its code, in a big slot)
+// becomes 2 log sectors, what pack_app.py --log-sectors 2 gives today. A paged
+// app is not: its leaf directory changed with the pool (FLV1 -> FLV2), it must
+// be rebuilt. Returns the converted copy, or null.
+function appConvertToPool(bytes) {
+  const hdr = appParseHeader(bytes);
+  if (hdr.hdrVersion !== 1 || (hdr.flags & APP_FLAG_PAGED) || hdr.codeSize > APP_CODE_MAX) return null;
+  let flags = hdr.flags & ~(APP_FLAG_BIG_SLOT | APP_FLAG_LOG_MASK);
+  if (hdr.flags & APP_FLAG_BIG_SLOT) flags |= 2 << APP_FLAG_LOG_SHIFT;
+  const out = bytes.slice();
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  view.setUint16(4, 2, true);
+  view.setUint16(18, flags, true);
+  const plan = appImagePlan(appParseHeader(out), out.length);
+  return plan.errorKey ? null : out;
 }
 
 async function appInfo(slot, timeoutMs = 3000) {
@@ -5559,6 +5823,39 @@ async function appErase(slot, ts, exact = false) {
   const d = new Uint8Array(6); d[0] = slot; new DataView(d.buffer).setUint32(2, ts, true);
   d[1] = exact ? APP_ERASE_EXACT : 0;
   return (await slotCommand(MSG_APP_ERASE, d, MSG_APP_ERASE_RESP, 30000))[1];
+}
+// App pool: erase the pages the slot's map lists, once that map is written.
+async function appErasePages(slot, ts) {
+  const d = new Uint8Array(6); d[0] = slot; new DataView(d.buffer).setUint32(2, ts, true);
+  d[1] = APP_ERASE_PAGES;
+  return (await slotCommand(MSG_APP_ERASE, d, MSG_APP_ERASE_RESP, 30000))[1];
+}
+// app_map_t: crc (low 16 bits of the CRC32 of what follows), count, reserved,
+// then count 16-bit page numbers.
+function appPoolMapBytes(pages) {
+  const map = new Uint8Array(4 + 2 * pages.length);
+  const view = new DataView(map.buffer);
+  map[2] = pages.length;
+  pages.forEach((page, index) => view.setUint16(4 + 2 * index, page, true));
+  view.setUint16(0, crc32Bytes(map.subarray(2)) & 0xFFFF, true);
+  return map;
+}
+// The pages the slot's map lists, or null when it is not valid (the firmware's
+// own checks: app_overlay.c app_map_read).
+async function appReadPoolMap(slot, ts) {
+  const pool = appPool();
+  const size = 4 + 2 * pool.mapMax;
+  const map = new Uint8Array(size);
+  for (let offset = 0; offset < size; offset += APP_READ_CHUNK) {
+    const length = Math.min(APP_READ_CHUNK, size - offset);
+    map.set(await appReadChunk(slot, pool.mapOffset + offset, ts, length), offset);
+  }
+  const view = new DataView(map.buffer);
+  const count = map[2];
+  if (count > pool.mapMax ||
+      (crc32Bytes(map.subarray(2, 4 + 2 * count)) & 0xFFFF) !== view.getUint16(0, true)) return null;
+  const pages = Array.from({ length: count }, (_, index) => view.getUint16(4 + 2 * index, true));
+  return pages.every(page => page < pool.pages && page !== slot) ? pages : null;
 }
 async function appWriteChunk(slot, offset, ts, chunk) {
   const d = new Uint8Array(12 + chunk.length); const dv = new DataView(d.buffer);
@@ -5614,6 +5911,22 @@ async function hasAppSlotReadSupport(timestamp) {
 // Slot info only tells that an app is there. Ask the firmware whether it can
 // launch it (ABI, API level, capabilities): the same check as on the radio.
 // info.compat holds that APP_ERR_* verdict, 0 when launchable or unknown.
+// App pool: read the map of an installed app along with its info, for the
+// free space and the pages the next install may take.
+async function appPoolScanMap(info, ts) {
+  if (!appPool() || !info) return info;
+  if (info.status !== 0) {
+    appSlotPages.delete(info.slot);
+    return info;
+  }
+  try { appSlotPages.set(info.slot, await appReadPoolMap(info.slot, ts)); }
+  catch (error) {
+    if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    appSlotPages.set(info.slot, null);
+  }
+  return info;
+}
+
 async function appCheckCompat(info) {
   if (!info || info.status !== 0) return info;
   try {
@@ -5675,7 +5988,7 @@ async function appWriteSlotImage(slot, image, timestamp) {
 }
 
 // Firmware before the scoped slot-read command exposed reorder only through
-// the Labs raw-flash service. Keep that path as a compatibility fallback;
+// the Fusion raw-flash service. Keep that path as a compatibility fallback;
 // current Fusion uses the bounded app-slot protocol above.
 async function appReadSlotImageRaw(slot, timestamp) {
   const image = new Uint8Array(appSlotSize(slot));
@@ -5730,21 +6043,19 @@ function appRenderRow(slot, info) {
   row.classList.remove('app-slot-pending');
   row.classList.toggle('app-slot-installed', Boolean(valid));
   row.classList.toggle('app-slot-empty', Boolean(info && info.status === 2));
+  // The pool lists its apps only: a free header page is no row of its own.
+  const pool = appPool();
+  if (pool) row.hidden = !info || info.status === 2;
+  if (!valid) appSlotPages.delete(slot);
   const nameCell = row.querySelector('.slot-name');
   nameCell.textContent = valid ? (hdr.name || '—') : '—';
-  if (valid && appSlotKind(slot) === 'super') {
-    const badge = document.createElement('span');
-    badge.className = 'app-slot-kind-badge';
-    badge.dataset.i18n = 'appSuperBadge';
-    badge.textContent = t('appSuperBadge');
-    nameCell.appendChild(badge);
-  }
   row.querySelector('.slot-version-value').textContent = valid ? (hdr.version || '—') : '—';
   if (valid) {
     row.dataset.appName = hdr.name || '';
     row.dataset.appVersion = hdr.version || '';
     row.dataset.appCodeSize = String(hdr.codeSize || 0);
     row.dataset.appAssetSize = String(hdr.assetSize || 0);
+    row.dataset.appFlags = String(hdr.flags || 0);
     const order = Number.isInteger(info.order) && info.order >= 0 && info.order < APP_ORDER_NONE
       ? info.order
       : APP_ORDER_NONE;
@@ -5755,8 +6066,28 @@ function appRenderRow(slot, info) {
     delete row.dataset.appVersion;
     delete row.dataset.appCodeSize;
     delete row.dataset.appAssetSize;
+    delete row.dataset.appFlags;
     delete row.dataset.appOrder;
     appSlotOrders.delete(slot);
+  }
+  // Type: the app's size, its code (4 KB, 8 or 12 KB for a paged app), as
+  // the catalog names it; the tooltip gives what it takes in the external
+  // flash: in the pool, its pages (header page, assets and record log
+  // included); with fixed slots, the size of its slot.
+  const typeCell = row.querySelector('.slot-type');
+  if (typeCell) {
+    typeCell.textContent = '';
+    if (valid) {
+      const badge = document.createElement('span');
+      badge.className = 'app-slot-kind-badge';
+      const flash = pool
+        ? `${appPoolAppPages(slot, row, pool) * pool.sectorSize / 1024} KB`
+        : appSlotKindSize(appSlotKind(slot));
+      const codeKib = appRowCodeKib(row);
+      badge.textContent = codeKib ? `${codeKib} KB` : flash;
+      if (codeKib) badge.title = t('appSizeTagTitle', `${codeKib} KB`, parseInt(flash, 10));
+      typeCell.appendChild(badge);
+    }
   }
   if (valid && info.compat) row.dataset.appCompat = String(info.compat);
   else delete row.dataset.appCompat;
@@ -5794,6 +6125,10 @@ function appRenderRowSize(row) {
   }
   code.textContent = t('appSizeCode', appFormatBytes(Number(row.dataset.appCodeSize)));
   assets.textContent = t('appSizeAssets', appFormatBytes(Number(row.dataset.appAssetSize)));
+  const pool = appPool();
+  const pages = pool ? appSlotPages.get(Number(row.dataset.slot)) : undefined;
+  // The name's badge gives the size in flash; a damaged map is said here.
+  if (pool && pages === null) assets.textContent += ' · ' + t('appPoolBadMapShort');
 }
 
 function appHasFirmwareMismatch(row) {
@@ -5822,6 +6157,7 @@ function appRenderRowState(row) {
     ? appStatusText(compat)
     : (mismatch ? t('appStateFirmwareMismatch', appCurrentFirmwareVersion) : appStatusText(status));
   stateCell.className = 'slot-state ' + (compat || mismatch ? 'bad' : (status === 0 ? 'ok' : (status === 2 ? 'empty' : 'bad')));
+  stateCell.title = stateCell.textContent;   // whole, should a narrow column cut it
 }
 
 function appRenderCommunityBadge(row) {
@@ -5886,12 +6222,14 @@ function appBuildTable() {
     const tr = document.createElement('tr');
     tr.className = 'app-slot-pending';
     if (appSlotKind(s) === 'super') tr.classList.add('app-slot-super');
+    if (appPool()) tr.hidden = true;
     tr.dataset.slot = String(s);
     tr.innerHTML =
       `<td class="slot-idx">${appSlotLabel(s)}</td>` +
       `<td class="slot-name">—</td>` +
       `<td class="slot-version"><span class="slot-version-value">—</span></td>` +
       `<td class="slot-size"><span class="slot-code-size">—</span><span class="slot-asset-size"></span></td>` +
+      `<td class="slot-type"></td>` +
       `<td><span class="slot-state">—</span></td>` +
       `<td class="slot-actions"><div class="slot-actions-group"></div></td>`;
     const del = document.createElement('button');
@@ -5923,7 +6261,7 @@ function appBuildTable() {
       if (region.first >= appActiveSlotCount) continue;
       const group = document.createElement('optgroup');
       group.dataset.slotKind = region.kind;
-      group.label = t(region.kind === 'super' ? 'appSuperBadge' : 'appStandardBadge');
+      group.label = t('appSlotSizeGroup', appSlotKindSize(region.kind));
       const end = Math.min(region.first + region.count, appActiveSlotCount);
       for (let s = region.first; s < end; s++) {
         const o = document.createElement('option'); o.value = String(s); o.textContent = appSlotLabel(s);
@@ -5940,6 +6278,7 @@ function appSetSlotCount(count, forceRebuild = false) {
   appActiveSlotCount = count;
   appSlotStatuses.clear();
   appSlotOrders.clear();
+  appSlotPages.clear();
   appBuildTable();
   appResetOrder();
   appUpdateManagerSummary();
@@ -5955,6 +6294,7 @@ async function appRefreshFlow() {
   if (!op) return;
   appSlotStatuses.clear();
   appSlotOrders.clear();
+  appSlotPages.clear();
   appResetOrder();
   if (appsTableBody) appsTableBody.querySelectorAll('tr[data-slot]').forEach(row => {
     row.classList.add('app-slot-pending');
@@ -6003,9 +6343,9 @@ async function appRefreshFlow() {
     if (!firstInfo) return;                    // unsupported firmware -> modal shown
 
     log(t('appsScanning'), 'info');
-    appRenderRow(APP_SLOT_FIRST, await appCheckCompat(firstInfo));   // already read by the probe
+    appRenderRow(APP_SLOT_FIRST, await appPoolScanMap(await appCheckCompat(firstInfo), fw.timestamp));   // already read by the probe
     for (let s = APP_SLOT_FIRST + 1; s < appActiveSlotCount; s++) {
-      try { appRenderRow(s, await appCheckCompat(await appInfo(s))); }
+      try { appRenderRow(s, await appPoolScanMap(await appCheckCompat(await appInfo(s)), fw.timestamp)); }
       catch (e) {
         if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
         appRenderRow(s, { slot: s, status: 6, hdr: null });
@@ -6139,6 +6479,76 @@ async function appDeleteAllFlow() {
   }
 }
 
+// App pool: where an app goes. An update keeps its app's slot (the same name,
+// compared as the catalog does, spaces and case aside: "GPSMap" updates
+// "GPS Map"), whose pages are free again; a new app takes the first free header page.
+// Its pages: the free ones past the slots first (they hold no header), then
+// the free header pages from the last one down, so that the first ones stay
+// free for further apps. The firmware does not check them against the other
+// apps' maps: keeping them apart is the host's work.
+function appPoolPlan(name, pages) {
+  const pool = appPool();
+  const usage = appPoolUsage();
+  if (usage.broken) return { errorKey: 'appPoolBadMap' };
+  const taken = new Set(usage.taken);
+  let slot = [...appSlotStatuses.entries()]
+    .filter(([candidate, status]) => status === 0 &&
+      appCatalogKey(appsTableBody?.querySelector(`tr[data-slot="${candidate}"]`)?.dataset.appName || '') ===
+        appCatalogKey(name))
+    .map(([candidate]) => candidate)
+    .sort((a, b) => a - b)[0];
+  if (slot !== undefined) {
+    taken.delete(slot);
+    (appSlotPages.get(slot) || []).forEach(page => taken.delete(page));
+  } else {
+    slot = Array.from({ length: pool.slots }, (_, index) => index)
+      .find(candidate => appSlotStatuses.get(candidate) === 2 && !taken.has(candidate));
+    if (slot === undefined) return { errorKey: 'appPoolNoSlot', args: [pool.slots] };
+  }
+  taken.add(slot);
+  const order = Array.from({ length: pool.pages - pool.slots }, (_, index) => pool.slots + index)
+    .concat(Array.from({ length: pool.slots }, (_, index) => pool.slots - 1 - index));
+  const chosen = order.filter(page => !taken.has(page)).slice(0, pages);
+  if (chosen.length < pages) {
+    const kib = count => count * pool.sectorSize / 1024;
+    return { errorKey: 'appPoolNoSpace', args: [kib(1 + pages), kib(1 + chosen.length)] };
+  }
+  return { slot, pages: chosen };
+}
+
+// App pool install, the firmware's sequence (app_overlay.h): erase the header
+// page (keeping the app's settings), write the map, erase the pages it lists,
+// write the code and the assets at their logical offsets, the header last
+// (so an interrupted install never validates), then validate.
+async function appPoolWrite(slot, pages, parts, header, ts, report) {
+  const pool = appPool();
+  let st = await appErase(slot, ts);
+  if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+  const map = appPoolMapBytes(pages);
+  for (let off = 0; off < map.length; off += APP_WRITE_CHUNK) {
+    st = await appWriteChunkRetry(slot, pool.mapOffset + off, ts,
+      map.subarray(off, Math.min(off + APP_WRITE_CHUNK, map.length)));
+    if (st !== 0) throw new Error('map: ' + appStatusText(st));
+  }
+  st = await appErasePages(slot, ts);
+  // APP_ERR_SIZE right after a valid map: a firmware that knows no pool.
+  if (st === 5) throw new Error(t('appPoolOldFirmware'));
+  if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+  const total = parts.reduce((sum, [part]) => sum + part.length, 0);
+  let done = 0;
+  for (const [part, base] of parts) {
+    for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
+      const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
+      st = await appWriteChunkRetry(slot, base + off, ts, chunk);
+      if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
+      done += chunk.length;
+      await report(total ? done / total * 95 : 95);
+    }
+  }
+  st = await appWriteChunkRetry(slot, 0, ts, header);
+  if (st !== 0) throw new Error('header: ' + appStatusText(st));
+}
+
 // onProgress (optional): report progress to the caller (catalog card mini gauge)
 // instead of the shared progress bar under the tool.
 async function appInstallFlow({ onProgress } = {}) {
@@ -6151,10 +6561,25 @@ async function appInstallFlow({ onProgress } = {}) {
     log(t('appManagerScanBeforeInstall'), 'error');
     return;
   }
-  const slot = appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST;
+  const pool = appPool();
+  if (!appMatchImageToRadio(pool)) {
+    log(t(pool ? 'appPoolOldApp' : 'appPoolOnlyApp'), 'error');
+    return;
+  }
+  let poolPlan = null;
+  if (pool) {
+    poolPlan = appPoolPlan(appMeta.name, appMeta.pages);
+    if (poolPlan.errorKey) {
+      log(t(poolPlan.errorKey, ...(poolPlan.args || [])), 'error');
+      return;
+    }
+  }
+  const slot = poolPlan ? poolPlan.slot
+    : (appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST);
   if (!(slot >= APP_SLOT_FIRST && slot < appActiveSlotCount)) return;
-  if (!appMeta.slotKinds.includes(appSlotKind(slot))) {
-    log(t(appMeta.slotKind === 'super' ? appMissingSlotErrorKey('super') : 'appBadFile'), 'error');
+  if (!pool && !appMeta.slotKinds.includes(appSlotKind(slot))) {
+    log(t(appMeta.slotKind === 'super' ? appMissingSlotErrorKey('super') : 'appBadFile',
+      appSlotKindSize('super')), 'error');
     return;
   }
   // .app = header + code (codeSize bytes) + optional read-only assets. The code
@@ -6165,7 +6590,7 @@ async function appInstallFlow({ onProgress } = {}) {
   const assets = appImage.subarray(codeEnd);
   if (appMeta.codeSize === 0 || codeEnd > appImage.length ||
       assets.length !== appMeta.assetSize) { log(t('appBadFile'), 'error'); return; }
-  if (code.length > appSlotCodeMax(slot) || assets.length > APP_ASSET_MAX) {
+  if (!pool && (code.length > appSlotCodeMax(slot) || assets.length > APP_ASSET_MAX)) {
     log(t('appTooBig'), 'error'); return;
   }
   const total = code.length + assets.length;
@@ -6193,26 +6618,41 @@ async function appInstallFlow({ onProgress } = {}) {
       return;
     }
     const ts = dev.timestamp;
+    let st;
 
-    log(t('appErasing', appSlotLabel(slot)), 'info');
-    let st = await appErase(slot, ts);
-    if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+    if (pool) {
+      log(t('appInstalling', appSlotLabel(slot)), 'info');
+      // Code from logical 0x1000; assets in the header page, then past the code.
+      const codeSectors = Math.ceil(code.length / pool.sectorSize);
+      await appPoolWrite(slot, poolPlan.pages, [
+        [code, APP_IMG_OFFSET],
+        [assets.subarray(0, APP_ASSET_MAX), APP_ASSET_OFFSET],
+        [assets.subarray(APP_ASSET_MAX), (1 + codeSectors) * pool.sectorSize]
+      ], header, ts, async percent => {
+        if (reportProgress(percent)) await waitForProgressPaint();
+      });
+      appSlotPages.set(slot, poolPlan.pages);
+    } else {
+      log(t('appErasing', appSlotLabel(slot)), 'info');
+      st = await appErase(slot, ts);
+      if (st !== 0) throw new Error('erase: ' + appStatusText(st));
 
-    log(t('appInstalling', appSlotLabel(slot)), 'info');
-    let done = 0;
-    for (const [part, base] of [[code, APP_IMG_OFFSET], [assets, APP_ASSET_OFFSET]]) {
-      for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
-        const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
-        st = await appWriteChunkRetry(slot, base + off, ts, chunk);
-        if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
-        done += chunk.length;
-        const changed = reportProgress((done / total) * 95);
-        if (changed) await waitForProgressPaint();
+      log(t('appInstalling', appSlotLabel(slot)), 'info');
+      let done = 0;
+      for (const [part, base] of [[code, APP_IMG_OFFSET], [assets, APP_ASSET_OFFSET]]) {
+        for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
+          const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
+          st = await appWriteChunkRetry(slot, base + off, ts, chunk);
+          if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
+          done += chunk.length;
+          const changed = reportProgress((done / total) * 95);
+          if (changed) await waitForProgressPaint();
+        }
       }
+      // header last: it carries the committed flag, so a partial write never validates
+      st = await appWriteChunkRetry(slot, 0, ts, header);
+      if (st !== 0) throw new Error('header: ' + appStatusText(st));
     }
-    // header last: it carries the committed flag, so a partial write never validates
-    st = await appWriteChunkRetry(slot, 0, ts, header);
-    if (st !== 0) throw new Error('header: ' + appStatusText(st));
 
     reportProgress(97); await waitForProgressPaint();
     log(t('appVerifying', appSlotLabel(slot)), 'info');
@@ -6413,6 +6853,7 @@ function updateAppButtons() {
 
 function clearAppImage() {
   appImage = null;
+  appImageFixedSlot = null;
   appMeta = { name: '', version: '', codeSize: 0, assetSize: 0,
     apiMin: 0, flags: 0, slotKind: 'standard', slotKinds: ['standard'] };
   if (appFileName) { appFileName.setAttribute('data-i18n', 'fileNoFile'); appFileName.textContent = t('fileNoFile'); appFileName.classList.remove('has-file'); }
@@ -6424,8 +6865,12 @@ function clearAppImage() {
 
 function appMetaDescription() {
   const detected = t('appDetected', appMeta.name || '?', appMeta.version || '?',
-    (appMeta.codeSize / 1024).toFixed(1));
-  return appMeta.slotKinds[0] === 'super' ? `${detected} · ${t('appSuperBadge')}` : detected;
+    (appMeta.codeSize / 1024).toFixed(1)) +
+    (appMeta.pool ? ` · ${t('appSizeFlash', `${(1 + appMeta.pages) * 4} KB`)}`
+      // With fixed slots, the slot it takes (a fixed-slot app headed for the
+      // pool is converted, and sized, only when it is installed).
+      : (!appPool() ? ` · ${t('appSizeFlash', appSlotKindSize(appMeta.slotKinds[0]))}` : ''));
+  return detected;
 }
 
 function beginAppImageLoad(source) {
@@ -6440,6 +6885,31 @@ function beginAppImageLoad(source) {
   return seq;
 }
 
+// The loaded app as the radio takes it: a fixed-slot app converted for the app
+// pool (appConvertToPool), or back to its original bytes for fixed slots.
+// False when it cannot go to that radio.
+function appMatchImageToRadio(pool) {
+  let bytes = null;
+  if (!pool && appImageFixedSlot) {
+    bytes = appImageFixedSlot;
+  } else if (pool && !appMeta.pool) {
+    bytes = appConvertToPool(appImage);
+    if (!bytes) return false;
+    appImageFixedSlot = appImage;
+  } else {
+    return Boolean(pool) === Boolean(appMeta.pool);
+  }
+  const hdr = appParseHeader(bytes);
+  const plan = appImagePlan(hdr, bytes.length);
+  appImage = bytes;
+  if (!pool) appImageFixedSlot = null;
+  Object.assign(appMeta, { flags: hdr.flags, slotKind: plan.slotKind, slotKinds: plan.slotKinds,
+    pool: Boolean(plan.pool), pages: plan.pages || 0 });
+  if (appMetaEl) appMetaEl.textContent = appMetaDescription();
+  if (pool) log(t('appPoolConverted', appMeta.name), 'info');
+  return true;
+}
+
 function setAppImageBuffer(buf, name) {
   const bytes = new Uint8Array(buf);
   if (bytes.length <= APP_HDR_SIZE) { log(t('appBadFile'), 'error'); clearAppImage(); return false; }
@@ -6452,9 +6922,10 @@ function setAppImageBuffer(buf, name) {
     return false;
   }
   appImage = bytes;
+  appImageFixedSlot = null;
   appMeta = { name: hdr.name, version: hdr.version, codeSize: hdr.codeSize,
     assetSize: hdr.assetSize, apiMin: hdr.apiMin, flags: hdr.flags, slotKind: plan.slotKind,
-    slotKinds: plan.slotKinds };
+    slotKinds: plan.slotKinds, pool: Boolean(plan.pool), pages: plan.pages || 0 };
   if (appFileName) { appFileName.removeAttribute('data-i18n'); appFileName.textContent = name; appFileName.classList.add('has-file'); }
   if (appFileLabel) appFileLabel.classList.add('has-file');
   if (appMetaEl) appMetaEl.textContent = appMetaDescription();
@@ -6515,8 +6986,9 @@ async function installAppFromURL(url, catalogName = 'application.app', options =
   }
   const loaded = await loadAppFromURL(url, catalogName, options.sha256);
   if (!loaded) return false;
-  if (!appSelectFirstEmptySlot(appMeta.slotKinds)) {
-    log(t(appMissingSlotErrorKey(appMeta.slotKinds[appMeta.slotKinds.length - 1])), 'error');
+  if (!appPool() && !appSelectFirstEmptySlot(appMeta.slotKinds)) {
+    const missingKind = appMeta.slotKinds[appMeta.slotKinds.length - 1];
+    log(t(appMissingSlotErrorKey(missingKind), appSlotKindSize(missingKind)), 'error');
     return false;
   }
   await appInstallFlow(options);
@@ -6536,7 +7008,7 @@ async function updateAppFromURL(slot, url, catalogName = 'application.app', opti
   try {
     const loaded = await loadAppFromURL(url, catalogName, options.sha256);
     if (!loaded) return false;
-    if (!appMeta.slotKinds.includes(appSlotKind(slot))) {
+    if (!appPool() && !appMeta.slotKinds.includes(appSlotKind(slot))) {
       log(t('appSlotClassChanged'), 'error');
       return false;
     }
@@ -6565,7 +7037,7 @@ async function appUpdateFlow(slot) {
   try {
     const loaded = await loadAppFromURL(latest.url, latest.filename || `${latest.name}.app`, latest.sha256 || '');
     if (!loaded) return;
-    if (!appMeta.slotKinds.includes(appSlotKind(slot))) {
+    if (!appPool() && !appMeta.slotKinds.includes(appSlotKind(slot))) {
       log(t('appSlotClassChanged'), 'error');
       return;
     }
@@ -6651,7 +7123,7 @@ window.addEventListener('uvstudio:languagechange', () => {
   if (appsTableBody) appsTableBody.querySelectorAll('.app-act-delete').forEach(b => setTableActionIcon(b, 'delete', t('appDelete')));
   if (appImage && appMetaEl) appMetaEl.textContent = appMetaDescription();
   if (appTargetSelect) appTargetSelect.querySelectorAll('optgroup').forEach(group => {
-    group.label = t(group.dataset.slotKind === 'super' ? 'appSuperBadge' : 'appStandardBadge');
+    group.label = t('appSlotSizeGroup', appSlotKindSize(group.dataset.slotKind));
   });
   appUpdateManagerSummary();
   appRefreshUpdateIndicators();

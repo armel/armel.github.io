@@ -162,10 +162,10 @@ body {
     background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent-hover);
     flex: 0 0 auto;
 }
-.nav-item-labs {
+.nav-item-fusion {
     gap: 8px;
 }
-.nav-item-labs .tag {
+.nav-item-fusion .tag {
     margin-left: auto;
     margin-right: 0;
     font-size: 9px;
