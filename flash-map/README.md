@@ -9,32 +9,37 @@ selects either:
 
 The UV-K1 / UV-K5 V3 map keeps the coordinated Sonic 4K allocation. F4HWN
 stops at `0x1DDFFF`, and Sonic 4K owns `0x1DE000` through `0x1FFFFF`.
-Its 64 classic overlay-app slots of 8 KiB take `0x102000`–`0x181FFF`. From API
-level 5, 16 big slots of 16 KiB sit right below the firmware assets, at
-`0x18A000`–`0x1C9FFF` (slots 64 to 79, numbered downward as on the UV-K10
-Pro), above the two sectors reserved for the APRS log, `0x188000`–`0x189FFF`;
-`0x182000`–`0x187FFF` stays free.
+Overlay apps live in a pool of 192 pages of 4 KiB (768 KiB, 96 apps at most),
+as on the UV-K10 Pro: pages 0 to 127 at `0x102000`–`0x181FFF`, and pages 128
+to 191 right below the firmware assets, at `0x18A000`–`0x1C9FFF` (numbered
+downward), above the two sectors reserved for the APRS log,
+`0x188000`–`0x189FFF`; `0x182000`–`0x187FFF` stays free. Slot n is the app
+whose header is page n; the page map in that header lists the app's other
+pages, anywhere in the pool.
 
 The UV-K10 Pro map has no Sonic area. The blank end of its stock half reserves
-the offline GPS map at `0x160000`–`0x1FFFFF` (640 KiB, five zoom levels) and,
-right below it, 32 big overlay-app slots of 16 KiB at `0x0E0000`–`0x15FFFF`
-(numbered downward, so that the area can grow without moving an installed
-app; the APRS log below them would move). The firmware's APRS log takes the
-two sectors right below them, `0x0DE000`–`0x0DFFFF`. The calibration restore
-staging area takes `0x0B0000`–`0x0B1FFF` (the copy, then the recovery
-marker).
+the offline GPS map at `0x160000`–`0x1FFFFF` (640 KiB, five zoom levels).
+Overlay apps live in a pool of 384 pages of 4 KiB (1.5 MiB, 192 apps at most):
+pages 256 to 383 right below the GPS map at `0x0E0000`–`0x15FFFF` (numbered
+downward, so that the pool can grow without moving an installed app; the APRS
+log below it would move), and pages 0 to 255 at `0x2EC000`–`0x3EBFFF`. Slot n
+is the app whose header is page n; the page map in that header lists the
+app's other pages (code, assets past the header page, record log), anywhere
+in the pool. UV Studio picks the free pages; nothing is ever moved. The
+firmware's APRS log takes the two sectors right below the pool,
+`0x0DE000`–`0x0DFFFF`. The calibration restore staging area takes
+`0x0B0000`–`0x0B1FFF` (the copy, then the recovery marker).
 Its upper 2 MiB half is compacted instead of reproducing the UV-K1 gaps:
 
 - boot logo: `0x200000`–`0x200FFF`;
 - RX/TX log: `0x201000`–`0x208FFF`;
 - multiboot slots, config banks and state: `0x20A000`–`0x2EBFFF`;
-- 128 active overlay-app slots: `0x2EC000`–`0x3EBFFF` (1 MiB);
+- app pool, pages 0 to 255: `0x2EC000`–`0x3EBFFF` (1 MiB);
 - 5 firmware-asset areas: `0x3EC000`–`0x3FFFFF` (80 KiB).
 
-Only one 4 KiB alignment sector remains unused in the upper half. The UV-K10
-Pro exposes all 128 overlay slots of 8 KiB, and the firmware assets occupy the
-physical end of the Flash. These addresses are used by both the K10 firmware
-and UV Studio.
+Only one 4 KiB sector remains unused in the upper half, and the firmware
+assets occupy the physical end of the Flash. These addresses are used by both
+the K10 firmware and UV Studio.
 
 Open `index.html` directly, or serve the repository locally:
 
