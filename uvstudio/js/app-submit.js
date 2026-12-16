@@ -24,18 +24,41 @@
   // GitHub answers 414 above about 8 KiB of URL. Keep room for its sign-in
   // redirect, which carries the whole URL along.
   const URL_LIMIT = 7800;
-  // What the current firmware accepts. tools/firmware.json of the community
-  // repository holds the same limits for its submission check.
+  // What the firmwares accept, per app header version. tools/firmware.json of
+  // the community repository holds the same limits for its submission check.
+  // Header version 1: the fixed app slots of the firmwares up to v7.0.0, on
+  // every firmware (converted for the app pool). Header version 2: the app
+  // pool only, where a community app takes poolPagesMax pages of 4 KiB at most
+  // (32 KiB: its header page, code, assets past the header page, record log).
   const FIRMWARE = {
     abiMajor: 1,
-    apiLevel: 4,
     linkVma: 0x20000280,
-    codeMax: 4096,
-    assetMax: 3840,
-    caps: { FM: 0x01, SYSINFO: 0x08, BEAM2: 0x10, CFG_PROXY: 0x20, SERIAL: 0x40 }
+    caps: { FM: 0x01, SYSINFO: 0x08, BEAM2: 0x10, CFG_PROXY: 0x20, SERIAL: 0x40 },
+    headers: {
+      1: { apiLevel: 4, codeMax: 4096, assetMax: 3840 },
+      2: { apiLevel: 6, poolPagesMax: 8 }
+    }
   };
   const APP_MAGIC = 0x31504146; // "FAP1"
   const APP_HDR_SIZE = 64;
+  // The app format (App/apps/app_overlay.h), the same on every radio.
+  const SECTOR = 0x1000;
+  const OVERLAY_MAX = 0x1000;          // code copied into the overlay RAM
+  const HEADER_ASSET_MAX = 0xF00;      // assets kept in the header page
+  const MAP_MAX = 64;                  // pool pages past the header page
+  const FLAG_COMMITTED = 0x0001;
+  const FLAG_SAVE_SCREEN = 0x0008;
+  const FLAG_LOG_MASK = 0x00F0;        // record log sectors (header version 2)
+  const FLAG_PAGED = 0x1000;           // header version 2: a root and leaves
+  const FLAG_SILENT_SERVICE = 0x4000;  // resident one-shot job: official apps only
+  const FLAGS_ALLOWED = { 1: 0x0F0F, 2: 0x1FFF };
+  const API_LEAVES = 5;
+  const LEAF_MAGIC = 0x32564C46;       // "FLV2"
+  const LEAF_DIR_SIZE = 20;
+  const LEAF_SIZE = 12;
+  const LEAF_MAX = 64;
+  const SCREEN_SAVE_LEN = 1024;
+  const VERSION = /^v?\d+(?:\.\d+)*(?:[-_]?[a-z][0-9a-z.-]*)?$/i;
   const SCREEN_BYTES = 1024;
   const DESCRIPTION_MAX = 140;
   const AUTHOR_PREFERENCE = 'uvstudio.submitAuthor';
@@ -71,39 +94,95 @@
     return text;
   }
 
-  // The checks of the radio's loader (app_read_validated_header) and of the
-  // installer. { app, error }: error is [i18n key, ...values] or null.
+  // The 4 KiB pages an app takes in the app pool, its header page included
+  // (app_overlay.c app_launch; flash.js appPoolNeeds).
+  function poolPages(codeSize, assetSize, flags) {
+    const sectors = bytes => Math.ceil(Math.max(0, bytes) / SECTOR);
+    return 1 + sectors(codeSize) + sectors(assetSize - HEADER_ASSET_MAX) + ((flags & FLAG_LOG_MASK) >> 4);
+  }
+
+  // What app_leaf_open and leaf_load would refuse in the code area of a
+  // paged app: null when it checks out, else the damaged part.
+  function leafProblem(code, entry) {
+    if (code.length < LEAF_DIR_SIZE) return 'leaf directory';
+    const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
+    const rootCrc = view.getUint32(4, true);
+    const rootOff = view.getUint16(8, true);
+    const rootSize = view.getUint16(10, true);
+    const winOff = view.getUint16(12, true);
+    const winSize = view.getUint16(14, true);
+    const count = code[16];
+    if (view.getUint32(0, true) !== LEAF_MAGIC || count > LEAF_MAX) return 'leaf directory';
+    if (rootOff < LEAF_DIR_SIZE + count * LEAF_SIZE || rootSize < 2 || rootOff + rootSize > code.length ||
+        entry > rootSize - 2 || winOff < rootSize || winOff > OVERLAY_MAX ||
+        winSize > OVERLAY_MAX - winOff || ((winOff | winSize) & 3)) return 'leaf directory';
+    if (crc32(code.subarray(rootOff, rootOff + rootSize)) !== rootCrc) return 'root CRC';
+    for (let n = 0; n < count; n++) {
+      const at = LEAF_DIR_SIZE + n * LEAF_SIZE;
+      const off = view.getUint32(at, true);
+      const size = view.getUint16(at + 4, true);
+      if (size > winSize || off + size > code.length) return 'leaf directory';
+      if (crc32(code.subarray(off, off + size)) !== view.getUint32(at + 8, true)) return 'leaf CRC';
+    }
+    return null;
+  }
+
+  // The checks of the radio's loader (app_read_validated_header,
+  // app_leaf_open), of the installer and of the community catalog.
+  // { app, error }: error is [i18n key, ...values] or null.
   function checkApp(bytes, fw = FIRMWARE) {
     const refuse = (...error) => ({ app: null, error });
     if (!(bytes instanceof Uint8Array) || bytes.length < APP_HDR_SIZE) return refuse('appSubmitNotApp');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (view.getUint32(0, true) !== APP_MAGIC || view.getUint16(4, true) !== 1) return refuse('appSubmitNotApp');
+    const hdr = view.getUint16(4, true);
+    const limits = fw.headers[hdr];
+    if (view.getUint32(0, true) !== APP_MAGIC || !limits) return refuse('appSubmitNotApp');
     const codeSize = view.getUint32(8, true);
     const entry = view.getUint16(16, true);
+    const flags = view.getUint16(18, true);
     const assetSize = view.getUint16(60, true);
+    const paged = hdr >= 2 && Boolean(flags & FLAG_PAGED);
     const app = {
       name: headerText(bytes, 20),
       version: headerText(bytes, 36),
       api: bytes[7],
       caps: view.getUint32(56, true),
       codeSize,
-      assetSize
+      assetSize,
+      hdr,
+      flags,
+      pages: poolPages(codeSize, assetSize, flags)
     };
     app.id = app.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     const known = Object.values(fw.caps).reduce((all, bit) => all | bit, 0);
     const unknown = (app.caps & ~known) >>> 0;
     if (bytes[6] !== fw.abiMajor) return refuse('appSubmitAbi', bytes[6]);
-    if (app.api < 1 || app.api > fw.apiLevel) return refuse('appSubmitTooNew', app.api, fw.apiLevel);
+    if (app.api < 1 || app.api > limits.apiLevel) return refuse('appSubmitTooNew', app.api, limits.apiLevel);
     if (unknown) return refuse('appSubmitCaps', unknown.toString(16).toUpperCase());
+    if (flags & FLAG_SILENT_SERVICE) return refuse('appSubmitSilentService');
     const damaged = detail => refuse('appSubmitDamaged', detail);
     if (!app.version || !app.id) return damaged('name, version');
+    // A version UV Studio can compare (app-catalog.js compareAppVersions),
+    // or its updates would never show as such.
+    if (!VERSION.test(app.version.trim())) return damaged('version');
     if (view.getUint32(52, true) !== fw.linkVma) return damaged('link address');
-    if (codeSize < 2 || codeSize > fw.codeMax) return damaged('code size');
+    if (!(flags & FLAG_COMMITTED) || (flags & ~FLAGS_ALLOWED[hdr])) return damaged('flags');
+    if (paged && app.api < API_LEAVES) return damaged('API level of a paged app');
+    const codeMax = limits.codeMax || (paged ? MAP_MAX * SECTOR : OVERLAY_MAX);
+    if (codeSize < 2 || codeSize > codeMax) return damaged('code size');
     if ((entry & 1) || entry > codeSize - 2) return damaged('entry point');
-    if (assetSize > fw.assetMax) return damaged('asset size');
+    if (assetSize > (limits.assetMax ?? 0xFFFF)) return damaged('asset size');
+    if ((flags & FLAG_SAVE_SCREEN) && (assetSize < SCREEN_SAVE_LEN || assetSize > HEADER_ASSET_MAX)) {
+      return damaged('saved screen');
+    }
+    if (limits.poolPagesMax && app.pages > limits.poolPagesMax) {
+      return refuse('appSubmitTooBig', app.pages * 4, limits.poolPagesMax * 4);
+    }
     if (bytes.length !== APP_HDR_SIZE + codeSize + assetSize) return damaged('file size');
     const code = bytes.subarray(APP_HDR_SIZE, APP_HDR_SIZE + codeSize);
     if (crc32(code) !== view.getUint32(12, true)) return damaged('code CRC');
+    const leaves = paged ? leafProblem(code, entry) : null;
+    if (leaves) return damaged(leaves);
     if ((crc32(bytes.subarray(APP_HDR_SIZE + codeSize)) & 0xFFFF) !== view.getUint16(62, true)) return damaged('asset CRC');
     return { app, error: null };
   }
@@ -318,7 +397,10 @@
         Object.assign(state, {
           app,
           appPayload: payload,
-          appMessage: error || ['appSubmitAppOk', app.name, app.version, app.api]
+          // A header version 2 app is for the firmwares with the app pool only.
+          appMessage: error || (app.hdr >= 2
+            ? ['appSubmitAppOkPool', app.name, app.version, app.api, app.pages * 4]
+            : ['appSubmitAppOk', app.name, app.version, app.api])
         });
       }
       refresh();
@@ -423,6 +505,7 @@
     encodePayload,
     issueLink,
     FIRMWARE,
+    poolPages,
     URL_LIMIT
   };
 });

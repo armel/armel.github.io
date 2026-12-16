@@ -423,33 +423,71 @@
     return ((flags & 0x00F0) >> 4) * 4;
   }
 
+  // One installable version of a community entry: the entry itself, or the
+  // header version 1 version it keeps for the firmwares without the app pool
+  // ("legacy"). Null when malformed. An entry without "hdr" predates header
+  // version 2: it is a version 1 app.
+  function communityVariant(id, name, variant, hdrRequired = 0) {
+    const text = value => (typeof value === 'string' ? value : '');
+    const hdr = variant?.hdr === undefined ? 1 : variant.hdr;
+    if (!variant || (hdr !== 1 && hdr !== 2) || (hdrRequired && hdr !== hdrRequired) || !text(variant.version) ||
+        !/^[0-9a-f]{64}$/.test(text(variant.sha256)) ||
+        !new RegExp(`^apps/${id}/[\\w.-]+/[A-Za-z0-9]+\\.app$`).test(text(variant.file))) return null;
+    const flags = Number.isInteger(variant.flags) ? variant.flags : 0;
+    return {
+      name: variant.file.split('/').pop(),
+      url: `${COMMUNITY_ROOT}/${variant.file}`,
+      size: variant.size,
+      sha256: variant.sha256,
+      metadata: { name, version: variant.version, codeSize: variant.codeSize,
+        assetSize: variant.assetSize, flags, hdrVersion: hdr,
+        apiMin: Number.isInteger(variant.api) ? variant.api : 0,
+        slotKind: appSlotKindForCodeSize(variant.codeSize),
+        slotKinds: appSlotKindsFor(variant.codeSize, flags) }
+    };
+  }
+
   // The cards of a community manifest, entry by entry: a malformed entry is
-  // left out, and an official app id is never taken over.
+  // left out, and an official app id is never taken over. Each card carries
+  // its installable versions (variants), newest first; it shows the first one
+  // until the radio is known (communityAppFor).
   function listCommunityApps(manifest) {
     const entries = manifest && manifest.format === 1 && Array.isArray(manifest.apps) ? manifest.apps : [];
     const text = value => (typeof value === 'string' ? value : '');
     return entries
       .filter(entry => entry && /^[a-z0-9]+$/.test(text(entry.id)) && !isOfficialApp(entry.id) &&
-        text(entry.name) && text(entry.version) && /^[0-9a-f]{64}$/.test(text(entry.sha256)) &&
-        new RegExp(`^apps/${entry.id}/[\\w.-]+/[A-Za-z0-9]+\\.app$`).test(text(entry.file)))
-      .map(entry => ({
-        id: entry.id,
-        name: entry.file.split('/').pop(),
-        label: entry.name,
-        url: `${COMMUNITY_ROOT}/${entry.file}`,
-        size: entry.size,
-        category: COMMUNITY_CATEGORIES.has(entry.category) ? entry.category : 'other',
-        description: text(entry.description),
-        descriptionKey: '',   // shown as its author wrote it
-        author: text(entry.author),
-        source: /^https:\/\/\S+$/.test(text(entry.source)) ? entry.source : '',
-        sha256: entry.sha256,
-        screen: text(entry.screen),
-        community: true,
-        metadata: { name: entry.name, version: entry.version, codeSize: entry.codeSize,
-          assetSize: entry.assetSize, slotKind: appSlotKindForCodeSize(entry.codeSize) }
-      }))
+        text(entry.name) && communityVariant(entry.id, entry.name, entry))
+      .map(entry => {
+        const variants = [communityVariant(entry.id, entry.name, entry),
+          communityVariant(entry.id, entry.name, entry.legacy, 1)].filter(Boolean);
+        return {
+          id: entry.id,
+          ...variants[0],
+          label: entry.name,
+          category: COMMUNITY_CATEGORIES.has(entry.category) ? entry.category : 'other',
+          description: text(entry.description),
+          descriptionKey: '',   // shown as its author wrote it
+          author: text(entry.author),
+          source: /^https:\/\/\S+$/.test(text(entry.source)) ? entry.source : '',
+          screen: text(entry.screen),
+          community: true,
+          variants
+        };
+      })
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }
+
+  // The community app as the radio takes it: its newest version that runs
+  // there. With the app pool, any header version (a version 1 one is
+  // converted at install), up to the pool firmware's API level; with the
+  // fixed slots, header version 1 only, never converted. Null when it has
+  // none for that radio. storage: null while the radio is unknown (the newest
+  // version is shown), else { pool, apiLevel } (apiLevel 0: not known).
+  function communityAppFor(app, storage) {
+    if (!storage) return app;
+    const variant = app.variants.find(item => (storage.pool || item.metadata.hdrVersion === 1) &&
+      !(storage.apiLevel && item.metadata.apiMin > storage.apiLevel));
+    return variant ? { ...app, ...variant } : null;
   }
 
   // A community app's screen joins the catalog screens, by its id.
@@ -502,29 +540,30 @@
     return 0;
   }
 
+  // The order of app versions: numbers, then an optional pre-release suffix,
+  // a release coming after its pre-releases (1.0-rc1 < 1.0 = 1.0.0 < 1.0.1).
+  // The same rule as flash.js appCompareVersions and the community repository's
+  // check (tools/check_submission.py compare_versions), so that a version the
+  // community publishes as newer shows as an update. -1, 0 or 1; null when
+  // either is not a version.
+  function appVersionParts(value) {
+    const match = String(value || '').trim().match(/^v?(\d+(?:\.\d+)*)(?:[-_]?([a-z][0-9a-z.-]*))?$/i);
+    return match ? { numbers: match[1].split('.').map(Number), suffix: (match[2] || '').toLowerCase() } : null;
+  }
+
   function compareAppVersions(current, available) {
-    const parse = value => String(value || '')
-      .replace(/^v/i, '')
-      .split(/[.-]/)
-      .map(part => {
-        const match = part.match(/^(\d+)(.*)$/);
-        return match ? { number: Number(match[1]), suffix: match[2] } : { number: 0, suffix: part };
-      });
-    if (!current || !available) return null;
-    const left = parse(current);
-    const right = parse(available);
-    const length = Math.max(left.length, right.length);
-    for (let index = 0; index < length; index++) {
-      const a = left[index] || { number: 0, suffix: '' };
-      const b = right[index] || { number: 0, suffix: '' };
-      if (a.number !== b.number) return a.number < b.number ? -1 : 1;
-      if (a.suffix !== b.suffix) {
-        if (!a.suffix) return 1;
-        if (!b.suffix) return -1;
-        return a.suffix.localeCompare(b.suffix, undefined, { numeric: true });
-      }
+    const a = appVersionParts(current);
+    const b = appVersionParts(available);
+    if (!a || !b) return null;
+    const length = Math.max(a.numbers.length, b.numbers.length);
+    for (let i = 0; i < length; i++) {
+      const delta = (a.numbers[i] || 0) - (b.numbers[i] || 0);
+      if (delta) return Math.sign(delta);
     }
-    return 0;
+    if (a.suffix === b.suffix) return 0;
+    if (!a.suffix) return 1;
+    if (!b.suffix) return -1;
+    return Math.sign(a.suffix.localeCompare(b.suffix, undefined, { numeric: true }));
   }
 
   function catalogAppState(installed, available) {
@@ -683,6 +722,9 @@
     let communityNotice = null;     // [key, ...values] above the community cards
     let communityResolve = null;
     let communityFocusOrigin = null;
+    // The app storage of the radio last read, null before any: { pool }. It
+    // stays through a refresh, so that the cards do not come and go meanwhile.
+    let communityStorage = null;
 
     // The two card lists, drawn by the same code: the official apps of the
     // chosen firmware (Catalog tab) and the community's (Community tab).
@@ -704,7 +746,7 @@
       empty: document.getElementById('appCommunityEmpty'),
       countKey: 'appCommunityResultCount',   // not sorted by firmware: no "compatible"
       category: 'all',
-      apps: () => listedCommunityApps()
+      apps: () => shownCommunityApps()
     };
     const views = [officialView, communityView];
 
@@ -846,11 +888,23 @@
     // 5-minute cache that no request can bypass, so an app removed meanwhile
     // may still be listed: once its file is found gone, its card goes too.
     function listedCommunityApps() {
-      return communityGone.size ? communityApps.filter(app => !communityGone.has(app.url)) : communityApps;
+      return communityGone.size
+        ? communityApps.filter(app => !app.variants.some(variant => communityGone.has(variant.url)))
+        : communityApps;
+    }
+
+    // The community apps the radio last read can run, each as it takes it
+    // (communityAppFor): on a firmware without the app pool, the header
+    // version 1 ones only, never converted. All of them until a radio is read;
+    // the others are counted in a notice.
+    function shownCommunityApps() {
+      return listedCommunityApps().map(app => communityAppFor(app, communityStorage)).filter(Boolean);
     }
 
     function applyCommunityState() {
-      const listed = listedCommunityApps();
+      const listed = shownCommunityApps();
+      const hidden = listedCommunityApps().length - listed.length;
+      const hiddenKey = communityStorage?.pool ? 'appCommunityNotForRadio' : 'appCommunityNeedsPool';
       const hasApps = listed.length > 0;
       [communityView.search?.closest('label'), communityView.filters, communitySummaryEl].forEach(element => {
         if (element) element.hidden = !hasApps;
@@ -858,13 +912,14 @@
       if (communityNoneEl) {
         const key = communityState === 'failed' ? 'appCommunityUnavailable'
           : (communityState === 'loaded' ? 'appCommunityNone' : 'appCommunityLoading');
-        communityNoneEl.hidden = hasApps;
+        communityNoneEl.hidden = hasApps || hidden > 0;
         communityNoneEl.dataset.i18n = key;
         communityNoneEl.textContent = t(key);
       }
       if (communityNoticeEl) {
-        communityNoticeEl.hidden = !communityNotice;
-        communityNoticeEl.textContent = communityNotice ? t(...communityNotice) : '';
+        const notice = communityNotice || (hidden > 0 ? [hiddenKey] : null);
+        communityNoticeEl.hidden = !notice;
+        communityNoticeEl.textContent = notice ? t(...notice) : '';
       }
       const tabCount = document.getElementById('appCommunityTabCount');
       if (tabCount) tabCount.textContent = communityState === 'loaded' ? String(listed.length) : '—';
@@ -873,7 +928,7 @@
     function publishCommunity() {
       window.dispatchEvent(new CustomEvent('uvstudio:appcommunity', {
         detail: {
-          apps: listedCommunityApps().map(app => ({
+          apps: shownCommunityApps().map(app => ({
             name: app.metadata.name,
             version: app.metadata.version,
             url: app.url,
@@ -1692,6 +1747,12 @@
       installedApps = new Map(apps
         .filter(app => app && Number.isInteger(app.slot) && app.name)
         .map(app => [appCatalogId(app.name), app]));
+      const storage = { pool: Boolean(inventoryPool), apiLevel: Number(inventoryPool?.apiLevel || 0) };
+      if (inventoryReady && (storage.pool !== communityStorage?.pool || storage.apiLevel !== communityStorage?.apiLevel)) {
+        communityStorage = storage;
+        // The Installed tab's update offers follow: the version this radio takes.
+        if (communityState === 'loaded') publishCommunity();
+      }
       renderCatalogCards();
     });
 
@@ -1758,6 +1819,7 @@
     APP_SCREEN_WIDTH,
     APP_SCREEN_HEIGHT,
     isOfficialApp,
+    communityAppFor,
     COMMUNITY_MANIFEST_URL,
     listCommunityApps,
     catalogAppState,

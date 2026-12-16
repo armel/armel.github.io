@@ -2,6 +2,9 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const catalog = require('../js/app-catalog.js');
 
@@ -342,10 +345,28 @@ test('derives catalog actions from the installed and available versions', () => 
   );
 });
 
+// The order of app versions, shared by the catalog cards, the Installed tab
+// (flash.js appCompareVersions) and the community check (fusion-community
+// tools/check_submission.py compare_versions, tested on the same table).
+const VERSION_ORDER = [
+  ['1.9', '1.10', -1], ['v0.7', '0.7.1', -1], ['1.0', '1.0.0', 0], ['1.0-rc1', '1.0', -1],
+  ['1.0-rc2', '1.0-rc10', -1], ['1.0_beta', '1.0-alpha', 1], ['2.0', '1.9.9', 1], ['1.0', 'release', null]
+];
+
 test('compares app versions numerically and treats a release as newer than its prerelease', () => {
   assert.equal(catalog.compareAppVersions('0.9', '0.10'), -1);
   assert.equal(catalog.compareAppVersions('1.0-rc1', '1.0'), -1);
   assert.equal(catalog.compareAppVersions('1.0', '1.0.0'), 0);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'flash.js'), 'utf8');
+  const start = source.indexOf('function appVersionParts');
+  const context = {};
+  vm.runInNewContext(`${source.slice(start, source.indexOf('\n\nfunction appCatalogKey', start))};
+    this.compare = appCompareVersions;`, context);
+  VERSION_ORDER.forEach(([a, b, expected]) => {
+    assert.equal(catalog.compareAppVersions(a, b), expected, `catalog ${a} ${b}`);
+    const flash = context.compare(a, b);
+    assert.equal(flash === null ? null : Math.sign(flash), expected, `flash.js ${a} ${b}`);
+  });
 });
 
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
@@ -418,12 +439,65 @@ test('lists the community apps of apps.json, never in place of an official one',
     url: 'https://raw.githubusercontent.com/armel/fusion-community/main/apps/skywatch/1.2/SkyWatch.app',
     size: 1500, category: 'tools', description: 'Track satellite passes.', descriptionKey: '', author: 'F4XYZ',
     source: 'https://github.com/f4xyz/skywatch', sha256: 'a'.repeat(64), screen: undefined, community: true,
-    metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236,
-      slotKind: 'standard' }
+    metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236, flags: 0, hdrVersion: 1,
+      apiMin: 0, slotKind: 'standard', slotKinds: ['standard'] },
+    variants: sky.variants
   });
+  assert.equal(sky.variants.length, 1);
   // The installed copy of a community app is found by the same id.
   assert.equal(catalog.appCatalogId(sky.name), sky.id);
   assert.equal(catalog.catalogAppState({ version: '1.1' }, sky.metadata), 'update');
   assert.deepEqual(catalog.listCommunityApps({ format: 2, apps: [entry('skywatch')] }), []);
   assert.deepEqual(catalog.listCommunityApps(null), []);
+});
+
+test('gives each radio the community version it takes, a header version 1 one without the app pool', () => {
+  const file = (id, version, name) => `apps/${id}/${version}/${name}.app`;
+  const base = { name: 'Sky Watch', category: 'tools', author: 'F4XYZ', description: 'Track satellite passes.',
+    size: 1500, codeSize: 1200, assetSize: 236, sha256: 'b'.repeat(64) };
+  const [plain, legacy, poolOnly] = catalog.listCommunityApps({ format: 1, apps: [
+    { ...base, id: 'alpha', name: 'Alpha', version: '1.0', file: file('alpha', '1.0', 'Alpha') },
+    { ...base, id: 'beta', name: 'Beta', version: '2.0', file: file('beta', '2.0', 'Beta'), hdr: 2, flags: 0x1021,
+      codeSize: 9000,
+      legacy: { version: '1.4', file: file('beta', '1.4', 'Beta'), size: 1500, codeSize: 1200, assetSize: 236,
+        sha256: 'c'.repeat(64), hdr: 1, flags: 1 } },
+    { ...base, id: 'gamma', name: 'Gamma', version: '1.0', file: file('gamma', '1.0', 'Gamma'), hdr: 2,
+      legacy: { version: '0.9', file: '../evil.app', sha256: 'c'.repeat(64) } }   // a malformed legacy is dropped
+  ] });
+  assert.deepEqual([plain, legacy, poolOnly].map(app => app.variants.length), [1, 2, 1]);
+  // Radio unknown: the newest version of each.
+  assert.equal(catalog.communityAppFor(legacy, null).metadata.version, '2.0');
+  // The app pool: the newest version, whatever its header.
+  const pool = { pool: true };
+  assert.deepEqual([plain, legacy, poolOnly].map(app => catalog.communityAppFor(app, pool).metadata.version),
+    ['1.0', '2.0', '1.0']);
+  assert.equal(catalog.communityAppFor(legacy, pool).metadata.hdrVersion, 2);
+  assert.equal(catalog.appPoolPagesAsInstalled(catalog.communityAppFor(legacy, pool).metadata), 1 + 3 + 2);
+  // Fixed slots: header version 1 only, the kept one for an app gone to version 2.
+  const fixed = { pool: false };
+  assert.equal(catalog.communityAppFor(plain, fixed).url, plain.url);
+  const kept = catalog.communityAppFor(legacy, fixed);
+  assert.deepEqual([kept.metadata.version, kept.metadata.hdrVersion, kept.sha256, kept.name],
+    ['1.4', 1, 'c'.repeat(64), 'Beta.app']);
+  assert.equal(kept.url, 'https://raw.githubusercontent.com/armel/fusion-community/main/apps/beta/1.4/Beta.app');
+  assert.equal(kept.label, 'Beta');
+  assert.equal(catalog.communityAppFor(poolOnly, fixed), null);
+});
+
+test('gives a radio the newest community version its firmware API level runs', () => {
+  // Version 1.0 (header version 1, API 4), then 2.0 (header version 2, API 6).
+  const [app] = catalog.listCommunityApps({ format: 1, apps: [{
+    id: 'delta', name: 'Delta', version: '2.0', file: 'apps/delta/2.0/Delta.app', size: 9000, codeSize: 8000,
+    assetSize: 0, sha256: 'd'.repeat(64), api: 6, hdr: 2, flags: 0x1001, category: 'radio', author: 'F4XYZ',
+    description: 'Something.',
+    legacy: { version: '1.0', file: 'apps/delta/1.0/Delta.app', size: 4000, codeSize: 3900, assetSize: 0,
+      sha256: 'e'.repeat(64), api: 4, hdr: 1, flags: 1 }
+  }] });
+  const version = storage => catalog.communityAppFor(app, storage)?.metadata.version || null;
+  assert.equal(version({ pool: true, apiLevel: 6 }), '2.0');    // UV-K10 Pro
+  assert.equal(version({ pool: true, apiLevel: 5 }), '1.0');    // a pool firmware of API level 5
+  assert.equal(version({ pool: true, apiLevel: 0 }), '2.0');    // level unknown: the radio decides
+  assert.equal(version({ pool: false, apiLevel: 0 }), '1.0');   // fixed slots
+  app.variants.pop();   // without its version 1 app, nothing runs on the UV-K1
+  assert.equal(version({ pool: true, apiLevel: 5 }), null);
 });

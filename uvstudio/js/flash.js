@@ -5301,7 +5301,7 @@ function appUpdatePoolSummary(pool, installed) {
       superRegion: true,
       pool: ready ? { freePages: usage.free, totalPages: pool.pages,
         freeSlots: usage.freeSlots, slots: pool.slots, sectorSize: pool.sectorSize,
-        mapMax: pool.mapMax } : null,
+        mapMax: pool.mapMax, apiLevel: pool.apiLevel || 0 } : null,
       profileId: appStorageProfile?.id || '', apps }
   }));
 }
@@ -5697,12 +5697,22 @@ async function appsProbe(fw) {
   const previousPoolFirmware = appPoolFirmware;
   appPoolFirmware = '';
   if (poolLayout) {
+    // Three answers: the slot (the pool), APP_ERR_SLOT (fixed slots), or
+    // none, twice. Without an answer the storage is unknown: stop there,
+    // before anything is written, rather than take the pool for fixed slots.
     let poolProbe = null;
-    try { poolProbe = await appInfo(poolLayout.slots - 1, 1500); }
-    catch (error) {
-      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    for (let attempt = 0; attempt < 2 && !poolProbe; attempt++) {
+      try { poolProbe = await appInfo(poolLayout.slots - 1, 1500); }
+      catch (error) {
+        if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+        await sleep(150);
+      }
     }
-    if (poolProbe && poolProbe.status !== 1) {
+    if (!poolProbe) {
+      log(t('appPoolProbeFailed'), 'error');
+      return null;
+    }
+    if (poolProbe.status !== 1) {
       appPoolFirmware = profile.id;
     } else if (!poolLayout.optional) {
       log(t('appPoolOldFirmware'), 'error');

@@ -10,13 +10,18 @@
     // map in its header lists the further pages it takes (code, assets past
     // the header page, record log), which UV Studio picks among the free ones.
     // The single region below only gives the header pages' addresses.
+    // apiLevel: APP_API_LEVEL of the firmwares with the pool (App/apps/app_api.h),
+    // which the radio does not report: an app that needs more is refused at
+    // launch, so the Community tab offers another version of it, or none.
+    // Raise it with the firmware.
     const k10AppPool = Object.freeze({
         pages: 384,
         slots: 192,
         sectorSize: 0x001000,
         mapOffset: 0x064,
         mapMax: 64,
-        hdrVersion: 2
+        hdrVersion: 2,
+        apiLevel: 6
     });
     // UV-K1 / UV-K5 V3 firmware with the app pool (header version 2): 192
     // pages of 4 KiB, 0..127 upward from 0x102000 (the former classic slots),
@@ -32,6 +37,7 @@
         mapOffset: 0x064,
         mapMax: 64,
         hdrVersion: 2,
+        apiLevel: 6,
         optional: true,
         slotRegions: Object.freeze([
             Object.freeze({
