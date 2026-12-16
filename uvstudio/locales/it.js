@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.it = {
   "appDescription_aprstx": "Trasmette beacon APRS dalla radio.",
   "appDescription_atisdscrx": "Riceve le chiamate DSC marittime sul canale 70: soccorso, urgenza, mittente e posizione.",
   "appDescription_atisrx": "Identifica le imbarcazioni fluviali tramite il segnale ATIS.",
+  "appDescription_badapple": "Riproduce l’intero video in ombre cinesi Bad Apple!! a 15 fps su tutto lo schermo 128 x 64.",
   "appDescription_beacon": "Trasmette un beacon radio configurabile.",
   "appDescription_beam": "Trasferisce un canale tra radio compatibili.",
   "appDescription_breakout": "Versione compatta del classico gioco arcade.",

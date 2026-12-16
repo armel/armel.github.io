@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appDescription_aprstx": "从电台发送 APRS 信标。",
   "appDescription_atisdscrx": "接收 70 频道的海事 DSC（数字选择性呼叫）呼叫：遇险、紧急、发送方及位置。",
   "appDescription_atisrx": "通过 ATIS 信号识别内河船舶。",
+  "appDescription_badapple": "以 15 帧/秒在整个 128 x 64 屏幕上播放完整的 Bad Apple!! 剪影视频。",
   "appDescription_beacon": "发送可配置的无线电信标。",
   "appDescription_beam": "在兼容电台之间传输信道。",
   "appDescription_breakout": "经典街机游戏的精简版本。",

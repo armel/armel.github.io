@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appDescription_aprstx": "Verzendt APRS-bakens vanaf de radio.",
   "appDescription_atisdscrx": "Ontvangt maritieme DSC-oproepen op kanaal 70: nood, urgentie, afzender en positie.",
   "appDescription_atisrx": "Herkent binnenvaartschepen aan hun ATIS-signaal.",
+  "appDescription_badapple": "Speelt de volledige schaduwvideo Bad Apple!! af met 15 fps op het hele 128 x 64-scherm.",
   "appDescription_beacon": "Verzendt een configureerbaar radiobaken.",
   "appDescription_beam": "Draagt een kanaal over tussen compatibele radio’s.",
   "appDescription_breakout": "Compacte versie van het klassieke arcadespel.",

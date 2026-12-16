@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.fr = {
   "appDescription_aprstx": "Émission de balises APRS depuis la radio.",
   "appDescription_atisdscrx": "Réception des appels ASN (DSC) marins du canal 70 : détresse, urgence, émetteur et position.",
   "appDescription_atisrx": "Identification des bateaux fluviaux par leur signal ATIS.",
+  "appDescription_badapple": "Toute la vidéo en ombres chinoises Bad Apple!!, à 15 fps sur tout l’écran 128 x 64.",
   "appDescription_beacon": "Émission d’une balise radio configurable.",
   "appDescription_beam": "Transfert d’un canal entre radios compatibles.",
   "appDescription_breakout": "Une version compacte du jeu d’arcade classique.",

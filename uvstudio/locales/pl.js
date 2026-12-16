@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "appDescription_aprstx": "Nadaje beacony APRS z radia.",
   "appDescription_atisdscrx": "Odbiera morskie wywołania DSC na kanale 70: niebezpieczeństwo, pilność, nadawca i pozycja.",
   "appDescription_atisrx": "Identyfikuje jednostki śródlądowe na podstawie sygnału ATIS.",
+  "appDescription_badapple": "Odtwarza cały film z teatrem cieni Bad Apple!! w 15 kl./s na całym ekranie 128 x 64.",
   "appDescription_beacon": "Nadaje konfigurowalny beacon radiowy.",
   "appDescription_beam": "Przenosi kanał między zgodnymi radiami.",
   "appDescription_breakout": "Kompaktowa wersja klasycznej gry zręcznościowej.",

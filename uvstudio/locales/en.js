@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.en = {
   "appDescription_aprstx": "Transmit APRS beacons from the radio.",
   "appDescription_atisdscrx": "Receive marine DSC calls on channel 70: distress, urgency, sender and position.",
   "appDescription_atisrx": "Identify inland-waterway boats from their ATIS signal.",
+  "appDescription_badapple": "The whole Bad Apple!! shadow-art video at 15 fps on the full 128 x 64 screen.",
   "appDescription_beacon": "Send a configurable radio beacon.",
   "appDescription_beam": "Transfer a channel between compatible radios.",
   "appDescription_breakout": "A compact version of the classic arcade game.",

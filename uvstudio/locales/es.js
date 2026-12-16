@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.es = {
   "appDescription_aprstx": "Transmite balizas APRS desde la radio.",
   "appDescription_atisdscrx": "Recibe las llamadas LSD (DSC) marítimas del canal 70: socorro, urgencia, emisor y posición.",
   "appDescription_atisrx": "Identifica embarcaciones fluviales mediante su señal ATIS.",
+  "appDescription_badapple": "Reproduce el vídeo completo de sombras Bad Apple!! a 15 fps en toda la pantalla de 128 x 64.",
   "appDescription_beacon": "Transmite una baliza de radio configurable.",
   "appDescription_beam": "Transfiere un canal entre radios compatibles.",
   "appDescription_breakout": "Versión compacta del clásico juego arcade.",

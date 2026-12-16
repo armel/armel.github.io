@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.ru = {
   "appDescription_aprstx": "Передаёт маяки APRS с радиостанции.",
   "appDescription_atisdscrx": "Принимает морские вызовы ЦИВ (DSC) на 70-м канале: бедствие, срочность, отправитель и позиция.",
   "appDescription_atisrx": "Определяет суда внутреннего плавания по сигналу ATIS.",
+  "appDescription_badapple": "Воспроизводит весь теневой клип Bad Apple!! с частотой 15 кадр/с на весь экран 128 x 64.",
   "appDescription_beacon": "Передаёт настраиваемый радиомаяк.",
   "appDescription_beam": "Передаёт канал между совместимыми радиостанциями.",
   "appDescription_breakout": "Компактная версия классической аркадной игры.",

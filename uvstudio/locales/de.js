@@ -719,6 +719,7 @@ window.UVSTUDIO_LOCALES.de = {
   "appDescription_aprstx": "Sendet APRS-Baken über das Funkgerät.",
   "appDescription_atisdscrx": "Empfängt maritime DSC-Rufe auf Kanal 70: Notfall, Dringlichkeit, Absender und Position.",
   "appDescription_atisrx": "Identifiziert Binnenschiffe anhand ihres ATIS-Signals.",
+  "appDescription_badapple": "Spielt das komplette Schattenvideo Bad Apple!! mit 15 fps auf dem ganzen 128 x 64-Display ab.",
   "appDescription_beacon": "Sendet eine konfigurierbare Funkbake.",
   "appDescription_beam": "Überträgt einen Kanal zwischen kompatiblen Funkgeräten.",
   "appDescription_breakout": "Kompakte Version des klassischen Arcade-Spiels.",
