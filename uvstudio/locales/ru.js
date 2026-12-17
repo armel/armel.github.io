@@ -742,6 +742,7 @@ window.UVSTUDIO_LOCALES.ru = {
   "appDescription_beam": "Передаёт канал между совместимыми радиостанциями.",
   "appDescription_breakout": "Компактная версия классической аркадной игры.",
   "appDescription_broadcastfm": "Принимает радиовещательные FM-станции.",
+  "appDescription_broadcastradio": "Радиовещание FM и AM на UV-K10 Pro: FM через BK1080 или Si4732 с RDS, AM на ДВ, СВ и КВ через Si4732, по 48 каналов памяти.",
   "appDescription_channelbook": "Просматривает активный банк Multiconfig по списку сканирования, имени или номеру ячейки памяти.",
   "appDescription_cwdecode": "Декодирует азбуку Морзе в реальном времени.",
   "appDescription_cwkeyer": "Телеграфный ключ с использованием PTT и боковых клавиш радиостанции.",

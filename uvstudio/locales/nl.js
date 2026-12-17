@@ -742,6 +742,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appDescription_beam": "Draagt een kanaal over tussen compatibele radio’s.",
   "appDescription_breakout": "Compacte versie van het klassieke arcadespel.",
   "appDescription_broadcastfm": "Luistert naar FM-omroepzenders.",
+  "appDescription_broadcastradio": "FM- en AM-omroep op de UV-K10 Pro: FM via de BK1080 of de Si4732 met RDS, AM op lange, middel- en korte golf via de Si4732, elk 48 geheugens.",
   "appDescription_channelbook": "Blader door de actieve Multiconfig-bank op scanlijst, naam of geheugennummer.",
   "appDescription_cwdecode": "Decodeert morsecode in realtime.",
   "appDescription_cwkeyer": "Morsesleutel met de PTT- en zijknoppen van de portofoon.",

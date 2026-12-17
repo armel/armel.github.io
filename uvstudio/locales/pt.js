@@ -742,6 +742,7 @@ window.UVSTUDIO_LOCALES.pt = {
   "appDescription_beam": "Transfere um canal entre rádios compatíveis.",
   "appDescription_breakout": "Versão compacta do clássico jogo arcade.",
   "appDescription_broadcastfm": "Escuta estações de radiodifusão FM.",
+  "appDescription_broadcastradio": "Rádio FM e AM no UV-K10 Pro: FM pelo BK1080 ou pelo Si4732 com RDS, AM em onda longa, média e curta pelo Si4732, 48 memórias cada.",
   "appDescription_channelbook": "Explore o banco Multiconfig ativo por lista de varrimento, nome ou número de memória.",
   "appDescription_cwdecode": "Descodifica código Morse em tempo real.",
   "appDescription_cwkeyer": "Manipulador Morse com as teclas PTT e laterais do rádio.",

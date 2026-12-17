@@ -71,6 +71,7 @@
     beam:        ['tools', 'Transfer a channel between compatible radios.'],
     breakout:    ['games', 'A compact version of the classic arcade game.'],
     broadcastfm: ['radio', 'Listen to broadcast FM stations.'],
+    broadcastradio: ['radio', 'FM and AM broadcast radio on the UV-K10 Pro: FM on the BK1080 or the Si4732 with RDS, AM in LW, MW and SW on the Si4732, 48 memories each.'],
     channelbook: ['tools', 'Browse the active Multiconfig bank by scan list, name or memory number.'],
     cwdecode:    ['radio', 'Decode Morse code in real time.'],
     cwkeyer:     ['radio', "Morse keyer using the radio's PTT and side keys."],
@@ -114,7 +115,7 @@
   };
   const APP_DISPLAY_NAMES = {
     acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aisrx: 'AIS RX', aprs: 'APRS', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
-    aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'DSC RX', atisrx: 'ATIS RX', badapple: 'Bad Apple', broadcastfm: 'Broadcast FM', channelbook: 'Channel Book',
+    aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'DSC RX', atisrx: 'ATIS RX', badapple: 'Bad Apple', broadcastfm: 'Broadcast FM', broadcastradio: 'Broadcast Radio', channelbook: 'Channel Book',
     cwdecode: 'CW Decode', cwkeyer: 'CW Keyer', cwmem: 'CW Mem', cwmemedit: 'CW Mem Edit', cwqsoauto: 'CW QSO Auto', cwtrainer: 'CW Trainer', cwusb: 'CW USB', cube3d: 'Cube 3D', debug: 'Debug',
     epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsinfo: 'GPS Info', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', scan406: 'Scan 406', sigfinder: 'Signal Finder', sonde: 'Sonde', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
     spaceimpact: 'Space Impact',
@@ -170,6 +171,7 @@
     beam: '<rect x="3.5" y="6" width="5" height="12" rx="1.2"/><rect x="15.5" y="6" width="5" height="12" rx="1.2"/><path d="M5 9h2m10 0h2M10 10h4m-2-2 2 2-2 2m2 2h-4m2 2-2-2 2-2"/>',
     breakout: '<rect x="3" y="4" width="4.5" height="3" rx=".4"/><rect x="9.75" y="4" width="4.5" height="3" rx=".4"/><rect x="16.5" y="4" width="4.5" height="3" rx=".4"/><rect x="6.4" y="9" width="4.5" height="3" rx=".4"/><rect x="13.1" y="9" width="4.5" height="3" rx=".4"/><circle cx="12" cy="15" r="1.2"/><path d="M7.5 20h9v-2h-9z"/>',
     broadcastfm: '<rect x="3.5" y="7.5" width="17" height="11.5" rx="2"/><path d="m7 7.5 9-4M7 11h7m-7 3h5"/><circle cx="17" cy="13" r="2.2"/><path d="M17 16.5v.1"/>',
+    broadcastradio: '<rect x="3.5" y="9" width="17" height="11" rx="2"/><path d="m7 9 8-4.5M7 12.5h6m-6 3h4"/><circle cx="16.5" cy="14.5" r="2.2"/><path d="M17.6 2.6a3.4 3.4 0 0 1 2.6 2.6M18.1.4a6 6 0 0 1 4.3 4.3"/>',
     channelbook: '<path d="M4 4.5h5.5A3 3 0 0 1 12 5.9v14a3 3 0 0 0-2.5-1.4H4zm16 0h-5.5A3 3 0 0 0 12 5.9v14a3 3 0 0 1 2.5-1.4H20zM6.5 8h3m-3 3h3m5-3h3m-3 3h3"/>',
     cwdecode: '<circle cx="4" cy="5.5" r="1"/><path d="M7 5.5h4"/><circle cx="14" cy="5.5" r="1"/><path d="M17 5.5h4M12 9v4m-2-2 2 2 2-2M5 16h14M7 19h10M9 22h6"/>',
     cwkeyer: '<path d="M3 20h18M10 20v-6M6 11.5l12 2M17.5 20v-5"/><circle cx="4.5" cy="11.2" r="1.7"/><circle cx="10" cy="14" r="1.15"/><circle cx="17.5" cy="14" r=".8"/>',
@@ -311,6 +313,7 @@
   const DEFAULT_APP_AUTHOR = 'armel';
   const APP_AUTHORS = {
     atisdscrx:   'jdenoy',
+    broadcastradio: 'jdenoy',
     cwmem:       'jdenoy',
     cwmemedit:   'jdenoy',
     cwqsoauto:   'lemiller-dev',

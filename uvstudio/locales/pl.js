@@ -742,6 +742,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "appDescription_beam": "Przenosi kanał między zgodnymi radiami.",
   "appDescription_breakout": "Kompaktowa wersja klasycznej gry zręcznościowej.",
   "appDescription_broadcastfm": "Odbiera stacje radiofoniczne FM.",
+  "appDescription_broadcastradio": "Radio FM i AM na UV-K10 Pro: FM przez BK1080 lub Si4732 z RDS, AM na falach długich, średnich i krótkich przez Si4732, po 48 pamięci.",
   "appDescription_channelbook": "Przeglądaj aktywny bank Multiconfig według listy skanowania, nazwy lub numeru pamięci.",
   "appDescription_cwdecode": "Dekoduje alfabet Morse’a w czasie rzeczywistym.",
   "appDescription_cwkeyer": "Klucz Morse’a obsługiwany przyciskami PTT i bocznymi radiotelefonu.",

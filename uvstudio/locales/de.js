@@ -742,6 +742,7 @@ window.UVSTUDIO_LOCALES.de = {
   "appDescription_beam": "Überträgt einen Kanal zwischen kompatiblen Funkgeräten.",
   "appDescription_breakout": "Kompakte Version des klassischen Arcade-Spiels.",
   "appDescription_broadcastfm": "Empfängt UKW-Rundfunksender.",
+  "appDescription_broadcastradio": "UKW- und AM-Rundfunk auf dem UV-K10 Pro: UKW über den BK1080 oder den Si4732 mit RDS, AM auf Lang-, Mittel- und Kurzwelle über den Si4732, je 48 Speicher.",
   "appDescription_channelbook": "Durchsucht die aktive Multiconfig-Bank nach Scanliste, Name oder Speicherplatznummer.",
   "appDescription_cwdecode": "Decodiert Morsecode in Echtzeit.",
   "appDescription_cwkeyer": "Morsegeber mit PTT- und Seitentasten des Funkgeräts.",

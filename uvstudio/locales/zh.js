@@ -742,6 +742,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appDescription_beam": "在兼容电台之间传输信道。",
   "appDescription_breakout": "经典街机游戏的精简版本。",
   "appDescription_broadcastfm": "收听 FM 广播电台。",
+  "appDescription_broadcastradio": "UV-K10 Pro 上的 FM 和 AM 广播：FM 使用 BK1080 或带 RDS 的 Si4732，AM 使用 Si4732 收听长波、中波和短波，各 48 个存储频道。",
   "appDescription_channelbook": "按扫描列表、名称或存储编号浏览当前 Multiconfig 存储库。",
   "appDescription_cwdecode": "实时解码摩尔斯电码。",
   "appDescription_cwkeyer": "使用电台 PTT 和侧键的摩尔斯电键。",
