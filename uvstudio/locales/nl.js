@@ -311,6 +311,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "flashAssetsBtn": "Firmware-assets installeren",
   "fwAssetsDetected": "Firmware-assets inbegrepen ({0} bytes): ze worden na het flashen geschreven.",
   "fwPackageInvalid": "Beschadigd firmwarebestand {0}: {1}",
+  "fwWrongRadio": "deze firmware is voor de {0}, de aangesloten radio is een {1}. Er is niets geschreven: kies de firmware voor de {1}.",
   "fwAssetsImageDone": "Firmware-image geprogrammeerd. Koppel de kabel niet los: de assets moeten nog worden geschreven.",
   "fwAssetsWaitRadio": "Wachten op de nieuwe firmware (start de radio normaal opnieuw als dat niet vanzelf gebeurt): de assets worden automatisch geschreven...",
   "fwAssetsReconnect": "Assets nog niet geschreven: zet de radio normaal aan en klik daarna op \"Firmware-assets installeren\".",

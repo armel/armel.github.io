@@ -311,6 +311,7 @@ window.UVSTUDIO_LOCALES.it = {
   "flashAssetsBtn": "Installa gli asset del firmware",
   "fwAssetsDetected": "Asset del firmware inclusi ({0} byte): vengono scritti dopo la programmazione.",
   "fwPackageInvalid": "File firmware danneggiato {0}: {1}",
+  "fwWrongRadio": "questo firmware è per l’{0}, la radio collegata è un {1}. Non è stato scritto nulla: scegli il firmware dell’{1}.",
   "fwAssetsImageDone": "Immagine del firmware programmata. Non scollegare il cavo: i suoi asset devono ancora essere scritti.",
   "fwAssetsWaitRadio": "In attesa del nuovo firmware (riavvia la radio normalmente se non lo fa da sola): i suoi asset verranno scritti automaticamente...",
   "fwAssetsReconnect": "Asset non ancora scritti: accendi la radio normalmente, poi fai clic su «Installa gli asset del firmware».",

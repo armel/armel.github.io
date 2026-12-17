@@ -311,6 +311,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "flashAssetsBtn": "Zainstaluj zasoby firmware",
   "fwAssetsDetected": "Zasoby firmware dołączone ({0} bajtów): są zapisywane po wgraniu.",
   "fwPackageInvalid": "Uszkodzony plik firmware {0}: {1}",
+  "fwWrongRadio": "to oprogramowanie jest dla {0}, podłączone radio to {1}. Nic nie zostało zapisane: wybierz firmware dla {1}.",
   "fwAssetsImageDone": "Obraz firmware wgrany. Nie odłączaj kabla: jego zasoby muszą jeszcze zostać zapisane.",
   "fwAssetsWaitRadio": "Oczekiwanie na nowy firmware (uruchom radio normalnie, jeśli nie zrobi tego samo): jego zasoby zostaną zapisane automatycznie...",
   "fwAssetsReconnect": "Zasoby jeszcze nie zapisane: włącz radio normalnie, a następnie kliknij „Zainstaluj zasoby firmware”.",

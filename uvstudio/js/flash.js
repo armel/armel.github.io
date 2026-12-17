@@ -1689,6 +1689,13 @@ flashBtn.addEventListener('click', async () => {
 async function flashFirmware(fw, options = {}) {
   const radioProfile = await detectBootloaderRadioProfile();
   radioProfileRegistry.activate(radioProfile, 'bootloader');
+  // Before any write: an image linked for the other radio (UV-K1 on a UV-K10
+  // Pro, or the reverse) would leave it in the bootloader. An image matching
+  // neither radio goes on as before, the K10 path checking its vectors.
+  const linkedFor = bootloaderProtocol.firmwareProfileFor(fw);
+  if (linkedFor && linkedFor.id !== radioProfile.id) {
+    throw new Error(t('fwWrongRadio', linkedFor.label, radioProfile.label));
+  }
   if (radioProfile.id === 'k10pro') {
     await flashFirmwareK10(fw, options, radioProfile);
   } else {

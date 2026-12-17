@@ -322,3 +322,52 @@ test('publishes the detected profile for every model-dependent consumer', () => 
   assert.equal(events[1].detail.profile, null);
   assert.equal(events[1].detail.source, 'serial-disconnect');
 });
+
+// An image linked at base: its vector table points 30 IRQs at a
+// Default_Handler ("b ."), placed at offset 0x400 of the image.
+function linkedImage(base, { length = 0x2000, handler = 0xe7fe } = {}) {
+  const image = new Uint8Array(length);
+  const view = new DataView(image.buffer);
+  view.setUint32(0, 0x20004000, true);
+  view.setUint32(4, (base + 0x300) | 1, true);
+  for (let n = 2; n < 48; n++) view.setUint32(n * 4, n < 16 ? 0 : (base + 0x400) | 1, true);
+  view.setUint16(0x400, handler, true);
+  return image;
+}
+
+test('tells the radio a firmware image was linked for', () => {
+  const { profiles, protocol } = loadModules();
+  assert.equal(protocol.firmwareProfileFor(linkedImage(0x08002800)), profiles.profiles.k1k5v3);
+  assert.equal(protocol.firmwareProfileFor(linkedImage(0x08002000)), profiles.profiles.k10pro);
+  // a full K10 dump: the bootloader, then the application
+  const dump = new Uint8Array(0x20000).fill(0xff);
+  dump.set(linkedImage(0x08002000), 0x2000);
+  assert.equal(protocol.firmwareProfileFor(dump), profiles.profiles.k10pro);
+  // no Default_Handler where it should be, or too short: no verdict
+  assert.equal(protocol.firmwareProfileFor(linkedImage(0x08002800, { handler: 0x4770 })), null);
+  assert.equal(protocol.firmwareProfileFor(new Uint8Array(100)), null);
+  assert.equal(protocol.firmwareProfileFor(new Uint8Array(0x2000).fill(0xff)), null);
+});
+
+test('tells the radio of each factory firmware UV Studio restores', () => {
+  const { protocol } = loadModules();
+  const factory = path.join(__dirname, '..', 'assets', 'factory');
+  for (const [file, id] of [
+    ['quansheng.k1.stock.firmware.v7.03.01.bin', 'k1k5v3'],
+    ['quansheng.k5v3.stock.firmware.v7.00.11.bin', 'k1k5v3'],
+    ['quansheng.uv-k10pro.stock.application.bin', 'k10pro']
+  ]) {
+    const profile = protocol.firmwareProfileFor(fs.readFileSync(path.join(factory, file)));
+    assert.equal(profile && profile.id, id, file);
+  }
+});
+
+test('refuses before any write a firmware linked for the other radio', () => {
+  const flash = fs.readFileSync(path.join(root, 'flash.js'), 'utf8');
+  const body = flash.slice(flash.indexOf('async function flashFirmware('), flash.indexOf('async function detectBootloaderRadioProfile('));
+  const check = body.indexOf('firmwareProfileFor(fw)');
+  assert.ok(check > 0);
+  assert.ok(check < body.indexOf('flashFirmwareK10('), 'checked before the K10 write');
+  assert.ok(check < body.indexOf('flashFirmwareK1('), 'checked before the K1 write');
+  assert.match(body, /throw new Error\(t\('fwWrongRadio', linkedFor\.label, radioProfile\.label\)\)/);
+});

@@ -206,6 +206,44 @@
         return { initialMsp, resetVector, mspValid, resetValid, valid: mspValid && resetValid };
     }
 
+    // The radio an image was linked for, from its vector table: each handler
+    // address minus the profile's appBase is where that handler lies in the
+    // image. The most frequent one is Default_Handler, "b ." (FE E7) in every
+    // F4HWN and factory image of both radios. Linked for the other radio's
+    // base (0x08002800 on the UV-K1, 0x08002000 on the UV-K10 Pro), that
+    // place holds other code. A full UV-K10 Pro dump is read from its
+    // application area. null when no profile matches, or more than one.
+    const VECTOR_WORDS = 48;   // PY32F071: 16 Cortex-M0+ entries and 32 IRQs
+    const DEFAULT_HANDLER = 0xe7fe;
+    function linkedFor(bytes, bootloader) {
+        let image = bytes;
+        if (bootloader.fullFlashSize && image.length === bootloader.fullFlashSize) {
+            image = image.subarray(bootloader.appBase - 0x08000000);
+        }
+        if (image.length < VECTOR_WORDS * 4) return false;
+        const view = viewOf(image);
+        const counts = new Map();
+        for (let n = 2; n < VECTOR_WORDS; n++) {
+            const address = view.getUint32(n * 4, true);
+            if ((address & 1) && address !== 0xffffffff) {
+                counts.set(address, (counts.get(address) || 0) + 1);
+            }
+        }
+        let handler = 0, uses = 0;
+        counts.forEach((count, address) => {
+            if (count > uses) { handler = address; uses = count; }
+        });
+        const offset = (handler & ~1) - bootloader.appBase;
+        return uses >= 4 && offset >= VECTOR_WORDS * 4 && offset + 2 <= image.length &&
+            view.getUint16(offset, true) === DEFAULT_HANDLER;
+    }
+
+    function firmwareProfileFor(input) {
+        const bytes = asBytes(input);
+        const matches = radioProfiles.list.filter(profile => linkedFor(bytes, profile.bootloader));
+        return matches.length === 1 ? matches[0] : null;
+    }
+
     function prepareFirmware(profile, input) {
         const selected = resolveProfile(profile);
         const source = asBytes(input);
@@ -269,6 +307,7 @@
         consumePacket,
         parseBeacon,
         inspectApplication,
+        firmwareProfileFor,
         prepareFirmware
     });
 })();

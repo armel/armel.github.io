@@ -311,6 +311,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "flashAssetsBtn": "安装固件资源",
   "fwAssetsDetected": "包含固件资源（{0} 字节）：将在写入固件后写入。",
   "fwPackageInvalid": "固件文件 {0} 已损坏：{1}",
+  "fwWrongRadio": "此固件适用于 {0}，已连接的电台是 {1}。未写入任何内容：请选择 {1} 的固件。",
   "fwAssetsImageDone": "固件映像已写入。请勿拔下数据线：仍需写入其资源。",
   "fwAssetsWaitRadio": "正在等待新固件（如电台未自动重启，请正常重启电台）：其资源将自动写入...",
   "fwAssetsReconnect": "资源尚未写入：请正常开启电台，然后点击“安装固件资源”。",

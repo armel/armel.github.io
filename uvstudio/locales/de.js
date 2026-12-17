@@ -311,6 +311,7 @@ window.UVSTUDIO_LOCALES.de = {
   "flashAssetsBtn": "Firmware-Assets installieren",
   "fwAssetsDetected": "Firmware-Assets enthalten ({0} Bytes): Sie werden nach dem Flashen geschrieben.",
   "fwPackageInvalid": "Beschädigte Firmware-Datei {0}: {1}",
+  "fwWrongRadio": "diese Firmware ist für das {0}, das angeschlossene Funkgerät ist ein {1}. Nichts wurde geschrieben: Wählen Sie die Firmware für das {1}.",
   "fwAssetsImageDone": "Firmware-Image programmiert. Kabel nicht abziehen: Die Assets müssen noch geschrieben werden.",
   "fwAssetsWaitRadio": "Warte auf die neue Firmware (Funkgerät normal neu starten, falls es das nicht selbst tut): Ihre Assets werden automatisch geschrieben...",
   "fwAssetsReconnect": "Assets noch nicht geschrieben: Funkgerät normal einschalten, dann auf „Firmware-Assets installieren“ klicken.",
