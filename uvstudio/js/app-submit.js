@@ -58,7 +58,10 @@
   const LEAF_SIZE = 12;
   const LEAF_MAX = 64;
   const SCREEN_SAVE_LEN = 1024;
-  const VERSION = /^v?\d+(?:\.\d+)*(?:[-_]?[a-z][0-9a-z.-]*)?$/i;
+  // The suffix is letters then digits (rc1, beta2): with punctuation in it
+  // (rc.1, rc-2), the community check (check_submission.py) and
+  // compareAppVersions (localeCompare) would not order versions alike.
+  const VERSION = /^v?\d+(?:\.\d+)*(?:[-_]?[a-z]+\d*)?$/i;
   const SCREEN_BYTES = 1024;
   const DESCRIPTION_MAX = 140;
   const AUTHOR_PREFERENCE = 'uvstudio.submitAuthor';
@@ -121,7 +124,8 @@
       const at = LEAF_DIR_SIZE + n * LEAF_SIZE;
       const off = view.getUint32(at, true);
       const size = view.getUint16(at + 4, true);
-      if (size > winSize || off + size > code.length) return 'leaf directory';
+      // An empty leaf: the firmware refuses to load it (app_leaf_load).
+      if (!size || size > winSize || off + size > code.length) return 'leaf directory';
       if (crc32(code.subarray(off, off + size)) !== view.getUint32(at + 8, true)) return 'leaf CRC';
     }
     return null;
@@ -154,6 +158,8 @@
       pages: poolPages(codeSize, assetSize, flags)
     };
     app.id = app.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // DSC RX is the official ATIS DSC RX (app-catalog.js appCatalogId).
+    if (app.id === 'dscrx') app.id = 'atisdscrx';
     const known = Object.values(fw.caps).reduce((all, bit) => all | bit, 0);
     const unknown = (app.caps & ~known) >>> 0;
     if (bytes[6] !== fw.abiMajor) return refuse('appSubmitAbi', bytes[6]);
@@ -231,11 +237,13 @@
   }
 
   // The GitHub page opening the issue: all of it in the link when it fits,
-  // otherwise the title only, the body being pasted by the author.
+  // otherwise the title and a line asking for the body, pasted by the author.
+  // The check reads only the '### ' sections: the line may stay above them.
+  const PASTE_HINT = 'Paste here the submission UV Studio copied (Cmd+V or Ctrl+V), then click Create.\n\n';
   function issueLink(issue) {
     const full = `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: issue.body })}`;
     if (full.length <= URL_LIMIT) return { url: full, paste: null };
-    return { url: `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title })}`, paste: issue.body };
+    return { url: `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: PASTE_HINT })}`, paste: issue.body };
   }
 
   function boot() {

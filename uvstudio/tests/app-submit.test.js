@@ -92,6 +92,7 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
     [makeApp({ caps: 0x84 }), ['appSubmitCaps', '84']],
     [makeApp({ name: '' }), ['appSubmitDamaged', 'name, version']],
     [makeApp({ version: 'beta' }), ['appSubmitDamaged', 'version']],
+    [makeApp({ version: '1.0-rc.1' }), ['appSubmitDamaged', 'version']],
     [makeApp({ vma: 0x20000000 }), ['appSubmitDamaged', 'link address']],
     [makeApp({ code: Buffer.alloc(4098) }), ['appSubmitDamaged', 'code size']],
     [makeApp({ entry: 3 }), ['appSubmitDamaged', 'entry point']],
@@ -119,7 +120,9 @@ test('accepts the apps of the app pool (header version 2) within 32 KiB', () => 
     [makeApp({ hdr: 2, api: 4, code: pagedCode(), flags: 0x1001 }), ['appSubmitDamaged', 'API level of a paged app']],
     [makeApp({ hdr: 2, api: 5, code: Buffer.alloc(5000), flags: 0x1001 }), ['appSubmitDamaged', 'leaf directory']],
     [makeApp({ hdr: 2, api: 5, code: pagedCode({ rootCrc: 1 }), flags: 0x1001 }), ['appSubmitDamaged', 'root CRC']],
-    [makeApp({ hdr: 2, api: 5, code: pagedCode({ winSize: 0x400 }), flags: 0x1001 }), ['appSubmitDamaged', 'leaf directory']]
+    [makeApp({ hdr: 2, api: 5, code: pagedCode({ winSize: 0x400 }), flags: 0x1001 }), ['appSubmitDamaged', 'leaf directory']],
+    [makeApp({ hdr: 2, api: 5, code: pagedCode({ leaves: [Buffer.alloc(3000, 1), Buffer.alloc(0)] }), flags: 0x1001 }),
+      ['appSubmitDamaged', 'leaf directory']]
   ];
   cases.forEach(([bytes, expected]) => {
     assert.deepEqual(submit.checkApp(bytes), { app: null, error: expected }, expected.join(' '));
@@ -237,6 +240,14 @@ test('puts the whole issue in the link when it fits, otherwise asks to paste it'
   assert.match(url.searchParams.get('body'), /uvstudio-app:1:A{5000}/);
   const large = submit.issueLink(submit.buildIssue(fields, app, 'uvstudio-app:1:' + 'A'.repeat(9000), 'uvstudio-screen:1:BBBB'));
   assert.match(large.paste, /uvstudio-app:1:A{9000}/);
-  assert.equal(new URL(large.url).searchParams.get('body'), null);
+  assert.match(new URL(large.url).searchParams.get('body'), /^Paste here the submission UV Studio copied/);
+  assert.ok(large.url.length <= submit.URL_LIMIT);
   assert.equal(new URL(large.url).searchParams.get('title'), '[App] Sky Watch 1.0');
+});
+
+test('gives DSC RX the catalog id of the official ATIS DSC RX', () => {
+  const catalog = require('../js/app-catalog.js');
+  const { app } = submit.checkApp(makeApp({ name: 'DSC RX' }));
+  assert.equal(app.id, 'atisdscrx');
+  assert.ok(catalog.isOfficialApp(app.id));   // refused as taken by the form
 });
