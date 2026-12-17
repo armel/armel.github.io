@@ -501,3 +501,37 @@ test('gives a radio the newest community version its firmware API level runs', (
   app.variants.pop();   // without its version 1 app, nothing runs on the UV-K1
   assert.equal(version({ pool: true, apiLevel: 5 }), null);
 });
+
+test('plans Install all by name, passing over what does not fit', () => {
+  // codeSize 4096 and no assets: a header page and a code page in the pool
+  const small = { hdrVersion: 1, codeSize: 4096, assetSize: 0, flags: 0, slotKinds: ['standard'] };
+  const big = { hdrVersion: 2, codeSize: 12 * 4096, assetSize: 0, flags: 0x1000, slotKinds: [] };
+  const apps = ['tetris', 'Beam', 'APRS', 'Bad Apple', 'FM'].map(label => ({ name: `${label.replace(' ', '')}.app`, label }));
+  const meta = { badapple: big };
+  const metadataFor = app => meta[catalog.appCatalogId(app.name)] || small;
+
+  // pool: 8 free pages; Bad Apple (13) does not fit, the small ones after it do
+  let plan = catalog.planInstallAll(apps, metadataFor, new Set(['fm']),
+    { pool: { freePages: 8, freeSlots: 10, sectorSize: 0x1000 } });
+  assert.deepEqual(plan.install.map(app => app.label), ['APRS', 'Beam', 'tetris']);
+  assert.deepEqual(plan.skipped.map(item => [item.app.label, item.reason]), [['Bad Apple', 'space']]);
+  assert.equal(plan.kib, 24);
+  assert.equal(plan.freeKib, 8);
+
+  // the header pages count too: 2 free slots, then nothing fits
+  plan = catalog.planInstallAll(apps, metadataFor, new Set(),
+    { pool: { freePages: 100, freeSlots: 2, sectorSize: 0x1000 } });
+  assert.deepEqual(plan.install.map(app => app.label), ['APRS', 'Bad Apple']);
+  assert.deepEqual(plan.skipped.map(item => item.app.label), ['Beam', 'FM', 'tetris']);
+
+  // fixed slots: an app built for the pool is passed over, the slots run out
+  plan = catalog.planInstallAll(apps, metadataFor, new Set(), { freeByKind: { standard: 3, super: 0 } });
+  assert.deepEqual(plan.install.map(app => app.label), ['APRS', 'Beam', 'FM']);
+  assert.deepEqual(plan.skipped.map(item => [item.app.label, item.reason]),
+    [['Bad Apple', 'pool'], ['tetris', 'space']]);
+  assert.equal(plan.freeKib, null);
+
+  // an app without a readable header
+  plan = catalog.planInstallAll(apps.slice(0, 1), () => null, new Set(), { freeByKind: { standard: 3 } });
+  assert.deepEqual(plan.skipped.map(item => item.reason), ['unknown']);
+});

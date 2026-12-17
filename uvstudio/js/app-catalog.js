@@ -395,6 +395,52 @@
     return appPoolPagesFor(metadata, sector);
   }
 
+  // Install all: the official apps not on the radio yet, by name, each taken
+  // while it fits in what the apps before it leave; one that does not fit is
+  // passed over, so that a big app does not hold back the small ones after
+  // it. inventory: { pool: { freePages, freeSlots, sectorSize } } for the
+  // app pool, else { freeByKind: { standard, super } } for fixed slots.
+  // { install: [app], kib, freeKib (pool only), skipped: [{ app, reason }] },
+  // reason being 'space' (pages or slots) or 'pool' (an app built for the
+  // pool, on fixed slots), or 'unknown' (no readable header).
+  function planInstallAll(apps, metadataFor, installedIds, inventory) {
+    const sorted = [...apps].sort((a, b) =>
+      String(a.label || a.name).localeCompare(String(b.label || b.name), undefined,
+        { sensitivity: 'base', numeric: true }));
+    const pool = inventory?.pool || null;
+    const sector = pool?.sectorSize || 0x1000;
+    let freePages = Number(pool?.freePages || 0);
+    let freeSlots = Number(pool?.freeSlots || 0);
+    const freeByKind = { standard: 0, super: 0, ...(inventory?.freeByKind || {}) };
+    const install = [];
+    const skipped = [];
+    let kib = 0;
+    sorted.forEach(app => {
+      if (installedIds.has(appCatalogId(app.name))) return;
+      const metadata = metadataFor(app);
+      if (!metadata) { skipped.push({ app, reason: 'unknown' }); return; }
+      if (pool) {
+        const pages = appPoolPagesAsInstalled(metadata, sector);
+        if (!pages) { skipped.push({ app, reason: 'unknown' }); return; }
+        if (!freeSlots || pages > freePages) { skipped.push({ app, reason: 'space' }); return; }
+        freePages -= pages;
+        freeSlots -= 1;
+        kib += pages * sector / 1024;
+        install.push(app);
+        return;
+      }
+      if (metadata.hdrVersion === 2) { skipped.push({ app, reason: 'pool' }); return; }
+      const kinds = metadata.slotKinds || (metadata.slotKind ? [metadata.slotKind] : []);
+      if (!kinds.length) { skipped.push({ app, reason: 'unknown' }); return; }
+      const kind = kinds.find(candidate => Number(freeByKind[candidate] || 0) > 0);
+      if (!kind) { skipped.push({ app, reason: 'space' }); return; }
+      freeByKind[kind] -= 1;
+      kib += FIXED_SLOT_BYTES[kind] / 1024;
+      install.push(app);
+    });
+    return { install, kib, freeKib: pool ? freePages * sector / 1024 : null, skipped };
+  }
+
   // An app's size in flash, in KiB: in the pool, its pages (header page and
   // log sectors included); an app built for the pool (header version 2) is
   // sized so on any radio, as it only installs there. With fixed slots, the
@@ -1159,8 +1205,156 @@
       }));
     }
 
+    // Install all: the official apps of the shown firmware not on the radio
+    // yet (planInstallAll), one after the other through a card's own install.
+    // Nothing is erased, so it starts at once; Stop is taken between two apps
+    // and an app that fails stops the run. Delete all, next to it, is the
+    // Installed tab's (with its confirmation): the two make a clean reinstall,
+    // the radio menu then following the alphabet.
+    const installAllBtn = document.getElementById('appCatalogInstallAllBtn');
+    const deleteAllBtn = document.getElementById('appCatalogDeleteAllBtn');
+    const installAllText = document.getElementById('appCatalogInstallAllText');
+    const installAllBar = document.getElementById('appCatalogInstallAllBar');
+    let installAll = null;     // { index, total, label, percent, stop } while it runs
+    let installAllNote = '';   // how the last run ended, and what it passed over
+
+    function installAllReady() {
+      return inventoryReady && currentApps.length > 0 &&
+        currentApps.every(app => currentMetadata.has(appCatalogId(app.name)));
+    }
+
+    function currentInstallPlan() {
+      return planInstallAll(currentApps, app => currentMetadata.get(appCatalogId(app.name)),
+        new Set(installedApps.keys()),
+        inventoryPool ? { pool: inventoryPool } : { freeByKind: freeSlotsByKind });
+    }
+
+    // What a plan passes over and why, in one line per reason.
+    function installAllSkippedText(plan) {
+      const names = reason => plan.skipped.filter(item => item.reason === reason)
+        .map(item => item.app.label || item.app.name).join(', ');
+      return [['space', 'appInstallAllNoRoom'], ['pool', 'appInstallAllPoolOnly'],
+        ['unknown', 'appInstallAllUnreadable']]
+        .map(([reason, key]) => (names(reason) ? t(key, names(reason)) : ''))
+        .filter(Boolean)
+        .join(' ');
+    }
+
+    function renderInstallAll() {
+      if (!installAllBtn) return;
+      if (installAll) {
+        installAllBtn.textContent = t('appInstallAllStop');
+        installAllBtn.disabled = installAll.stop;
+        installAllBtn.title = '';
+        if (deleteAllBtn) deleteAllBtn.disabled = true;
+        // The whole run, so that it only goes forward and ends full: the apps
+        // done and the one being written. The app's name and its own progress
+        // are on its card; the counter keeps its width (figure spaces pad it
+        // to the total's digits), so the line does not move as it counts.
+        const digits = String(installAll.total).length;
+        const counter = String(installAll.index + 1).padStart(digits, '\u2007');
+        setInstallAllStatus(t('appInstallAllProgress', counter, installAll.total),
+          ((installAll.index + installAll.percent / 100) / installAll.total) * 100);
+        return;
+      }
+      const plan = installAllReady() ? currentInstallPlan() : null;
+      installAllBtn.textContent = t('appInstallAll');
+      installAllBtn.disabled = catalogOperationPending || !plan || plan.install.length === 0;
+      installAllBtn.title = !inventoryReady ? t('appManagerScanBeforeInstall')
+        : (!plan ? '' : (plan.install.length
+          ? [t('appInstallAllHint', plan.install.length, plan.kib), installAllSkippedText(plan)].filter(Boolean).join('\n')
+          : t('appInstallAllNone')));
+      if (deleteAllBtn) {
+        deleteAllBtn.disabled = catalogOperationPending || !inventoryReady || installedApps.size === 0;
+        deleteAllBtn.title = !inventoryReady ? t('appManagerScanBeforeInstall') : '';
+      }
+      setInstallAllStatus(installAllNote, null);
+    }
+
+    // The line left of the buttons: its text, whole on hover when cut, and
+    // while an app is written its progress in the bar (percent; null hides it).
+    function setInstallAllStatus(text, percent) {
+      if (installAllText) {
+        if (installAllText.textContent !== text) installAllText.textContent = text;
+        installAllText.title = text;
+      }
+      if (!installAllBar) return;
+      installAllBar.hidden = percent === null;
+      if (percent === null) return;
+      installAllBar.setAttribute('aria-valuenow', String(Math.round(percent)));
+      installAllBar.firstElementChild.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    }
+
+    async function runInstallAll() {
+      if (installAll || catalogOperationPending || !installAllReady()) return;
+      const flash = window.UVStudioFlash;
+      if (!flash || typeof flash.installAppFromURL !== 'function') return;
+      const plan = currentInstallPlan();
+      if (!plan.install.length) return;
+      installAll = { index: 0, total: plan.install.length, label: '', percent: 0, stop: false };
+      installAllNote = '';
+      catalogOperationPending = true;
+      let done = 0;
+      let failed = '';
+      try {
+        for (const app of plan.install) {
+          if (installAll.stop) break;
+          Object.assign(installAll, { index: done, label: app.label || app.name, percent: 0 });
+          // The card being written shows its progress, as with its own button.
+          catalogProgress = { id: appCatalogId(app.name), percent: 0, shown: 0, installedSnapshot: null,
+            operationDone: false, fillDone: false, holdTimer: 0 };
+          const option = [...appSelect.options].find(item => item.value === app.url);
+          if (option) appSelect.value = app.url;
+          renderCatalogCards();
+          const installed = await flash.installAppFromURL(app.url, app.name, {
+            sha256: app.sha256,
+            onProgress: percent => {
+              installAll.percent = percent;
+              updateCatalogProgress(percent);
+              renderInstallAll();
+            }
+          });
+          if (!installed) { failed = installAll.label; break; }
+          done++;
+        }
+        // Every app written: the bar shown full a moment before the result.
+        if (done === plan.install.length) {
+          installAll.percent = 100;
+          renderInstallAll();
+          await new Promise(resolve => setTimeout(resolve, 600));
+        }
+      } catch (error) {
+        failed = installAll.label;
+      } finally {
+        const total = plan.install.length;
+        const stopped = !failed && done < total;
+        installAll = null;
+        catalogProgress = null;
+        catalogOperationPending = false;
+        const result = failed ? t('appInstallAllFailed', failed, done, total)
+          : (stopped ? t('appInstallAllStopped', done, total) : t('appInstallAllDone', done));
+        installAllNote = [result, installAllSkippedText(plan)].filter(Boolean).join(' ');
+        renderCatalogCards();
+      }
+    }
+
+    async function runDeleteAll() {
+      const flash = window.UVStudioFlash;
+      if (installAll || catalogOperationPending || !flash || typeof flash.deleteAllApps !== 'function') return;
+      catalogOperationPending = true;
+      installAllNote = '';
+      renderCatalogCards();
+      try {
+        await flash.deleteAllApps();
+      } finally {
+        catalogOperationPending = false;
+        renderCatalogCards();
+      }
+    }
+
     function renderCatalogCards() {
       views.forEach(renderCardView);
+      renderInstallAll();
       if (catalogTabCountEl) catalogTabCountEl.textContent = String(currentApps.length);
       if (firmwareHintEl) firmwareHintEl.textContent = currentVersionEntry
         ? t('appManagerForFirmware', currentVersionEntry.version)
@@ -1672,6 +1866,15 @@
     });
     applyScreensVisibility();
     applyCommunityState();
+    installAllBtn?.addEventListener('click', () => {
+      if (installAll) {
+        installAll.stop = true;   // taken once the app being written is done
+        renderInstallAll();
+        return;
+      }
+      void runInstallAll();
+    });
+    deleteAllBtn?.addEventListener('click', () => { void runDeleteAll(); });
     document.getElementById('appCommunityClose')?.addEventListener('click', () => closeCommunityModal(false));
     document.getElementById('appCommunityCancelBtn')?.addEventListener('click', () => closeCommunityModal(false));
     document.getElementById('appCommunityConfirmBtn')?.addEventListener('click', () => closeCommunityModal(true));
@@ -1835,6 +2038,7 @@
     parseAppHeader,
     appPoolPagesFor,
     appPoolPagesAsInstalled,
+    planInstallAll,
     appFlashKib,
     appCodeKib,
     appLogKib,

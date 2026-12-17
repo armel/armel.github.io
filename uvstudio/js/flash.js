@@ -875,6 +875,9 @@ window.UVStudioFlash = Object.freeze({
   loadSlotFirmwareFromURL,
   loadAppFromURL,
   installAppFromURL,
+  // The Catalog tab's Delete all, next to Install all: the same flow and
+  // confirmation as the Installed tab's button.
+  deleteAllApps: () => appDeleteAllFlow(),
   updateAppFromURL,
   deleteAppSlot,
   prepareGpsMapInstall,
@@ -6685,11 +6688,13 @@ async function appInstallFlow({ onProgress } = {}) {
     appUpdateManagerSummary();
     appSelectFirstEmptySlot();
     if (!inline) setTimeout(() => { if (progressContainer) progressContainer.style.display = 'none'; }, 1200);
+    return true;
   } catch (e) {
     log(t('appsError', e?.message ?? String(e)), 'error');
   } finally {
     await finishAppOperation(op);
   }
+  return false;
 }
 
 function appUpdateOrderControls() {
@@ -7008,8 +7013,8 @@ async function installAppFromURL(url, catalogName = 'application.app', options =
     log(t(appMissingSlotErrorKey(missingKind), appSlotKindSize(missingKind)), 'error');
     return false;
   }
-  await appInstallFlow(options);
-  return true;
+  // true once the app is written and verified (Install all goes on then).
+  return (await appInstallFlow(options)) === true;
 }
 
 async function updateAppFromURL(slot, url, catalogName = 'application.app', options = {}) {

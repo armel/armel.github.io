@@ -1479,6 +1479,48 @@ display: none !important;
   font-size: 11px;
 }
 #pane-tools .app-catalog-summary strong { color: var(--text-secondary); }
+/* Install all: its progress or last result, then the button, right-aligned
+   before the screenshots toggle. */
+#pane-tools .app-catalog-install-all-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  min-width: 0;
+}
+/* "Installation 29/52 : FM": changes once an app, the figures keeping their
+   width; the app's progress is the bar, of a fixed width, not a percentage
+   whose width would move the line at every step. */
+#pane-tools .app-catalog-install-all-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#pane-tools .app-catalog-install-all-bar {
+  flex: 0 0 56px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+#pane-tools .app-catalog-install-all-bar[hidden] { display: none; }
+#pane-tools .app-catalog-install-all-bar > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #3b82f6);
+  transition: width 0.2s linear;
+}
+#pane-tools .app-catalog-bulk.btn {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+#pane-tools .app-catalog-install-all + .app-catalog-screens-toggle.btn { margin-left: 0; }
 /* Show/hide the card screenshots: a compact list for those who know the apps */
 #pane-tools .app-catalog-screens-toggle.btn {
   flex: 0 0 auto;
