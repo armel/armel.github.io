@@ -243,6 +243,14 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'jdenoy',
     label: 'Broadcast Radio'
   });
+  assert.deepEqual(catalog.appDetails('RFLog.app'), {
+    id: 'rflog',
+    category: 'tools',
+    description: "Browse the radio's RX/TX log: channel or frequency, duration, S-meter peak or TX power and battery voltage, filtered by RX or TX.",
+    descriptionKey: 'appDescription_rflog',
+    author: 'armel',
+    label: 'RF Log'
+  });
   assert.deepEqual(catalog.appDetails('QRMap.app'), {
     id: 'qrmap',
     category: 'tools',
@@ -381,7 +389,7 @@ test('provides dedicated SVG pictograms for every catalog app and keeps a monogr
   [
     'acarsrx', 'aisrx', 'aprs', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'badapple', 'beacon', 'beam', 'breakout', 'broadcastfm', 'broadcastradio', 'channelbook',
     'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'minesweeper',
-    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
+    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'rflog', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
     assert.match(catalog.appIconSVG(id), /<(?:path|circle)/);
@@ -399,7 +407,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'sonde', 'spectrum'].forEach(id => {
+  ['aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'rflog', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.

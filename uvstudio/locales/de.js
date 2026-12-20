@@ -767,6 +767,7 @@ window.UVSTUDIO_LOCALES.de = {
   "appDescription_qrmap": "Zeigt eine von einer anderen App empfangene Position als QR-Code an, der sich mit einem Smartphone scannen und auf einer Karte öffnen lässt.",
   "appDescription_rapidroll": "Schnelles vertikales Arcade-Spiel.",
   "appDescription_resistor": "Farbcode von Widerständen lesen: Wert, Toleranz und Temperaturkoeffizient (3 bis 6 Ringe).",
+  "appDescription_rflog": "Das RX/TX-Protokoll des Funkgeräts durchsehen: Kanal oder Frequenz, Dauer, S-Meter-Spitze oder TX-Leistung und Akkuspannung, nach RX oder TX gefiltert.",
   "appDescription_scan406": "Durchsucht alle Cospas-Sarsat-Kanäle bei 406 MHz und übergibt erkannte Bakenbursts der ersten Generation an EPIRB 406.",
   "appDescription_sigfinder": "Ermittelt Richtung und Stärke eines Signals.",
   "appDescription_snake": "Das klassische Snake für die Funkgerätetastatur.",
