@@ -106,7 +106,7 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
 });
 
 test('accepts the apps of the app pool (header version 2) within 32 KiB', () => {
-  let { app, error } = submit.checkApp(makeApp({ hdr: 2, api: 6, assets: Buffer.alloc(5000, 7) }));
+  let { app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(5000, 7) }));
   assert.equal(error, null);
   assert.deepEqual([app.hdr, app.pages], [2, 3]);
   ({ app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1021 })));
@@ -114,7 +114,7 @@ test('accepts the apps of the app pool (header version 2) within 32 KiB', () => 
   assert.equal(app.pages, 5);
   const cases = [
     [makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1061 }), ['appSubmitTooBig', 36, 32]],
-    [makeApp({ hdr: 2, api: 7 }), ['appSubmitTooNew', 7, 6]],
+    [makeApp({ hdr: 2, api: 6 }), ['appSubmitTooNew', 6, 5]],
     [makeApp({ hdr: 2, flags: 0x4001 }), ['appSubmitSilentService']],
     [makeApp({ hdr: 2, code: Buffer.alloc(4098) }), ['appSubmitDamaged', 'code size']],
     [makeApp({ hdr: 2, api: 4, code: pagedCode(), flags: 0x1001 }), ['appSubmitDamaged', 'API level of a paged app']],

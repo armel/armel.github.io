@@ -191,7 +191,7 @@ test('defines the dedicated K10 RFPARA calibration profile', () => {
     ]
   );
   assert.deepEqual({ ...profile.storage.appPool }, {
-    pages: 384, slots: 192, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64, hdrVersion: 2, apiLevel: 6
+    pages: 384, slots: 192, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64, hdrVersion: 2, apiLevel: 5
   });
   assert.equal(profile.storage.assetRegionBase, 0x3ec000);
   assert.equal(profile.storage.assetSlotSize, 0x4000);
@@ -272,7 +272,7 @@ test('keeps the legacy K1 and K5 V3 calibration format unchanged', () => {
   const pool = profile.storage.appPool;
   assert.deepEqual({ ...pool, slotRegions: undefined }, {
     pages: 192, slots: 96, sectorSize: 0x1000, mapOffset: 0x64, mapMax: 64, hdrVersion: 2,
-    apiLevel: 6, optional: true, slotRegions: undefined
+    apiLevel: 5, optional: true, slotRegions: undefined
   });
   assert.deepEqual(Array.from(pool.slotRegions, region => ({ ...region })), [
     { kind: 'standard', first: 0, count: 96, base: 0x102000,

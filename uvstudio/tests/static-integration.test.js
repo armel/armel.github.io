@@ -352,13 +352,13 @@ test('routes only large paged images to K1 super slots, and sizes pool apps in p
   view.setUint32(0, 0x31504146, true);
   view.setUint16(4, 1, true);   // fixed slots: header version 1
   header[6] = 1;
-  header[7] = 6;
+  header[7] = 5;
   view.setUint32(8, 10899, true);
   view.setUint16(18, 0x1001, true);
   header.set(Buffer.from('Spectrum\0', 'ascii'), 20);
   header.set(Buffer.from('1.0\0', 'ascii'), 36);
   const parsed = context.parse(header);
-  assert.equal(parsed.apiMin, 6);
+  assert.equal(parsed.apiMin, 5);
   assert.equal(parsed.flags, 0x1001);
   assert.deepEqual(
     JSON.parse(JSON.stringify(context.plan(parsed, 64 + 10899))),

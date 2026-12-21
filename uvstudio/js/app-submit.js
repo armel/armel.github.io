@@ -33,10 +33,13 @@
   const FIRMWARE = {
     abiMajor: 1,
     linkVma: 0x20000280,
+    // FLASH_RW (0x80, raw external-Flash writes: official service apps such
+    // as AirCopy) is left out on purpose: a community app requiring it is
+    // refused as an unknown capability.
     caps: { FM: 0x01, SYSINFO: 0x08, BEAM2: 0x10, CFG_PROXY: 0x20, SERIAL: 0x40 },
     headers: {
       1: { apiLevel: 4, codeMax: 4096, assetMax: 3840 },
-      2: { apiLevel: 6, poolPagesMax: 8 }
+      2: { apiLevel: 5, poolPagesMax: 8 }
     }
   };
   const APP_MAGIC = 0x31504146; // "FAP1"

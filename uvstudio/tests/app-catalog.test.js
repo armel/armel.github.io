@@ -510,21 +510,21 @@ test('gives each radio the community version it takes, a header version 1 one wi
 });
 
 test('gives a radio the newest community version its firmware API level runs', () => {
-  // Version 1.0 (header version 1, API 4), then 2.0 (header version 2, API 6).
+  // Version 1.0 (header version 1, API 4), then 2.0 (header version 2, API 5).
   const [app] = catalog.listCommunityApps({ format: 1, apps: [{
     id: 'delta', name: 'Delta', version: '2.0', file: 'apps/delta/2.0/Delta.app', size: 9000, codeSize: 8000,
-    assetSize: 0, sha256: 'd'.repeat(64), api: 6, hdr: 2, flags: 0x1001, category: 'radio', author: 'F4XYZ',
+    assetSize: 0, sha256: 'd'.repeat(64), api: 5, hdr: 2, flags: 0x1001, category: 'radio', author: 'F4XYZ',
     description: 'Something.',
     legacy: { version: '1.0', file: 'apps/delta/1.0/Delta.app', size: 4000, codeSize: 3900, assetSize: 0,
       sha256: 'e'.repeat(64), api: 4, hdr: 1, flags: 1 }
   }] });
   const version = storage => catalog.communityAppFor(app, storage)?.metadata.version || null;
-  assert.equal(version({ pool: true, apiLevel: 6 }), '2.0');    // UV-K10 Pro
-  assert.equal(version({ pool: true, apiLevel: 5 }), '1.0');    // a pool firmware of API level 5
+  assert.equal(version({ pool: true, apiLevel: 5 }), '2.0');    // UV-K10 Pro
+  assert.equal(version({ pool: true, apiLevel: 4 }), '1.0');    // a pool firmware of API level 4
   assert.equal(version({ pool: true, apiLevel: 0 }), '2.0');    // level unknown: the radio decides
   assert.equal(version({ pool: false, apiLevel: 0 }), '1.0');   // fixed slots
-  app.variants.pop();   // without its version 1 app, nothing runs on the UV-K1
-  assert.equal(version({ pool: true, apiLevel: 5 }), null);
+  app.variants.pop();   // without its version 1 app, nothing runs there
+  assert.equal(version({ pool: true, apiLevel: 4 }), null);
 });
 
 test('plans Install all by name, passing over what does not fit', () => {

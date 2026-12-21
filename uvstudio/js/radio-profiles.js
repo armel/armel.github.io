@@ -21,7 +21,7 @@
         mapOffset: 0x064,
         mapMax: 64,
         hdrVersion: 2,
-        apiLevel: 6
+        apiLevel: 5
     });
     // UV-K1 / UV-K5 V3 firmware with the app pool (header version 2): 192
     // pages of 4 KiB, 0..127 upward from 0x102000 (the former classic slots),
@@ -37,7 +37,7 @@
         mapOffset: 0x064,
         mapMax: 64,
         hdrVersion: 2,
-        apiLevel: 6,
+        apiLevel: 5,
         optional: true,
         slotRegions: Object.freeze([
             Object.freeze({
