@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.de = {
   "appDescription_acarsrx": "Empfängt und decodiert ACARS-Nachrichten von Flugzeugen.",
   "appDescription_afscope": "Oszilloskop und Stimmgerät für das empfangene Audio: Wellenform, Frequenzzähler und Tonzeiger.",
   "appDescription_afspectro": "Spektrum und Sonogramm des empfangenen Audios: Hauptspitzen und Pegelunterschied zwischen zwei Tönen.",
+  "appDescription_aircopy": "Speicherkanäle, Funkeinstellungen oder den externen Flash zwischen kompatiblen Funkgeräten über Funk oder ein direktes Kabel kopieren.",
   "appDescription_aisrx": "Empfängt AIS-Meldungen von Schiffen: Name, Position, Geschwindigkeit, Kurs, Ziel und Inland-Daten.",
   "appDescription_aprs": "Empfängt und decodiert APRS-Pakete, konfiguriert und sendet Baken und leitet Pakete als Digipeater weiter – alles in einer App.",
   "appDescription_aprsdigi": "Leitet APRS-Pakete als Digipeater weiter.",

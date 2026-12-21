@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.es = {
   "appDescription_acarsrx": "Recibe y decodifica mensajes ACARS de aeronaves.",
   "appDescription_afscope": "Osciloscopio y afinador para el audio recibido: forma de onda, frecuencímetro y aguja de tono.",
   "appDescription_afspectro": "Espectro y sonograma del audio recibido: picos principales y diferencia de nivel entre dos tonos.",
+  "appDescription_aircopy": "Copia canales de memoria, ajustes de la radio o la memoria flash externa entre radios compatibles, por radio o mediante un cable directo.",
   "appDescription_aisrx": "Recibe los informes AIS de los barcos: nombre, posición, velocidad, rumbo, destino y datos Inland.",
   "appDescription_aprs": "Recibe y decodifica paquetes APRS, configura y transmite balizas y retransmite paquetes como digipeater, todo en una sola app.",
   "appDescription_aprsdigi": "Retransmite paquetes APRS como digipeater.",

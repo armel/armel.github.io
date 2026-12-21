@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appDescription_acarsrx": "接收并解码飞机的 ACARS 消息。",
   "appDescription_afscope": "接收音频的示波器和调音器：波形、频率计和音调指针。",
   "appDescription_afspectro": "接收音频的频谱和声谱图：主要峰值及两个音调之间的电平差。",
+  "appDescription_aircopy": "通过无线电或直连线缆，在兼容的对讲机之间复制存储频道、无线电设置或外部闪存。",
   "appDescription_aisrx": "接收船舶 AIS 报告：船名、位置、航速、航向、目的港及内河（Inland）数据。",
   "appDescription_aprs": "在一个应用中接收和解码 APRS 数据包、配置和发送信标，并作为数字中继站转发数据包。",
   "appDescription_aprsdigi": "作为数字中继站转发 APRS 数据包。",

@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "appDescription_acarsrx": "Odbiera i dekoduje komunikaty lotnicze ACARS.",
   "appDescription_afscope": "Oscyloskop i stroik dla odbieranego dźwięku: przebieg, częstościomierz i wskazówka tonu.",
   "appDescription_afspectro": "Widmo i sonogram odbieranego dźwięku: główne szczyty i różnica poziomów między dwoma tonami.",
+  "appDescription_aircopy": "Kopiowanie kanałów pamięci, ustawień radia lub zewnętrznej pamięci flash między zgodnymi radiotelefonami, bezprzewodowo albo przez bezpośredni kabel.",
   "appDescription_aisrx": "Odbiera komunikaty AIS statków: nazwa, pozycja, prędkość, kurs, port docelowy i dane Inland.",
   "appDescription_aprs": "Odbiera i dekoduje pakiety APRS, konfiguruje i nadaje beacony oraz przekazuje pakiety jako digipeater — wszystko w jednej aplikacji.",
   "appDescription_aprsdigi": "Przekazuje pakiety APRS jako digipeater.",

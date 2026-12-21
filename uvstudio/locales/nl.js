@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appDescription_acarsrx": "Ontvangt en decodeert ACARS-berichten van vliegtuigen.",
   "appDescription_afscope": "Oscilloscoop en stemapparaat voor de ontvangen audio: golfvorm, frequentieteller en toonnaald.",
   "appDescription_afspectro": "Spectrum en sonogram van de ontvangen audio: hoofdpieken en niveauverschil tussen twee tonen.",
+  "appDescription_aircopy": "Kopieer geheugenkanalen, radio-instellingen of de externe flash tussen compatibele portofoons, draadloos of via een directe kabel.",
   "appDescription_aisrx": "Ontvangt AIS-berichten van schepen: naam, positie, snelheid, koers, bestemming en Inland-gegevens.",
   "appDescription_aprs": "Ontvangt en decodeert APRS-pakketten, configureert en verzendt bakens en stuurt pakketten door als digipeater, alles in één app.",
   "appDescription_aprsdigi": "Stuurt APRS-pakketten door als digipeater.",

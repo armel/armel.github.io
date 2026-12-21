@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.en = {
   "appDescription_acarsrx": "Receive and decode ACARS aircraft messages.",
   "appDescription_afscope": "Oscilloscope and tuner for the received audio: waveform, frequency counter and tone needle.",
   "appDescription_afspectro": "Spectrum and sonogram of the received audio: main peaks and the level difference between two tones.",
+  "appDescription_aircopy": "Copy memory channels, radio settings or the external flash between compatible radios, over the air or through a direct cable.",
   "appDescription_aisrx": "Receive AIS ship reports: name, position, speed, course, destination and Inland data.",
   "appDescription_aprs": "Receive and decode APRS packets, configure and transmit beacons, and relay packets as a digipeater — all in one app.",
   "appDescription_aprsdigi": "Relay APRS packets as a digipeater.",

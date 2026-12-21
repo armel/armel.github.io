@@ -58,6 +58,7 @@
     acarsrx:     ['radio', 'Receive and decode ACARS aircraft messages.'],
     afscope:     ['tools', 'Oscilloscope and tuner for the received audio: waveform, frequency counter and tone needle.'],
     afspectro:   ['tools', 'Spectrum and sonogram of the received audio: main peaks and the level difference between two tones.'],
+    aircopy:     ['tools', 'Copy memory channels, radio settings or the external flash between compatible radios, over the air or through a direct cable.'],
     aisrx:       ['radio', 'Receive AIS ship reports: name, position, speed, course, destination and Inland data.'],
     aprs:        ['radio', 'Receive and decode APRS packets, configure and transmit beacons, and relay packets as a digipeater — all in one app.'],
     aprsdigi:    ['radio', 'Relay APRS packets as a digipeater.'],
@@ -115,7 +116,7 @@
     tonecall:    ['radio', 'Send configurable ZVEI or CCIR selective calling tone sequences.']
   };
   const APP_DISPLAY_NAMES = {
-    acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aisrx: 'AIS RX', aprs: 'APRS', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
+    acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aircopy: 'AirCopy', aisrx: 'AIS RX', aprs: 'APRS', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
     aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'DSC RX', atisrx: 'ATIS RX', badapple: 'Bad Apple', broadcastfm: 'Broadcast FM', broadcastradio: 'Broadcast Radio', channelbook: 'Channel Book',
     cwdecode: 'CW Decode', cwkeyer: 'CW Keyer', cwmem: 'CW Mem', cwmemedit: 'CW Mem Edit', cwqsoauto: 'CW QSO Auto', cwtrainer: 'CW Trainer', cwusb: 'CW USB', cube3d: 'Cube 3D', debug: 'Debug',
     epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsinfo: 'GPS Info', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', rflog: 'RF Log', scan406: 'Scan 406', sigfinder: 'Signal Finder', sonde: 'Sonde', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
@@ -126,7 +127,7 @@
   // for the apps the Wiki does not cover yet. An app without one gets no link.
   const WIKI_ROOT = `https://github.com/${REPO}/wiki`;
   const APP_MANUALS = {
-    acarsrx: 'App-ACARS-RX', afscope: 'App-AF-Scope', afspectro: 'App-AF-Spectro', aisrx: 'App-AIS-RX',
+    acarsrx: 'App-ACARS-RX', afscope: 'App-AF-Scope', afspectro: 'App-AF-Spectro', aircopy: 'AirCopy', aisrx: 'App-AIS-RX',
     aprsdigi: 'App-APRS-DIGI', aprsedit: 'App-APRS-Edit', aprsrx: 'App-APRS-RX', aprstx: 'App-APRS-TX',
     atisdscrx: 'App-ATIS-DSC-RX', atisrx: 'App-ATIS-RX', beacon: 'Beacon', beam: 'App-Beam',
     breakout: 'App-Breakout', broadcastfm: 'FM-broadcast-radio-receiver', cwdecode: 'App-CW-Decode',
@@ -159,6 +160,7 @@
     acarsrx: '<path d="M12 3v16m0-11 7 5v1.5l-7-2.5m0-4-7 5v1.5l7-2.5m-3 8.5 3-1.5 3 1.5"/>',
     afscope: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M5.5 10.5c1.1-3.2 2.3-3.2 3.4 0s2.3 3.2 3.4 0 2.3-3.2 3.4 0 1.7 2.4 2.8 1.6M8 21h8M12 17v4"/>',
     afspectro: '<path d="M3 10.5c1.5 0 2-5.5 3.5-5.5s1.6 4 3 4 1.7-6 3.2-6 1.8 6 3.3 6S18.5 8 21 8M3 14h18M3 17h6.5m3 0H21M3 20h3.5m3 0h4m3 0H21"/>',
+    aircopy: '<rect x="3" y="6" width="6" height="13" rx="1.2"/><path d="M5 6V3.5M5 9h2M6 16h.1"/><rect x="15" y="6" width="6" height="13" rx="1.2"/><path d="M19 6V3.5M17 9h2M18 16h.1M10.5 9h3m-1.2-1.2L13.5 9l-1.2 1.2M13.5 15h-3m1.2-1.2L10.5 15l1.2 1.2"/>',
     aisrx: '<path d="M9 18 12 9l3 9-3-1.6zM12 9V3.5M8.7 4.5a4.5 4.5 0 0 0 0 6M15.3 4.5a4.5 4.5 0 0 1 0 6M3 21.5c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0"/>',
     aprs: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M17.5 4v16m-3-13 3-3 3 3m0 10-3 3-3-3"/>',
     aprsdigi: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M15 14V4m-2 2.5 2-2.5 2 2.5M19.5 4v10m-2-2.5 2 2.5 2-2.5"/>',
