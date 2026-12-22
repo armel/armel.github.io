@@ -2,6 +2,7 @@ window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.de = {
   "flash_catalog_label": "Offizielle F4HWN-Firmware",
   "flash_catalog_placeholder": "— Version auswählen —",
+  "flash_catalog_unavailable": "— Keine Online-Firmware für dieses Funkgerät verfügbar —",
   "flash_catalog_or": "oder eine lokale Datei laden",
   "slot_catalog_label": "Multiboot-kompatible F4HWN-Firmware",
   "title": "UVTools2",

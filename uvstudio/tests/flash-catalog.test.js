@@ -157,3 +157,11 @@ test('reads each radio from its own repository, without the K1 images the K10 on
   const files = ['7.0.0', '8.0.0'].map(v => ({ name: `f4hwn.fusion.v${v}.bin`, download_url: 'https://x' }));
   assert.deepEqual(categorize(files, k10).get('fusion').map(e => e.version), ['8.0.0']);
 });
+
+test('the flash picker offers one model tab per radio, each with its own source', () => {
+  const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+  const group = html.match(/id="firmwareCatalogModels"[\s\S]*?<\/div>/)[0];
+  const ids = [...group.matchAll(/data-profile="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(ids, ['k1k5v3', 'k10pro']);
+  assert.deepEqual(ids.map(id => catalog.sourceFor(id).profileId), ids);
+});
