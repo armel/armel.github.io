@@ -31,14 +31,14 @@
   const MIN_SLOT_MAJOR_VERSION = 6;
   // One repository per radio. The K10's starts at v8: the older images in its
   // archive are the K1's, inherited with the history. The development branch
-  // is the K1's.
+  // has the same name in both.
   const K1_SOURCE = Object.freeze({
     profileId: 'k1k5v3', label: 'UV-K1 / UV-K5 V3',
     repo: REPO, branch: STABLE_BRANCH, minMajor: MIN_MAJOR_VERSION
   });
   const K10_SOURCE = Object.freeze({
     profileId: 'k10pro', label: 'UV-K10 Pro',
-    repo: 'armel/uv-k10pro-firmware-custom', branch: 'main', minMajor: 8
+    repo: 'armel/uv-k10pro-firmware-custom', branch: STABLE_BRANCH, minMajor: 8
   });
 
   // The K1's for a radio not identified.

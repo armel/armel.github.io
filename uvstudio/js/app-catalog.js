@@ -23,10 +23,10 @@
     : 'main';
   const APPS_PATH = 'archive/apps';
   // Each radio reads the official apps of its own firmware repository; the
-  // K1's until a radio is detected. The development branch is the K1's: the
-  // K10 repository is always read from main.
+  // K1's until a radio is detected. The development branch has the same name
+  // in both.
   const K1_SOURCE = Object.freeze({ repo: REPO, branch: BRANCH });
-  const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: 'main' });
+  const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: BRANCH });
 
   function catalogSourceFor(profileId) {
     return profileId === 'k10pro' ? K10_SOURCE : K1_SOURCE;
