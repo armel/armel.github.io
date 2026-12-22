@@ -328,6 +328,8 @@ window.UVSTUDIO_LOCALES.de = {
   "studio_nav_apps": "Apps",
   "studio_nav_service_only": "nur Service",
   "studio_nav_fusion_only": "nur Fusion",
+  "studio_nav_labs_only": "nur Labs",
+  "studio_nav_k10_required": "K10 Pro",
   "studio_nav_unavailable_edition": "Für die verbundene Firmware-Edition nicht verfügbar",
   "studio_edition_unavailable_body": "Die verbundene Firmware unterstützt diesen Bereich nicht.",
   "appsDescription": "Installiere nur die benötigten Werkzeuge. Apps werden über das Menü F + 7 des Funkgeräts gestartet.",

@@ -328,6 +328,8 @@ window.UVSTUDIO_LOCALES.ru = {
   "studio_nav_apps": "Приложения",
   "studio_nav_service_only": "только сервис",
   "studio_nav_fusion_only": "только Fusion",
+  "studio_nav_labs_only": "только Labs",
+  "studio_nav_k10_required": "K10 Pro",
   "studio_nav_unavailable_edition": "Недоступно для подключённой редакции прошивки",
   "studio_edition_unavailable_body": "Подключённая прошивка не поддерживает этот раздел.",
   "appsDescription": "Устанавливайте только нужные инструменты. Приложения запускаются из меню F + 7 радиостанции.",

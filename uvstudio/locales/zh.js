@@ -328,6 +328,8 @@ window.UVSTUDIO_LOCALES.zh = {
   "studio_nav_apps": "应用",
   "studio_nav_service_only": "仅限维修",
   "studio_nav_fusion_only": "仅限 Fusion",
+  "studio_nav_labs_only": "仅限 Labs",
+  "studio_nav_k10_required": "K10 Pro",
   "studio_nav_unavailable_edition": "不适用于已连接的固件版本",
   "studio_edition_unavailable_body": "已连接的固件不支持此栏目。",
   "appsDescription": "仅安装所需工具。应用可从电台的 F + 7 菜单启动。",

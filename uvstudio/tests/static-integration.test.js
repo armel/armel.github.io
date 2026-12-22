@@ -799,7 +799,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=93/);
-  assert.match(html, /js\/flash\.js\?v=152/);
+  assert.match(html, /js\/flash\.js\?v=153/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -1094,6 +1094,7 @@ test('adapts tool badges to the connected firmware generation', () => {
   const events = [];
   const context = {
     connectedFirmwareName: '',
+    connectedRadioProfileId: '',
     firmwareNavigationConnected: false,
     navigationCapabilities: null,
     appsNavigationTag: makeTag(),
@@ -1102,6 +1103,8 @@ test('adapts tool badges to the connected firmware generation', () => {
     appsNavigationItem: makeItem(),
     externalFlashNavigationItem: makeItem(),
     factoryResetNavigationItem: makeItem(),
+    gpsMapNavigationItem: makeItem(),
+    gpsMapNavigationTag: makeTag(),
     t(key) { return key; },
     CustomEvent: class CustomEvent { constructor(type) { this.type = type; } },
     window: { dispatchEvent(event) { events.push(event.type); } }
@@ -1148,11 +1151,16 @@ test('adapts tool badges to the connected firmware generation', () => {
   assert.equal(context.externalFlashNavigationItem.dataset.capabilityDisabled, 'true');
   assert.equal(context.factoryResetNavigationItem.dataset.capabilityDisabled, 'true');
   assert.equal(context.appsNavigationTag.hidden, false);
-  assert.equal(context.appsNavigationTag['data-i18n'], 'studio_nav_fusion_only');
+  assert.equal(context.appsNavigationTag['data-i18n'], 'studio_nav_labs_only');
   assert.equal(context.externalFlashNavigationTag.hidden, false);
-  assert.equal(context.externalFlashNavigationTag['data-i18n'], 'studio_nav_fusion_only');
+  assert.equal(context.externalFlashNavigationTag['data-i18n'], 'studio_nav_labs_only');
   assert.equal(context.factoryResetNavigationTag.hidden, false);
-  assert.equal(context.factoryResetNavigationTag['data-i18n'], 'studio_nav_fusion_only');
+  assert.equal(context.factoryResetNavigationTag['data-i18n'], 'studio_nav_labs_only');
+  // An unrecognized firmware is pointed to Fusion, the current edition.
+  context.applyPolicy('unknown');
+  assert.equal(context.appsNavigationTag.hidden, false);
+  assert.equal(context.appsNavigationTag['data-i18n'], 'studio_nav_fusion_only');
+  context.applyPolicy('F4HWN v6.9.9');
   context.applyCapabilities({ apps: false, externalFlash: true });
   assert.equal(context.appsNavigationItem.dataset.capabilityDisabled, 'true');
   assert.equal(context.externalFlashNavigationItem.dataset.capabilityDisabled, 'true');
@@ -1191,8 +1199,31 @@ test('adapts tool badges to the connected firmware generation', () => {
   assert.equal(context.appsNavigationTag.hidden, true);
   assert.equal(context.externalFlashNavigationTag.hidden, true);
   assert.equal(context.factoryResetNavigationTag.hidden, true);
+
+  // GPS Map needs a UV-K10 Pro. The K1 / K5 V3 report no model.
+  // Without a radio, or with a firmware whose version is not recognized, it
+  // stays available.
+  const k10 = { id: 'k10pro' };
+  const gpsMap = (name, connected, profile) => {
+    context.applyPolicy(name, connected, profile);
+    context.applyCapabilities(connected ? { apps: true, externalFlash: true } : null);
+    const { dataset, 'data-i18n-title': title } = context.gpsMapNavigationItem;
+    assert.equal(context.gpsMapNavigationTag.hidden, false);
+    return [dataset.capabilityDisabled, context.gpsMapNavigationTag['data-i18n'], title];
+  };
+  const available = [undefined, 'gps_map_poc', undefined];
+  for (const name of ['F4HWN v8.0.0', 'F4HWN v10.0.0', 'unknown', ''])
+    assert.deepEqual(gpsMap(name, true, k10), available, name);
+  for (const name of ['F4HWN v50', 'F4HWN v6.3.0', 'F4HWN v7.0.0', 'F4HWN v8.0.0'])
+    for (const profile of [null, { id: 'k1k5v3' }])
+      assert.deepEqual(gpsMap(name, true, profile),
+        ['true', 'studio_nav_k10_required', 'gps_map_install_k10_only'], name);
+  assert.deepEqual(gpsMap('unknown', true, null), available);
+  gpsMap('F4HWN v8.0.0', true, null);
+  assert.deepEqual(gpsMap('', false), available);
+
   assert.match(flashSource, /await requestDeviceInfo\(\{ timeoutMs: 1500 \}\)/);
-  assert.match(flashSource, /const name = logDeviceInfo\(resp\.data\);[\s\S]*fromRuntimeDeviceInfo\(resp\.data\)[\s\S]*applyFirmwareNavigationPolicy\(name\)/);
+  assert.match(flashSource, /const name = logDeviceInfo\(resp\.data\);[\s\S]*fromRuntimeDeviceInfo\(resp\.data\)[\s\S]*applyFirmwareNavigationPolicy\(name, undefined, runtimeProfile\)/);
   assert.match(flashSource, /appInfo\(APP_SLOT_FIRST, NAVIGATION_PROBE_TIMEOUT_MS\)/);
   assert.match(flashSource, /deviceInfo\.timestamp, NAVIGATION_PROBE_TIMEOUT_MS, 0/);
   assert.match(studioSource, /item\.dataset\.capabilityDisabled === "true"/);
@@ -1206,6 +1237,8 @@ test('adapts tool badges to the connected firmware generation', () => {
     assert.ok(dictionary.studio_nav_service_only, `${file}: service-only badge`);
     assert.ok(dictionary.studio_nav_fusion_only, `${file}: Fusion-only badge`);
     assert.ok(dictionary.studio_nav_unavailable_edition, `${file}: unavailable edition title`);
+    assert.ok(dictionary.studio_nav_k10_required, `${file}: K10 Pro badge`);
+    assert.ok(dictionary.gps_map_install_k10_only, `${file}: K10 Pro title`);
   });
 });
 
@@ -1223,7 +1256,7 @@ test('detects the firmware profile when Live Viewer owns the serial port', () =>
   assert.match(viewerSource, /new CustomEvent\('uvstudio:firmwareprofiledetected'/);
   assert.match(flashSource, /addEventListener\('uvstudio:firmwareprofiledetected'/);
   assert.match(flashSource, /snapshot\?\.owner !== 'viewer'/);
-  assert.match(flashSource, /applyFirmwareNavigationPolicy\(detail\.name, true\)/);
+  assert.match(flashSource, /applyFirmwareNavigationPolicy\(detail\.name, true, detail\.radioProfile\)/);
   assert.match(flashSource, /applyNavigationCapabilities\(detail\.capabilities\)/);
 });
 
@@ -1683,8 +1716,9 @@ test('uses one consistent vocabulary for maintenance actions in every locale', (
     assert.doesNotMatch(dictionary.studio_nav_external_flash, /Labs/, `${file}: compact flash label`);
     assert.match(dictionary.studio_nav_fusion_only, /Fusion/, `${file}: Fusion-only badge`);
     assert.notEqual(dictionary.studio_nav_fusion_only, 'Fusion', `${file}: explicit Fusion restriction`);
-    assert.equal('studio_nav_labs_only' in dictionary, false, `${file}: obsolete Labs badge`);
-    assert.doesNotMatch(JSON.stringify(dictionary), /\bLabs\b/, `${file}: Labs is now Fusion`);
+    // Labs is now Fusion, except in the badge shown for firmware before v7.
+    assert.match(dictionary.studio_nav_labs_only, /Labs/, `${file}: Labs-only badge before v7`);
+    assert.doesNotMatch(JSON.stringify({ ...dictionary, studio_nav_labs_only: '' }), /\bLabs\b/, `${file}: Labs is now Fusion`);
     assert.equal('factoryResetBtn' in dictionary, false, `${file}: obsolete single-model action`);
     assert.ok(dictionary.factoryResetK1Btn, `${file}: UV-K1 factory action`);
     assert.ok(dictionary.factoryResetK5V3Btn, `${file}: UV-K5 V3 factory action`);

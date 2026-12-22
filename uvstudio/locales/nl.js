@@ -328,6 +328,8 @@ window.UVSTUDIO_LOCALES.nl = {
   "studio_nav_apps": "Apps",
   "studio_nav_service_only": "alleen service",
   "studio_nav_fusion_only": "alleen Fusion",
+  "studio_nav_labs_only": "alleen Labs",
+  "studio_nav_k10_required": "K10 Pro",
   "studio_nav_unavailable_edition": "Niet beschikbaar voor de verbonden firmware-editie",
   "studio_edition_unavailable_body": "De verbonden firmware ondersteunt deze rubriek niet.",
   "appsDescription": "Installeer alleen de hulpmiddelen die je nodig hebt. Apps start je vanuit het menu F + 7 van de radio.",

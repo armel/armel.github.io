@@ -328,6 +328,8 @@ window.UVSTUDIO_LOCALES.it = {
   "studio_nav_apps": "Applicazioni",
   "studio_nav_service_only": "solo assistenza",
   "studio_nav_fusion_only": "solo Fusion",
+  "studio_nav_labs_only": "solo Labs",
+  "studio_nav_k10_required": "K10 Pro",
   "studio_nav_unavailable_edition": "Non disponibile per l’edizione firmware collegata",
   "studio_edition_unavailable_body": "Il firmware collegato non supporta questa sezione.",
   "appsDescription": "Installa solo gli strumenti necessari. Le app si avviano dal menu F + 7 della radio.",

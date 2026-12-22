@@ -262,6 +262,7 @@ let slotImageLoadAbort = null;
 let slotLatestVersions = new Map();
 let slotUpdateDownloadPending = false;
 let connectedFirmwareName = '';
+let connectedRadioProfileId = '';   // the model the firmware itself reports, if any
 let firmwareNavigationConnected = false;
 let navigationCapabilities = null;
 
@@ -323,9 +324,11 @@ const chirpDriverText = document.getElementById('chirpDriverText');
 const appsNavigationItem = document.querySelector('[data-route="apps"]');
 const externalFlashNavigationItem = document.querySelector('[data-route="external-flash"]');
 const factoryResetNavigationItem = document.querySelector('[data-route="factory-reset"]');
+const gpsMapNavigationItem = document.querySelector('[data-route="gps-map"]');
 const appsNavigationTag = appsNavigationItem?.querySelector('.tag');
 const externalFlashNavigationTag = externalFlashNavigationItem?.querySelector('.tag');
 const factoryResetNavigationTag = factoryResetNavigationItem?.querySelector('.tag');
+const gpsMapNavigationTag = gpsMapNavigationItem?.querySelector('.tag');
 
 // File input labels
 const fileLabel = document.getElementById('fileLabel');
@@ -394,14 +397,26 @@ function t(key, ...args) {
 }
 
 function firmwareUsesServiceNavigation(deviceInfoName) {
+  return firmwareMajorVersion(deviceInfoName) >= 7;
+}
+
+// 0 when the firmware does not give a version we recognize.
+function firmwareMajorVersion(deviceInfoName) {
   const match = String(deviceInfoName || '').match(/\bv(\d+)(?:\.(\d+))?/i);
-  if (!match) return false;
+  if (!match) return 0;
 
   // Historical compact versions use v50 for v5.0 and v70 for v7.0.
   // Dotted versions expose the major component directly.
-  if (match[2] !== undefined) return Number(match[1]) >= 7;
-  const compactVersion = Number(match[1]);
-  return match[1].length === 1 ? compactVersion >= 7 : compactVersion >= 70;
+  const major = Number(match[1]);
+  return match[2] === undefined && match[1].length > 1 ? Math.floor(major / 10) : major;
+}
+
+// The GPS Map app is for the UV-K10 Pro only. F4HWN on the K10 always reports
+// its model, on the UV-K1 / UV-K5 V3 never. The page also works without a
+// radio: only a connected firmware we recognize makes it unavailable.
+function radioLacksGpsMap() {
+  return firmwareNavigationConnected && connectedRadioProfileId !== 'k10pro' &&
+    firmwareMajorVersion(connectedFirmwareName) > 0;
 }
 
 function updateNavigationTag(element, key, hidden) {
@@ -412,6 +427,8 @@ function updateNavigationTag(element, key, hidden) {
 }
 
 function renderFirmwareNavigationTags() {
+  updateNavigationTag(gpsMapNavigationTag,
+    radioLacksGpsMap() ? 'studio_nav_k10_required' : 'gps_map_poc', false);
   if (!firmwareNavigationConnected) {
     updateNavigationTag(appsNavigationTag, 'studio_nav_fusion_only', true);
     updateNavigationTag(externalFlashNavigationTag, 'studio_nav_fusion_only', true);
@@ -429,29 +446,34 @@ function renderFirmwareNavigationTags() {
     return;
   }
 
-  const fusionAppsRequired = navigationCapabilities?.apps === false;
-  const fusionFlashRequired = navigationCapabilities?.externalFlash === false;
-  updateNavigationTag(appsNavigationTag, 'studio_nav_fusion_only', !fusionAppsRequired);
-  updateNavigationTag(externalFlashNavigationTag, 'studio_nav_fusion_only', !fusionFlashRequired);
-  updateNavigationTag(factoryResetNavigationTag, 'studio_nav_fusion_only', !fusionFlashRequired);
+  // Before v7, these sections came with the Labs edition only: Fusion had none
+  // of them. A firmware whose version is not recognized is pointed to Fusion.
+  const editionKey = firmwareMajorVersion(connectedFirmwareName) > 0
+    ? 'studio_nav_labs_only' : 'studio_nav_fusion_only';
+  const appsUnavailable = navigationCapabilities?.apps === false;
+  const flashUnavailable = navigationCapabilities?.externalFlash === false;
+  updateNavigationTag(appsNavigationTag, editionKey, !appsUnavailable);
+  updateNavigationTag(externalFlashNavigationTag, editionKey, !flashUnavailable);
+  updateNavigationTag(factoryResetNavigationTag, editionKey, !flashUnavailable);
 }
 
-function applyFirmwareNavigationPolicy(deviceInfoName, connected) {
+function applyFirmwareNavigationPolicy(deviceInfoName, connected, radioProfile = null) {
   if (deviceInfoName !== undefined) {
     connectedFirmwareName = String(deviceInfoName || '');
+    connectedRadioProfileId = radioProfile?.id || '';
     if (connected === undefined) firmwareNavigationConnected = true;
   }
   if (connected !== undefined) firmwareNavigationConnected = connected;
   renderFirmwareNavigationTags();
 }
 
-function updateNavigationCapability(element, supported) {
+function updateNavigationCapability(element, supported, titleKey = 'studio_nav_unavailable_edition') {
   if (!element) return;
   element.dataset.capabilityKnown = String(typeof supported === 'boolean');
   if (supported === false) {
     element.dataset.capabilityDisabled = 'true';
-    element.setAttribute('data-i18n-title', 'studio_nav_unavailable_edition');
-    element.title = t('studio_nav_unavailable_edition');
+    element.setAttribute('data-i18n-title', titleKey);
+    element.title = t(titleKey);
   } else {
     delete element.dataset.capabilityDisabled;
     element.removeAttribute('data-i18n-title');
@@ -492,6 +514,8 @@ function applyNavigationCapabilities(capabilities) {
   updateNavigationCapability(appsNavigationItem, resolvedCapabilities?.apps);
   updateNavigationCapability(externalFlashNavigationItem, resolvedCapabilities?.externalFlash);
   updateNavigationCapability(factoryResetNavigationItem, resolvedCapabilities?.externalFlash);
+  updateNavigationCapability(gpsMapNavigationItem,
+    radioLacksGpsMap() ? false : undefined, 'gps_map_install_k10_only');
   renderFirmwareNavigationTags();
   window.dispatchEvent(new CustomEvent('uvstudio:navigationcapabilitieschange'));
 }
@@ -1165,7 +1189,7 @@ window.addEventListener('uvstudio:firmwareprofiledetected', event => {
   const snapshot = window.UVStudioSerial?.getSnapshot();
   if (!detail?.name || !detail.capabilities ||
       snapshot?.owner !== 'viewer' || snapshot.state !== 'connected') return;
-  applyFirmwareNavigationPolicy(detail.name, true);
+  applyFirmwareNavigationPolicy(detail.name, true, detail.radioProfile);
   applyNavigationCapabilities(detail.capabilities);
 });
 
@@ -3485,7 +3509,7 @@ async function requestDeviceInfo(options = {}) {
       const name = logDeviceInfo(resp.data);
       const runtimeProfile = radioProfileRegistry?.fromRuntimeDeviceInfo(resp.data) || null;
       if (runtimeProfile) radioProfileRegistry.activate(runtimeProfile, 'runtime-device-info');
-      applyFirmwareNavigationPolicy(name);
+      applyFirmwareNavigationPolicy(name, undefined, runtimeProfile);
       log(t('deviceDetected'), 'success');
       return { timestamp: ts, name, runtimeProfile };
     }
