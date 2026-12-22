@@ -258,6 +258,22 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'jdenoy',
     label: 'Broadcast Radio'
   });
+  assert.deepEqual(catalog.appDetails('HF.app'), {
+    id: 'hf',
+    category: 'radio',
+    description: 'AM, SSB and CW shortwave receiver on the UV-K10 Pro, 150 kHz to 26.1 MHz on the Si4732: S-meter, band names, adjustable bandwidth and tuning down to 10 Hz.',
+    descriptionKey: 'appDescription_hf',
+    author: 'jdenoy',
+    label: 'HF'
+  });
+  assert.deepEqual(catalog.appDetails('PMR446.app'), {
+    id: 'pmr446',
+    category: 'radio',
+    description: 'The 16 analog PMR446 channels: listen, scan and talk, with a CTCSS or DCS code per channel and detection of the received code.',
+    descriptionKey: 'appDescription_pmr446',
+    author: 'jdenoy',
+    label: 'PMR 446'
+  });
   assert.deepEqual(catalog.appDetails('RFLog.app'), {
     id: 'rflog',
     category: 'tools',
@@ -411,8 +427,8 @@ test('compares app versions numerically and treats a release as newer than its p
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
   [
     'acarsrx', 'aircopy', 'aisrx', 'aprs', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'badapple', 'beacon', 'beam', 'breakout', 'broadcastfm', 'broadcastradio', 'channelbook',
-    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'minesweeper',
-    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'rflog', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
+    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'hf', 'minesweeper',
+    'plasma', 'pmr446', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'rflog', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
     assert.match(catalog.appIconSVG(id), /<(?:path|circle)/);
@@ -430,7 +446,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['aircopy', 'aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'rflog', 'sonde', 'spectrum'].forEach(id => {
+  ['aircopy', 'aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'hf', 'pmr446', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'rflog', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.
