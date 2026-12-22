@@ -2,6 +2,7 @@ window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.pl = {
   "flash_catalog_label": "Oficjalne oprogramowanie F4HWN",
   "flash_catalog_placeholder": "— Wybierz wersję —",
+  "flash_catalog_unavailable": "— Brak firmware online dla tego radia —",
   "flash_catalog_or": "lub wczytaj plik lokalny",
   "slot_catalog_label": "Firmware F4HWN zgodny z multiboot",
   "title": "UVTools2",

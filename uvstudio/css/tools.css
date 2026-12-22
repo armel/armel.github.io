@@ -82,7 +82,8 @@ display: none !important;
   width: min(100%, 680px);
 }
 
-#pane-tools .action-tab.btn {
+#pane-tools .action-tab.btn,
+#pane-tools .model-tab.btn {
   flex: 1;
   min-width: 0;
   height: auto;
@@ -95,11 +96,13 @@ display: none !important;
   white-space: normal;
 }
 
-#pane-tools .action-tab.btn:hover:not(:disabled) {
+#pane-tools .action-tab.btn:hover:not(:disabled),
+#pane-tools .model-tab.btn:hover:not(:disabled) {
   transform: none;
 }
 
-#pane-tools .action-tab.btn.active {
+#pane-tools .action-tab.btn.active,
+#pane-tools .model-tab.btn.active {
   border-color: #2563eb;
   background: linear-gradient(160deg, #3b82f6 0%, #2563eb 100%);
   box-shadow: 0 2px 6px rgba(37,99,235,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
@@ -110,7 +113,8 @@ display: none !important;
   display: none;
 }
 
-[data-theme="dark"] #pane-tools .action-tab.btn.active {
+[data-theme="dark"] #pane-tools .action-tab.btn.active,
+[data-theme="dark"] #pane-tools .model-tab.btn.active {
   border-color: #3b82f6;
   background: linear-gradient(135deg, #2563eb, #3b82f6);
   color: #fff;
@@ -217,6 +221,17 @@ display: none !important;
 /* ---------- Firmware catalog picker ---------- */
 #pane-tools .firmware-catalog {
   margin-bottom: 14px;
+}
+
+#pane-tools .firmware-models {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+/* The button is a flex box: the outer span keeps the name one text, the inner
+   one keeps it from breaking inside "UV-K5 V3" on a phone. */
+#pane-tools .firmware-models span span {
+  white-space: nowrap;
 }
 
 #pane-tools .firmware-catalog-select {

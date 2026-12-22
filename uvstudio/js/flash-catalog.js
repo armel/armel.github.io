@@ -170,6 +170,7 @@
 
   function boot() {
     const select = document.getElementById('firmwareCatalogSelect');
+    const modelTabs = [...document.querySelectorAll('#firmwareCatalogModels [data-profile]')];
     const section = document.getElementById('firmwareCatalogSection');
     const divider = document.getElementById('firmwareCatalogOr');
     const slotSelect = document.getElementById('slotFirmwareCatalogSelect');
@@ -192,6 +193,25 @@
       [source, { groups: null, reading: null, retryUntil: 0 }]));
     let requested = false; // a firmware view was opened
 
+    // The radio whose firmwares the flash picker lists. A radio in flash mode is
+    // only identified once flashing starts, so the user names it; the choice is
+    // remembered, and a radio identified since replaces it. Null lists them all.
+    const MODEL_KEY = 'uvstudio.flashModel';
+    const knownModel = id => (modelTabs.some(tab => tab.dataset.profile === id) ? id : null);
+    let model = knownModel(window.UVStudioRadioProfiles?.active()?.id) ||
+      knownModel(window.UVStudioPreferences?.get(MODEL_KEY, ''));
+
+    function setModel(id) {
+      if (id === model) return;
+      model = id;
+      if (id) window.UVStudioPreferences?.set(MODEL_KEY, id);
+      else window.UVStudioPreferences?.remove(MODEL_KEY);
+      const picked = Boolean(select?.value);
+      render();
+      // A firmware that left the list with its radio must not stay ready to flash.
+      if (picked && !select.value) window.UVStudioFlash?.clearCatalogFirmware();
+    }
+
     function t(key) {
       return window.uvStudioI18n ? window.uvStudioI18n.t(key) : key;
     }
@@ -203,7 +223,8 @@
       if (slotDivider) slotDivider.hidden = !slotVisible;
     }
 
-    // Build the menu and return how many firmware options it holds.
+    // Build the menu and return how many firmware options it holds. With several
+    // radios, each edition lists them one under the other, named by model.
     function renderSelect(targetSelect, sources, entryFilter = () => true) {
       const previous = targetSelect.value;
       targetSelect.textContent = '';
@@ -216,13 +237,12 @@
       targetSelect.appendChild(placeholder);
 
       let optionCount = 0;
-      const shown = sources.filter(source => catalogs.get(source).groups);
-      shown.forEach(source => GROUP_ORDER.forEach(id => {
-        const entries = (catalogs.get(source).groups.get(id) || []).filter(entryFilter);
+      GROUP_ORDER.forEach(id => sources.forEach(source => {
+        const entries = (catalogs.get(source).groups?.get(id) || []).filter(entryFilter);
         if (!entries.length) return;
 
         const optgroup = document.createElement('optgroup');
-        optgroup.label = shown.length > 1 ? `${GROUP_LABELS[id]} · ${source.label}` : GROUP_LABELS[id];
+        optgroup.label = sources.length > 1 ? `${GROUP_LABELS[id]} · ${source.label}` : GROUP_LABELS[id];
         entries.forEach(entry => {
           const option = document.createElement('option');
           option.value = entry.url;
@@ -240,12 +260,17 @@
       return optionCount;
     }
 
-    // A radio in flash mode is only identified once flashing starts: until one
-    // is known, the flash picker lists every radio's firmwares, named by model.
-    // Flashing refuses an image made for the other radio.
-    function flashSources() {
-      const profile = window.UVStudioRadioProfiles?.active();
-      return profile ? [sourceFor(profile.id)] : [K1_SOURCE, K10_SOURCE];
+    // With nothing published for the chosen radio, the flash picker says so
+    // rather than offer another one's. Flashing refuses the wrong radio's image.
+    function renderFlashPicker() {
+      modelTabs.forEach(tab => {
+        const chosen = tab.dataset.profile === model;
+        tab.classList.toggle('active', chosen);
+        tab.setAttribute('aria-pressed', String(chosen));
+      });
+      const count = renderSelect(select, model ? [sourceFor(model)] : [...catalogs.keys()]);
+      select.disabled = count === 0;
+      if (!count) select.options[0].textContent = t('flash_catalog_unavailable');
     }
 
     // Multiboot slots are read from a running radio, hence an identified one.
@@ -254,9 +279,9 @@
     }
 
     function render() {
-      const flash = select ? renderSelect(select, flashSources()) : 0;
+      if (select) renderFlashPicker();
       const slots = slotSelect ? renderSelect(slotSelect, [slotSource()], isSlotOffered) : 0;
-      showCatalog(flash > 0, slots > 0);
+      showCatalog([...catalogs.values()].some(state => state.groups), slots > 0);
     }
 
     function publishSlotVersions() {
@@ -296,8 +321,7 @@
 
     async function load() {
       requested = true;
-      await Promise.all([...new Set([...flashSources(), slotSource()])].map(source => {
-        const state = catalogs.get(source);
+      await Promise.all([...catalogs].map(([source, state]) => {
         state.reading ||= readSource(source).finally(() => { state.reading = null; });
         return state.reading;
       }));
@@ -305,6 +329,12 @@
       render();
       publishSlotVersions();
     }
+
+    // Pressing the chosen model again goes back to every radio's firmwares.
+    modelTabs.forEach(tab => {
+      const id = tab.dataset.profile;
+      tab.addEventListener('click', () => setModel(id === model ? null : id));
+    });
 
     if (select) {
       select.addEventListener('change', () => {
@@ -357,7 +387,9 @@
     window.addEventListener('online', () => load());
 
     // A radio was identified: only its own firmwares stay.
-    window.addEventListener('uvstudio:radioprofiledetected', () => {
+    window.addEventListener('uvstudio:radioprofiledetected', event => {
+      const detected = knownModel(event.detail?.profile?.id);
+      if (detected) setModel(detected);
       if (!requested) return;
       render(); // the other radio's leave at once, before any fetch
       load();

@@ -908,6 +908,11 @@ window.UVStudioFlash = Object.freeze({
   parseGpsMapBackup,
   exportGpsMap,
   installGpsMap,
+  // The flash picker moved to another radio: drop the firmware it had loaded.
+  clearCatalogFirmware: () => {
+    beginFirmwareLoad('url');
+    clearFirmware();
+  },
   clearAppFromCatalog: () => beginAppImageLoad('catalog'),
   hasFirmware: () => Boolean(firmwareData),
   // App submission panel: the radio connected here, its screen and firmware.

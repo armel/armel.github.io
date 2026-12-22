@@ -2,6 +2,7 @@ window.UVSTUDIO_LOCALES = window.UVSTUDIO_LOCALES || {};
 window.UVSTUDIO_LOCALES.nl = {
   "flash_catalog_label": "Officiële F4HWN-firmware",
   "flash_catalog_placeholder": "— Kies een versie —",
+  "flash_catalog_unavailable": "— Geen online firmware beschikbaar voor deze radio —",
   "flash_catalog_or": "of een lokaal bestand laden",
   "slot_catalog_label": "Multiboot-compatibele F4HWN-firmware",
   "title": "UVTools2",
