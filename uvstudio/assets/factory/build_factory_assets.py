@@ -36,6 +36,18 @@ ASSETS = (
         71712,
         "f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb",
     ),
+    (
+        "assets/factory/K10Pro_External_Flash_Factory_Reconstructed.bin",
+        "K10Pro_External_Flash_Factory_Reconstructed.bin",
+        0x400000,
+        "e3049f7774440992f6149599b48b502394cf7fa4682220ecab6217923e5d1c75",
+    ),
+    (
+        "assets/factory/quansheng.uv-k10pro.stock.application.bin",
+        "quansheng.uv-k10pro.stock.application.bin",
+        122880,
+        "73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168",
+    ),
 )
 
 

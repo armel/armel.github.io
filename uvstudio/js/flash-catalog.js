@@ -1,5 +1,5 @@
-// Firmware catalog: lists stable F4HWN archive/ files from the main branch
-// through the GitHub Contents API. Selected builds feed into either the main
+// Firmware catalog: lists stable F4HWN archive/ files from the main branch of
+// each radio's firmware repository, through the GitHub Contents API. Selected builds feed into either the main
 // flash pipeline or the multiboot-slot pipeline through window.UVStudioFlash. Pure helpers are exported
 // for Node tests; the browser runtime is guarded and self-boots.
 (function (root, factory) {
@@ -24,14 +24,32 @@
     typeof globalThis.UVStudioPreferences.catalogBranch === 'function')
     ? globalThis.UVStudioPreferences.catalogBranch()
     : 'main';
-  const API_URL =
-    `https://api.github.com/repos/${REPO}/contents/${ARCHIVE_PATH}` +
-    `?ref=${encodeURIComponent(STABLE_BRANCH)}`;
   // Only current firmwares are offered: v5.0 and newer, no beta or SA818 builds.
   // Unversioned images (such as a rolling development build) are never offered.
   const MIN_MAJOR_VERSION = 5;
   // Multiboot first ships with v6; older images cannot return to the slot menu.
   const MIN_SLOT_MAJOR_VERSION = 6;
+  // One repository per radio. The K10's starts at v8: the older images in its
+  // archive are the K1's, inherited with the history. The development branch
+  // has the same name in both.
+  const K1_SOURCE = Object.freeze({
+    profileId: 'k1k5v3', label: 'UV-K1 / UV-K5 V3',
+    repo: REPO, branch: STABLE_BRANCH, minMajor: MIN_MAJOR_VERSION
+  });
+  const K10_SOURCE = Object.freeze({
+    profileId: 'k10pro', label: 'UV-K10 Pro',
+    repo: 'armel/uv-k10pro-firmware-custom', branch: STABLE_BRANCH, minMajor: 8
+  });
+
+  // The K1's for a radio not identified.
+  function sourceFor(profileId) {
+    return profileId === K10_SOURCE.profileId ? K10_SOURCE : K1_SOURCE;
+  }
+
+  function archiveURL(source) {
+    return `https://api.github.com/repos/${source.repo}/contents/${ARCHIVE_PATH}` +
+      `?ref=${encodeURIComponent(source.branch)}`;
+  }
 
   // Group labels are technical terms shared across every language.
   const GROUP_ORDER = [
@@ -111,13 +129,14 @@
 
   // Group GitHub file entries ({ name, size, download_url }) into an ordered map
   // of firmware families, newest version first within each family.
-  function categorize(files) {
+  function categorize(files, source = K1_SOURCE) {
     const groups = new Map();
     GROUP_ORDER.forEach(id => groups.set(id, []));
 
     (Array.isArray(files) ? files : []).forEach(file => {
       const parsed = parseFirmwareName(file && file.name);
-      if (!parsed || !groups.has(parsed.group) || !isOffered(parsed)) return;
+      if (!parsed || !groups.has(parsed.group) || !isOffered(parsed) ||
+          majorVersion(parsed.version) < source.minMajor) return;
       groups.get(parsed.group).push(Object.assign(parsed, {
         size: file.size,
         url: file.download_url
@@ -136,6 +155,8 @@
   }
 
   const pureApi = {
+    sourceFor,
+    archiveURL,
     parseFirmwareName,
     compareVersionDesc,
     categorize,
@@ -165,10 +186,11 @@
     // Kept only in memory for the lifetime of the page. When the listing cannot be
     // fetched (no connection), the whole picker stays hidden and only the local
     // file input remains — exactly the pre-catalog experience.
-    let groups = null;
-    let loaded = false;
-    let loading = false;
-    let retryUntil = 0; // epoch ms before which we must not re-hit a rate-limited API
+    // One state per source; retryUntil is the epoch ms before which we must not
+    // re-hit a rate-limited API.
+    const catalogs = new Map([K1_SOURCE, K10_SOURCE].map(source =>
+      [source, { groups: null, reading: null, retryUntil: 0 }]));
+    let requested = false; // a firmware view was opened
 
     function t(key) {
       return window.uvStudioI18n ? window.uvStudioI18n.t(key) : key;
@@ -182,7 +204,7 @@
     }
 
     // Build the menu and return how many firmware options it holds.
-    function renderSelect(targetSelect, entryFilter = () => true) {
+    function renderSelect(targetSelect, sources, entryFilter = () => true) {
       const previous = targetSelect.value;
       targetSelect.textContent = '';
 
@@ -194,12 +216,13 @@
       targetSelect.appendChild(placeholder);
 
       let optionCount = 0;
-      GROUP_ORDER.forEach(id => {
-        const entries = (groups.get(id) || []).filter(entryFilter);
+      const shown = sources.filter(source => catalogs.get(source).groups);
+      shown.forEach(source => GROUP_ORDER.forEach(id => {
+        const entries = (catalogs.get(source).groups.get(id) || []).filter(entryFilter);
         if (!entries.length) return;
 
         const optgroup = document.createElement('optgroup');
-        optgroup.label = GROUP_LABELS[id];
+        optgroup.label = shown.length > 1 ? `${GROUP_LABELS[id]} · ${source.label}` : GROUP_LABELS[id];
         entries.forEach(entry => {
           const option = document.createElement('option');
           option.value = entry.url;
@@ -208,7 +231,7 @@
           optionCount += 1;
         });
         targetSelect.appendChild(optgroup);
-      });
+      }));
 
       // Preserve the current choice across a re-render (e.g. language change).
       if (previous && targetSelect.querySelector(`option[value="${CSS.escape(previous)}"]`)) {
@@ -217,51 +240,70 @@
       return optionCount;
     }
 
-    function render() {
-      if (!groups) return { flash: 0, slots: 0 };
-      return {
-        flash: select ? renderSelect(select) : 0,
-        slots: slotSelect ? renderSelect(slotSelect, isSlotOffered) : 0
-      };
+    // A radio in flash mode is only identified once flashing starts: until one
+    // is known, the flash picker lists every radio's firmwares, named by model.
+    // Flashing refuses an image made for the other radio.
+    function flashSources() {
+      const profile = window.UVStudioRadioProfiles?.active();
+      return profile ? [sourceFor(profile.id)] : [K1_SOURCE, K10_SOURCE];
     }
 
-    async function load() {
-      if (loading || loaded || Date.now() < retryUntil) return;
-      loading = true;
+    // Multiboot slots are read from a running radio, hence an identified one.
+    function slotSource() {
+      return sourceFor(window.UVStudioRadioProfiles?.active()?.id);
+    }
+
+    function render() {
+      const flash = select ? renderSelect(select, flashSources()) : 0;
+      const slots = slotSelect ? renderSelect(slotSelect, [slotSource()], isSlotOffered) : 0;
+      showCatalog(flash > 0, slots > 0);
+    }
+
+    function publishSlotVersions() {
+      const slotEntries = [];
+      catalogs.get(slotSource()).groups?.forEach(entries => {
+        const latest = entries.find(entry => isSlotOffered(entry) && !entry.model);
+        if (latest) slotEntries.push(latest);
+      });
+      window.dispatchEvent(new CustomEvent('uvstudio:slotcatalogversions', {
+        detail: { entries: slotEntries }
+      }));
+    }
+
+    async function readSource(source) {
+      const state = catalogs.get(source);
+      if (state.groups || Date.now() < state.retryUntil) return;
       try {
-        const response = await fetch(API_URL, { cache: 'no-cache' });
+        const response = await fetch(archiveURL(source), { cache: 'no-cache' });
         if (!response.ok) {
           // Rate limited: back off until GitHub's window resets so we stop
           // hammering the API on every Flash-view open.
           const remaining = response.headers.get('x-ratelimit-remaining');
           const reset = Number(response.headers.get('x-ratelimit-reset'));
           if ((response.status === 403 || response.status === 429) && remaining === '0' && reset) {
-            retryUntil = reset * 1000;
+            state.retryUntil = reset * 1000;
           }
           throw new Error(`HTTP ${response.status}`);
         }
-        groups = categorize(await response.json());
-        const counts = render();
-        showCatalog(counts.flash > 0, counts.slots > 0);
-        loaded = counts.flash > 0 || counts.slots > 0;
-        const slotEntries = [];
-        groups.forEach(entries => {
-          const latest = entries.find(entry => isSlotOffered(entry) && !entry.model);
-          if (latest) slotEntries.push(latest);
-        });
-        window.dispatchEvent(new CustomEvent('uvstudio:slotcatalogversions', {
-          detail: { entries: slotEntries }
-        }));
+        state.groups = categorize(await response.json(), source);
       } catch (error) {
-        // No connection, or the API is unreachable / rate limited: keep the whole
-        // picker hidden so only the local-file input remains — same as offline.
-        // loaded stays false, so reopening the view (or coming back online, once
-        // any rate-limit window has passed) retries the fetch.
-        groups = null;
-        showCatalog(false, false);
-      } finally {
-        loading = false;
+        // No connection, or the API is unreachable / rate limited: this source
+        // offers nothing, and without any the picker stays hidden so only the
+        // local-file input remains. Reopening the view (or coming back online,
+        // once any rate-limit window has passed) retries the fetch.
       }
+    }
+
+    async function load() {
+      requested = true;
+      await Promise.all([...new Set([...flashSources(), slotSource()])].map(source => {
+        const state = catalogs.get(source);
+        state.reading ||= readSource(source).finally(() => { state.reading = null; });
+        return state.reading;
+      }));
+      // The radio may have been identified meanwhile: render what is known of it.
+      render();
+      publishSlotVersions();
     }
 
     if (select) {
@@ -288,7 +330,7 @@
 
     // Re-localize the placeholder and option groups when the language changes.
     window.addEventListener('uvstudio:languagechange', () => {
-      if (groups) render();
+      if (requested) render();
     });
 
     // Mutual exclusivity: when a local file is picked, drop the catalog selection
@@ -312,7 +354,14 @@
     });
 
     // Retry once connectivity comes back after a failed load.
-    window.addEventListener('online', () => { if (!loaded) load(); });
+    window.addEventListener('online', () => load());
+
+    // A radio was identified: only its own firmwares stay.
+    window.addEventListener('uvstudio:radioprofiledetected', () => {
+      if (!requested) return;
+      render(); // the other radio's leave at once, before any fetch
+      load();
+    });
 
     // Load immediately only when one of the firmware views is actually shown on
     // arrival (flash-content is "active" by default, so also require the tools pane

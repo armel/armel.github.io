@@ -14,6 +14,9 @@
 
 // ========== CONSTANTS ==========
 const BAUDRATE = 38400;
+const radioProfileRegistry = window.UVStudioRadioProfiles;
+const bootloaderProtocol = window.UVStudioBootloaderProtocol;
+const calibrationPackage = window.UVStudioCalibrationPackage;
 
 // Message types
 const MSG_NOTIFY_DEV_INFO = 0x0518;
@@ -27,6 +30,18 @@ const MSG_READ_EEPROM_RESP = 0x051C;
 const MSG_WRITE_EEPROM = 0x051D;
 const MSG_WRITE_EEPROM_RESP = 0x051E;
 const MSG_REBOOT = 0x05DD;
+// UV-K10 Pro dedicated RFPARA protocol. It is intentionally disjoint from
+// the legacy 512-byte EEPROM calibration commands used by UV-K1 / UV-K5 V3.
+const MSG_K10_CAL_INFO = 0x0770;
+const MSG_K10_CAL_INFO_RESP = 0x0771;
+const MSG_K10_CAL_READ = 0x0772;
+const MSG_K10_CAL_READ_RESP = 0x0773;
+const MSG_K10_CAL_BEGIN = 0x0774;
+const MSG_K10_CAL_BEGIN_RESP = 0x0775;
+const MSG_K10_CAL_WRITE = 0x0776;
+const MSG_K10_CAL_WRITE_RESP = 0x0777;
+const MSG_K10_CAL_COMMIT = 0x0778;
+const MSG_K10_CAL_COMMIT_RESP = 0x0779;
 // Full external-flash dump (F4HWN 0x0738 raw physical read; multiboot builds).
 const MSG_READ_FLASH = 0x0738;
 const MSG_READ_FLASH_RESP = 0x0739;
@@ -37,20 +52,35 @@ const MSG_WRITE_FLASH = 0x073C;
 const MSG_WRITE_FLASH_RESP = 0x073D;
 const MSG_CRC_FLASH = 0x073E;
 const MSG_CRC_FLASH_RESP = 0x073F;
+// Fusion exposes a deliberately scoped service for the reserved GPS-map zone.
+// It does not grant raw access to the rest of the external Flash.
+const MSG_GPS_MAP_INFO = 0x0762;
+const MSG_GPS_MAP_INFO_RESP = 0x0763;
+const MSG_GPS_MAP_ERASE = 0x0764;
+const MSG_GPS_MAP_ERASE_RESP = 0x0765;
+const MSG_GPS_MAP_WRITE = 0x0766;
+const MSG_GPS_MAP_WRITE_RESP = 0x0767;
+const MSG_GPS_MAP_CRC = 0x0768;
+const MSG_GPS_MAP_CRC_RESP = 0x0769;
+const MSG_GPS_MAP_READ = 0x076C;
+const MSG_GPS_MAP_READ_RESP = 0x076D;
 
 const OBFUS_TBL = new Uint8Array([
   0x16, 0x6c, 0x14, 0xe6, 0x2e, 0x91, 0x0d, 0x40,
   0x21, 0x35, 0xd5, 0x40, 0x13, 0x03, 0xe9, 0x80
 ]);
 
-// Calibration memory layout
-const CALIB_SIZE = 512; // bytes
+// Legacy EEPROM chunking remains shared with the logo transport.
 const CHUNK_SIZE = 16;
 let CALIB_OFFSET = 0x1E00; // Default for firmware < v5.0.0
+const K10_CAL_MAGIC = 0x31434b55; // "UKC1"
+const K10_CAL_PROTOCOL_VERSION = 1;
+const K10_CAL_TIMEOUT_MS = 2500;
+const K10_CAL_COMMIT_TIMEOUT_MS = 15000;
 
-// Full external SPI flash (PY25Q16, 2 MiB). Dumped by raw physical address in
-// 128-byte chunks (the firmware 0x0739 reply payload is capped at 128 bytes).
-const FLASH_TOTAL_SIZE = 0x200000;
+// Full external SPI flash. Its capacity and protected calibration sectors come
+// from the detected radio profile (2 MiB on K1/K5 V3, 4 MiB on K10 Pro).
+// Transfers use 128-byte chunks because the 0x0739 reply payload is capped.
 const FLASH_DUMP_CHUNK = 128;
 // Restore programs sector-by-sector: erase one 4 KiB sector, then write it in
 // 128-byte chunks (the firmware 0x073C command buffer caps the payload).
@@ -61,49 +91,123 @@ const FLASH_ERASE_TIMEOUT_MS = 3000;
 const FLASH_CRC_PROBE_TIMEOUT_MS = 1000;
 const FLASH_COMMAND_RETRIES = 3;
 const NAVIGATION_PROBE_TIMEOUT_MS = 1000;
-// Calibration is device-specific. Restore deliberately leaves its entire erase
-// sector untouched; the boot logo begins in the following sector at 0x011000.
-const FLASH_CALIBRATION_SECTOR = 0x010000;
-
-// Factory recovery assets for UV-K1 and UV-K5 V3. Every image is checked before
-// any sector is erased. The external images differ only in factory boot-message
-// line 2 (UV-K1 / UV-K5); calibration remains device-specific and untouched.
-const FACTORY_FLASH_SIZE = 0x200000;
-const FACTORY_STATE_A = 0x100000;
-const FACTORY_STATE_B = 0x101000;
+// Factory recovery assets. Every image is checked before any sector is erased.
+// Calibration remains device-specific and is always excluded by the profile.
 const FACTORY_TARGETS = Object.freeze({
   k1: Object.freeze({
     label: 'UV-K1',
+    profileId: 'k1k5v3',
     flashUrl: 'assets/factory/K1_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x200000,
     flashSha256: 'a2383aa050dc0963fee7b7c99692b8330d9455a6bbb2bb7498b2bba4174c9d55',
     firmwareUrl: 'assets/factory/quansheng.k1.stock.firmware.v7.03.01.bin',
     firmwareSize: 71268,
-    firmwareSha256: '55ec0daffc5668bdb41dcc118475d7e6e23ad953d70f57a9bca64a6202734ba0'
+    firmwareSha256: '55ec0daffc5668bdb41dcc118475d7e6e23ad953d70f57a9bca64a6202734ba0',
+    deferredSectors: Object.freeze([0x100000, 0x101000])
   }),
   k5v3: Object.freeze({
     label: 'UV-K5 V3',
+    profileId: 'k1k5v3',
     flashUrl: 'assets/factory/K5V3_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x200000,
     flashSha256: 'b85c8066a1b0885d1cf3e430533f45c9c8ea91c8b936a94aba99221fd1bff79b',
     firmwareUrl: 'assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin',
     firmwareSize: 71712,
-    firmwareSha256: 'f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb'
+    firmwareSha256: 'f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb',
+    deferredSectors: Object.freeze([0x100000, 0x101000])
+  }),
+  k10pro: Object.freeze({
+    label: 'UV-K10 Pro',
+    profileId: 'k10pro',
+    flashUrl: 'assets/factory/K10Pro_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x400000,
+    flashSha256: 'e3049f7774440992f6149599b48b502394cf7fa4682220ecab6217923e5d1c75',
+    firmwareUrl: 'assets/factory/quansheng.uv-k10pro.stock.application.bin',
+    firmwareSize: 122880,
+    firmwareSha256: '73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168',
+    deferredSectors: Object.freeze([0x2ea000, 0x2eb000])
   })
 });
 
-// Boot logo memory layout (mirrors firmware App/ui/welcome.c)
-// Layout in flash sector starting at PY25Q16 0x011000, exposed via EEPROM
-// compat at 0x00C000:
+function externalFlashStorageForDevice(deviceInfo = null) {
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.active() ||
+    radioProfileRegistry?.profiles?.k1k5v3;
+  const storage = profile?.storage;
+  if (!Number.isInteger(storage?.externalFlashSize) ||
+      storage.externalFlashSize <= 0 ||
+      storage.externalFlashSize % FLASH_SECTOR_SIZE !== 0) {
+    throw new Error('External flash storage profile unavailable.');
+  }
+  return storage;
+}
+
+function externalFlashAcceptedSizes() {
+  return new Set(Object.values(radioProfileRegistry?.profiles || {})
+    .map(profile => profile?.storage?.externalFlashSize)
+    .filter(size => Number.isInteger(size) && size > 0));
+}
+
+function externalFlashExpectedSize() {
+  const active = radioProfileRegistry?.active();
+  return active?.storage?.externalFlashSize || null;
+}
+
+function externalFlashSizeLabel(size) {
+  return `${size / 0x100000} MiB`;
+}
+
+function externalFlashImageMatchesActiveRadio(data) {
+  if (!data) return false;
+  const expected = externalFlashExpectedSize();
+  return expected ? data.length === expected : externalFlashAcceptedSizes().has(data.length);
+}
+
+function externalFlashSectorProtected(address, storage) {
+  const end = address + FLASH_SECTOR_SIZE;
+  return (storage.protectedRanges || []).some(range =>
+    address < range.end && end > range.start
+  );
+}
+
+function factoryTargetSupportsActiveRadio(targetKey) {
+  if (!activeRadioSupports('factoryRestore')) return false;
+  const profile = radioProfileRegistry?.active();
+  const target = FACTORY_TARGETS[targetKey];
+  return Boolean(target && (!profile || target.profileId === profile.id));
+}
+
+// Boot logo format (mirrors firmware App/ui/welcome.c). The detected radio
+// profile selects its physical sector: 0x011000 on UV-K1/K5 V3, 0x200000 on
+// UV-K10 Pro. Both are exposed by their firmware at EEPROM offset 0x00C000.
 //   [0x00..0x07] 8-byte magic header "F4HWNLGO"
 //   [0x08..0x407] 1024-byte bitmap, ST7565-native column-major LSB-top
-const LOGO_EEPROM_OFFSET = 0xC000;
 const LOGO_HEADER_SIZE = 8;
 const LOGO_BITMAP_SIZE = 1024;
-const LOGO_TOTAL_SIZE = LOGO_HEADER_SIZE + LOGO_BITMAP_SIZE; // 1032
-// Padded to a CHUNK_SIZE multiple so we can stream by 16-byte chunks like calib.
-const LOGO_PADDED_SIZE = Math.ceil(LOGO_TOTAL_SIZE / CHUNK_SIZE) * CHUNK_SIZE; // 1040
 const LOGO_MAGIC = new Uint8Array([0x46, 0x34, 0x48, 0x57, 0x4E, 0x4C, 0x47, 0x4F]); // "F4HWNLGO"
 const LOGO_WIDTH = 128;
 const LOGO_HEIGHT = 64;
+
+// Old K1/K5 runtime replies do not contain a model identity, so they retain
+// the historical K1 profile. Fusion on the K10 reports an explicit identity
+// and selects the +2 MiB physical logo sector before any transfer starts.
+function logoStorageForDevice(deviceInfo) {
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.profiles?.k1k5v3;
+  const logo = profile?.logo;
+  if (logo?.transport !== 'eeprom' ||
+      !Number.isInteger(logo.logicalOffset) ||
+      !Number.isInteger(logo.physicalBase) ||
+      logo.headerSize !== LOGO_HEADER_SIZE ||
+      logo.bitmapSize !== LOGO_BITMAP_SIZE ||
+      logo.width !== LOGO_WIDTH || logo.height !== LOGO_HEIGHT ||
+      !Number.isInteger(logo.chunkSize) || logo.chunkSize <= 0) {
+    throw new Error('Boot logo storage profile unavailable.');
+  }
+  return logo;
+}
+
+function logoTransferSize(logo) {
+  return Math.ceil((logo.headerSize + logo.bitmapSize) / logo.chunkSize) * logo.chunkSize;
+}
 
 // RF Log export timings. History pages are emitted by the firmware at most
 // once per display/update cycle, normally every 500 ms.
@@ -158,6 +262,7 @@ let slotImageLoadAbort = null;
 let slotLatestVersions = new Map();
 let slotUpdateDownloadPending = false;
 let connectedFirmwareName = '';
+let connectedRadioProfileId = '';   // the model the firmware itself reports, if any
 let firmwareNavigationConnected = false;
 let navigationCapabilities = null;
 
@@ -204,7 +309,8 @@ const flashRestoreCancelBtn = document.getElementById('flashRestoreCancelBtn');
 const flashRestoreConfirmBtn = document.getElementById('flashRestoreConfirmBtn');
 const factoryResetK1Btn = document.getElementById('factoryResetK1Btn');
 const factoryResetK5V3Btn = document.getElementById('factoryResetK5V3Btn');
-const factoryResetButtons = [factoryResetK1Btn, factoryResetK5V3Btn].filter(Boolean);
+const factoryResetK10ProBtn = document.getElementById('factoryResetK10ProBtn');
+const factoryResetButtons = [factoryResetK1Btn, factoryResetK5V3Btn, factoryResetK10ProBtn].filter(Boolean);
 const factoryResetDescription = document.getElementById('factoryResetDescription');
 const factoryResetModal = document.getElementById('factoryResetModal');
 const factoryResetTitle = document.getElementById('factoryResetTitle');
@@ -218,9 +324,11 @@ const chirpDriverText = document.getElementById('chirpDriverText');
 const appsNavigationItem = document.querySelector('[data-route="apps"]');
 const externalFlashNavigationItem = document.querySelector('[data-route="external-flash"]');
 const factoryResetNavigationItem = document.querySelector('[data-route="factory-reset"]');
+const gpsMapNavigationItem = document.querySelector('[data-route="gps-map"]');
 const appsNavigationTag = appsNavigationItem?.querySelector('.tag');
 const externalFlashNavigationTag = externalFlashNavigationItem?.querySelector('.tag');
 const factoryResetNavigationTag = factoryResetNavigationItem?.querySelector('.tag');
+const gpsMapNavigationTag = gpsMapNavigationItem?.querySelector('.tag');
 
 // File input labels
 const fileLabel = document.getElementById('fileLabel');
@@ -289,14 +397,26 @@ function t(key, ...args) {
 }
 
 function firmwareUsesServiceNavigation(deviceInfoName) {
+  return firmwareMajorVersion(deviceInfoName) >= 7;
+}
+
+// 0 when the firmware does not give a version we recognize.
+function firmwareMajorVersion(deviceInfoName) {
   const match = String(deviceInfoName || '').match(/\bv(\d+)(?:\.(\d+))?/i);
-  if (!match) return false;
+  if (!match) return 0;
 
   // Historical compact versions use v50 for v5.0 and v70 for v7.0.
   // Dotted versions expose the major component directly.
-  if (match[2] !== undefined) return Number(match[1]) >= 7;
-  const compactVersion = Number(match[1]);
-  return match[1].length === 1 ? compactVersion >= 7 : compactVersion >= 70;
+  const major = Number(match[1]);
+  return match[2] === undefined && match[1].length > 1 ? Math.floor(major / 10) : major;
+}
+
+// The GPS Map app is for the UV-K10 Pro only. F4HWN on the K10 always reports
+// its model, on the UV-K1 / UV-K5 V3 never. Undefined until a radio is probed:
+// the page then waits for one, like the other sections of this kind.
+function radioSupportsGpsMap() {
+  return firmwareNavigationConnected && navigationCapabilities
+    ? connectedRadioProfileId === 'k10pro' : undefined;
 }
 
 function updateNavigationTag(element, key, hidden) {
@@ -307,10 +427,12 @@ function updateNavigationTag(element, key, hidden) {
 }
 
 function renderFirmwareNavigationTags() {
+  updateNavigationTag(gpsMapNavigationTag,
+    radioSupportsGpsMap() === false ? 'studio_nav_k10_required' : 'gps_map_poc', false);
   if (!firmwareNavigationConnected) {
-    updateNavigationTag(appsNavigationTag, 'studio_nav_labs_only', true);
-    updateNavigationTag(externalFlashNavigationTag, 'studio_nav_labs_only', true);
-    updateNavigationTag(factoryResetNavigationTag, 'studio_nav_labs_only', true);
+    updateNavigationTag(appsNavigationTag, 'studio_nav_fusion_only', true);
+    updateNavigationTag(externalFlashNavigationTag, 'studio_nav_fusion_only', true);
+    updateNavigationTag(factoryResetNavigationTag, 'studio_nav_fusion_only', true);
     return;
   }
 
@@ -324,29 +446,34 @@ function renderFirmwareNavigationTags() {
     return;
   }
 
-  const labsAppsRequired = navigationCapabilities?.apps === false;
-  const labsFlashRequired = navigationCapabilities?.externalFlash === false;
-  updateNavigationTag(appsNavigationTag, 'studio_nav_labs_only', !labsAppsRequired);
-  updateNavigationTag(externalFlashNavigationTag, 'studio_nav_labs_only', !labsFlashRequired);
-  updateNavigationTag(factoryResetNavigationTag, 'studio_nav_labs_only', !labsFlashRequired);
+  // Before v7, these sections came with the Labs edition only: Fusion had none
+  // of them. A firmware whose version is not recognized is pointed to Fusion.
+  const editionKey = firmwareMajorVersion(connectedFirmwareName) > 0
+    ? 'studio_nav_labs_only' : 'studio_nav_fusion_only';
+  const appsUnavailable = navigationCapabilities?.apps === false;
+  const flashUnavailable = navigationCapabilities?.externalFlash === false;
+  updateNavigationTag(appsNavigationTag, editionKey, !appsUnavailable);
+  updateNavigationTag(externalFlashNavigationTag, editionKey, !flashUnavailable);
+  updateNavigationTag(factoryResetNavigationTag, editionKey, !flashUnavailable);
 }
 
-function applyFirmwareNavigationPolicy(deviceInfoName, connected) {
+function applyFirmwareNavigationPolicy(deviceInfoName, connected, radioProfile = null) {
   if (deviceInfoName !== undefined) {
     connectedFirmwareName = String(deviceInfoName || '');
+    connectedRadioProfileId = radioProfile?.id || '';
     if (connected === undefined) firmwareNavigationConnected = true;
   }
   if (connected !== undefined) firmwareNavigationConnected = connected;
   renderFirmwareNavigationTags();
 }
 
-function updateNavigationCapability(element, supported) {
+function updateNavigationCapability(element, supported, titleKey = 'studio_nav_unavailable_edition') {
   if (!element) return;
   element.dataset.capabilityKnown = String(typeof supported === 'boolean');
   if (supported === false) {
     element.dataset.capabilityDisabled = 'true';
-    element.setAttribute('data-i18n-title', 'studio_nav_unavailable_edition');
-    element.title = t('studio_nav_unavailable_edition');
+    element.setAttribute('data-i18n-title', titleKey);
+    element.title = t(titleKey);
   } else {
     delete element.dataset.capabilityDisabled;
     element.removeAttribute('data-i18n-title');
@@ -374,12 +501,12 @@ function clearFirmwareNavigationProfile() {
 function applyNavigationCapabilities(capabilities) {
   let resolvedCapabilities = capabilities || null;
   if (resolvedCapabilities && !firmwareUsesServiceNavigation(connectedFirmwareName)) {
-    const labsFirmware = resolvedCapabilities.apps === true &&
+    const fusionFirmware = resolvedCapabilities.apps === true &&
       resolvedCapabilities.externalFlash === true;
     resolvedCapabilities = {
       ...resolvedCapabilities,
-      apps: labsFirmware,
-      externalFlash: labsFirmware
+      apps: fusionFirmware,
+      externalFlash: fusionFirmware
     };
   }
 
@@ -387,6 +514,7 @@ function applyNavigationCapabilities(capabilities) {
   updateNavigationCapability(appsNavigationItem, resolvedCapabilities?.apps);
   updateNavigationCapability(externalFlashNavigationItem, resolvedCapabilities?.externalFlash);
   updateNavigationCapability(factoryResetNavigationItem, resolvedCapabilities?.externalFlash);
+  updateNavigationCapability(gpsMapNavigationItem, radioSupportsGpsMap(), 'gps_map_install_k10_only');
   renderFirmwareNavigationTags();
   window.dispatchEvent(new CustomEvent('uvstudio:navigationcapabilitieschange'));
 }
@@ -447,15 +575,18 @@ function refreshLocalizedToolsState() {
   // Dump external flash labels
   const flashDumpDesc = document.getElementById('flashDumpDescription');
   const flashDumpDownloadText = document.getElementById('flashDumpDownloadText');
-  if (flashDumpDesc) flashDumpDesc.textContent = t('flashDumpDescription');
+  const externalFlashSize = externalFlashStorageForDevice().externalFlashSize;
+  const externalFlashSizeText = externalFlashSizeLabel(externalFlashSize);
+  if (flashDumpDesc) flashDumpDesc.textContent = t('flashDumpDescription', externalFlashSizeText);
   if (flashDumpBtn) flashDumpBtn.textContent = t('flashDumpBtn');
   if (flashDumpDownloadText) flashDumpDownloadText.textContent = t('flashDumpDownloadText');
   const flashRestoreDesc = document.getElementById('flashRestoreDescription');
-  if (flashRestoreDesc) flashRestoreDesc.textContent = t('flashRestoreDescription');
+  if (flashRestoreDesc) flashRestoreDesc.textContent = t('flashRestoreDescription', externalFlashSizeText);
   if (flashRestoreBtn) flashRestoreBtn.textContent = t('flashRestoreBtn');
   if (factoryResetDescription) factoryResetDescription.textContent = t('factoryResetDescription');
   if (factoryResetK1Btn) factoryResetK1Btn.textContent = t('factoryResetK1Btn');
   if (factoryResetK5V3Btn) factoryResetK5V3Btn.textContent = t('factoryResetK5V3Btn');
+  if (factoryResetK10ProBtn) factoryResetK10ProBtn.textContent = t('factoryResetK10ProBtn');
   if (labelFlashFileEl) labelFlashFileEl.textContent = t('labelFlashFile');
   if (flashFileButton) flashFileButton.textContent = t('fileChoose');
   if (flashFileName && !flashRestoreData) {
@@ -644,9 +775,9 @@ function setFirmwareBuffer(buf, name = 'firmware.bin') {
 // ---------- CHIRP driver offer ----------
 // All stable F4HWN editions share the matching CHIRP driver release asset named
 // f4hwn.fusion.chirp.v<version>.py (one driver covers Fusion, FieldOps, Transfer,
-// Labs, Service, UV-K1 and UV-K5 V3). After a successful flash, resolve the driver
+// Service, UV-K1 and UV-K5 V3). After a successful flash, resolve the driver
 // for the flashed version and offer it.
-const CHIRP_DRIVER_REPO = 'armel/uv-k1-k5v3-firmware-custom';
+// The K10 has its own, in its own repository.
 
 function hideChirpDriverOffer() {
   chirpDriverVersion = null;
@@ -672,8 +803,9 @@ async function maybeOfferChirpDriver(fname) {
     if (!hasSharedDriver || !hasSharedDriver(info)) return;
 
     const tag = `v${info.version}`;
+    const { repo } = window.UVStudioFlashCatalog.sourceFor(radioProfileRegistry.active()?.id);
     const apiUrl =
-      `https://api.github.com/repos/${CHIRP_DRIVER_REPO}/releases/tags/${encodeURIComponent(tag)}`;
+      `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
     const res = await fetch(apiUrl, { cache: 'no-cache', mode: 'cors' });
     if (!res.ok) return; // no release for this version → nothing to offer
 
@@ -767,8 +899,15 @@ window.UVStudioFlash = Object.freeze({
   loadSlotFirmwareFromURL,
   loadAppFromURL,
   installAppFromURL,
+  // The Catalog tab's Delete all, next to Install all: the same flow and
+  // confirmation as the Installed tab's button.
+  deleteAllApps: () => appDeleteAllFlow(),
   updateAppFromURL,
   deleteAppSlot,
+  prepareGpsMapInstall,
+  parseGpsMapBackup,
+  exportGpsMap,
+  installGpsMap,
   clearAppFromCatalog: () => beginAppImageLoad('catalog'),
   hasFirmware: () => Boolean(firmwareData),
   // App submission panel: the radio connected here, its screen and firmware.
@@ -788,18 +927,20 @@ if (calibFileInput) {
     if (!file) return;
     const fr = new FileReader();
     fr.onload = (ev) => {
-      const buf = new Uint8Array(ev.target.result);
-      if (buf.length !== CALIB_SIZE) {
-        log(t('calibInvalidSize', buf.length), 'error');
+      try {
+        calibData = calibrationPackage.parse(new Uint8Array(ev.target.result));
+      } catch (error) {
+        calibData = null;
+        log(t('error', error?.message ?? String(error)), 'error');
+        updateRestoreButton();
         return;
       }
-      calibData = buf;
       if (calibFileName) {
         calibFileName.textContent = file.name;
         calibFileName.classList.add('has-file');
       }
       if (calibFileLabel) calibFileLabel.classList.add('has-file');
-      log(t('calibLoaded', file.name, calibData.length), 'success');
+      log(t('calibLoaded', file.name, calibData.payload.length), 'success');
       updateRestoreButton();
     };
     fr.readAsArrayBuffer(file);
@@ -823,10 +964,14 @@ if (flashFileInput) {
     fr.onload = (ev) => {
       if (loadSeq !== flashRestoreLoadSeq) return;
       const buf = new Uint8Array(ev.target.result);
-      // The dump produces exactly 2 MiB; require the same so a partial or wrong
-      // file can never be written over the whole chip.
-      if (buf.length !== FLASH_TOTAL_SIZE) {
-        log(t('flashInvalidSize', buf.length), 'error');
+      const activeSize = externalFlashExpectedSize();
+      const acceptedSizes = externalFlashAcceptedSizes();
+      // Accept only complete images for a supported model. When a radio is
+      // already detected, its exact capacity is required immediately.
+      if ((activeSize && buf.length !== activeSize) ||
+          (!activeSize && !acceptedSizes.has(buf.length))) {
+        const expected = activeSize || [...acceptedSizes].sort((a, b) => a - b).join(' / ');
+        log(t('flashInvalidSize', expected, buf.length), 'error');
         flashFileInput.value = '';
         return;
       }
@@ -895,6 +1040,21 @@ function logPortIdentity(serialPort) {
   log(`USB ${hex(info.usbVendorId)}:${hex(info.usbProductId)}`, 'info');
 }
 
+/* Web Serial only allows requestPort() while the browser is still handling a
+ * user gesture. GPS-map generation is asynchronous and can take long enough
+ * to lose that gesture, so select the port synchronously from the install
+ * click and finish the normal connection flow afterwards. */
+function prepareGpsMapInstall() {
+  if (port && writer && toolsSerial.isOwner()) return Promise.resolve();
+  let selection;
+  try {
+    selection = navigator.serial.requestPort();
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  return selection.then(selectedPort => connect({ port: selectedPort, reuse: false }));
+}
+
 async function connect(options = {}) {
   let reusedPort = null;
   try {
@@ -906,7 +1066,7 @@ async function connect(options = {}) {
     }
     log(t('requestingPort'), 'info');
     reusedPort = options.reuse === false ? null : toolsSerial.getReusablePort();
-    port = reusedPort || await navigator.serial.requestPort();
+    port = options.port || reusedPort || await navigator.serial.requestPort();
     if (!toolsSerial.isOwner()) {
       throw Object.assign(new Error(t('tools_disconnected')), { code: 'UVSTUDIO_SERIAL_RELEASED' });
     }
@@ -1028,7 +1188,7 @@ window.addEventListener('uvstudio:firmwareprofiledetected', event => {
   const snapshot = window.UVStudioSerial?.getSnapshot();
   if (!detail?.name || !detail.capabilities ||
       snapshot?.owner !== 'viewer' || snapshot.state !== 'connected') return;
-  applyFirmwareNavigationPolicy(detail.name, true);
+  applyFirmwareNavigationPolicy(detail.name, true, detail.radioProfile);
   applyNavigationCapabilities(detail.capabilities);
 });
 
@@ -1106,6 +1266,11 @@ function resetFlashSteps() {
   setFlashStepsComplete(false);
 }
 
+function activeRadioSupports(feature) {
+  const profile = radioProfileRegistry?.active();
+  return !profile || profile.features?.[feature] !== false;
+}
+
 function updateActionButtons() {
   const busy = Boolean(activeOperationToken) || toolsReconnect.isActive() ||
     toolsReconnect.isAttempting() || slotUpdateDownloadPending;
@@ -1116,15 +1281,18 @@ function updateActionButtons() {
     flashAssetsBtn.hidden = !pendingFirmwareAssets;
     flashAssetsBtn.disabled = !serialSupported || busy || !pendingFirmwareAssets;
   }
-  if (dumpBtn) dumpBtn.disabled = !serialSupported || busy;
-  if (restoreBtn) restoreBtn.disabled = !serialSupported || busy || !calibData;
-  if (logoUploadBtn) logoUploadBtn.disabled = !serialSupported || busy || !logoBitmap;
-  if (logoDumpBtn) logoDumpBtn.disabled = !serialSupported || busy;
-  if (flashDumpBtn) flashDumpBtn.disabled = !serialSupported || busy;
-  if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy || !flashRestoreData;
+  if (dumpBtn) dumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('calibrationDump');
+  if (restoreBtn) restoreBtn.disabled = !serialSupported || busy || !calibData || !activeRadioSupports('calibrationRestore');
+  if (logoUploadBtn) logoUploadBtn.disabled = !serialSupported || busy || !logoBitmap || !activeRadioSupports('logoUpload');
+  if (logoDumpBtn) logoDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('logoDump');
+  if (flashDumpBtn) flashDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('externalFlash');
+  if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy ||
+    !externalFlashImageMatchesActiveRadio(flashRestoreData) || !activeRadioSupports('externalFlash');
   // Keep this entry point clickable when Web Serial is unavailable so the user
   // receives an explanation instead of a button that silently ignores clicks.
-  factoryResetButtons.forEach(button => { button.disabled = busy; });
+  factoryResetButtons.forEach(button => {
+    button.disabled = busy || !factoryTargetSupportsActiveRadio(button.dataset.factoryResetTarget);
+  });
   if (rfLogExportBtn) rfLogExportBtn.disabled = !serialSupported || busy;
   if (slotNameInput) slotNameInput.disabled = busy || !slotImage;
   if (slotWriteBtn) slotWriteBtn.disabled = !serialSupported || busy || !slotImage || !slotNameValid;
@@ -1157,6 +1325,11 @@ window.addEventListener('beforeunload', event => {
   if (!operation?.critical) return;
   event.preventDefault();
   event.returnValue = '';
+});
+
+window.addEventListener('uvstudio:radioprofiledetected', () => {
+  refreshLocalizedToolsState();
+  updateActionButtons();
 });
 
 async function disconnect() {
@@ -1518,7 +1691,10 @@ flashBtn.addEventListener('click', async () => {
     resetFlashSteps();
     if (assets) setFlashStep('image', 'active');
     // With assets, the steps carry the progress instead of the global gauge.
-    await flashFirmware(fw, assets ? { onProgress: fraction => setFlashStepProgress('image', fraction) } : {});
+    await flashFirmware(
+      fw,
+      assets ? { onProgress: fraction => setFlashStepProgress('image', fraction) } : {}
+    );
     if (assets) {
       setFlashStep('image', 'done', 'flash_step_done');
       await installAssetsAfterFlash(assets);
@@ -1535,7 +1711,50 @@ flashBtn.addEventListener('click', async () => {
   }
 });
 
+// Before any write, to the main firmware or to a multiboot slot: an image
+// linked for the other radio (UV-K1 on a UV-K10 Pro, or the reverse) would
+// leave it in the bootloader. An image matching neither radio goes on as
+// before, the K10 flash path checking its vectors.
+function refuseOtherRadioFirmware(fw, radioProfile) {
+  const linkedFor = bootloaderProtocol.firmwareProfileFor(fw);
+  if (linkedFor && linkedFor.id !== radioProfile.id) {
+    throw new Error(t('fwWrongRadio', linkedFor.label, radioProfile.label));
+  }
+}
+
+// Detect the hardware family before selecting any model-specific operation.
+// The established K1/K5 path below remains unchanged; K10 uses its own path.
 async function flashFirmware(fw, options = {}) {
+  const radioProfile = await detectBootloaderRadioProfile();
+  radioProfileRegistry.activate(radioProfile, 'bootloader');
+  refuseOtherRadioFirmware(fw, radioProfile);
+  if (radioProfile.id === 'k10pro') {
+    await flashFirmwareK10(fw, options, radioProfile);
+  } else {
+    await flashFirmwareK1(fw, options);
+  }
+}
+
+async function detectBootloaderRadioProfile() {
+  if (!radioProfileRegistry || !bootloaderProtocol) {
+    throw new Error('UV Studio bootloader profiles are unavailable.');
+  }
+  readBuffer = [];
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const message = bootloaderProtocol.consumePacket(readBuffer);
+    const beacon = bootloaderProtocol.parseBeacon(message);
+    if (beacon && radioProfileRegistry.matchesBootloaderVersion(beacon.profile, beacon.version)) {
+      return beacon.profile;
+    }
+    await sleep(10);
+  }
+  throw new Error(t('timeoutNoDevice'));
+}
+
+// Original UV-K1 / UV-K5 V3 implementation. Keep this path isolated from the
+// K10 codec so adding a radio cannot change the proven legacy write sequence.
+async function flashFirmwareK1(fw, options = {}) {
   hideChirpDriverOffer();
   // options.onProgress(fraction) replaces the global gauge: a firmware with
   // assets shows its progress in the flash steps, and is not done yet here.
@@ -1739,6 +1958,378 @@ async function programFirmware(fw, report) {
   }
 }
 
+// ========== UV-K10 PRO FACTORY BOOTLOADER ==========
+async function sendK10BootloaderMessage(message, radioProfile) {
+  await writer.write(bootloaderProtocol.encodePacket(radioProfile, message));
+}
+
+async function waitForK10BootloaderMessage(radioProfile, predicate, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const message = bootloaderProtocol.consumePacket(readBuffer, radioProfile);
+    if (message && predicate(message)) return message;
+    await sleep(10);
+  }
+  throw new Error(t('timeoutNoDevice'));
+}
+
+async function flashFirmwareK10(fw, options, radioProfile) {
+  hideChirpDriverOffer();
+  const report = options.onProgress || null;
+  if (!report) {
+    if (progressContainer) progressContainer.style.display = 'block';
+    updateProgress(0);
+  }
+
+  readBuffer = [];
+  log(t('bufferEmpty'), 'info');
+  await sleep(1000);
+  log(t('bufferContains', readBuffer.length), 'info');
+
+  log(t('establishing'), 'info');
+  const devInfo = await waitForK10DeviceInfo(radioProfile);
+  const prepared = bootloaderProtocol.prepareFirmware(radioProfile, fw);
+  log(`${radioProfile.label} · ${t('deviceDetected')}`, 'success');
+  log(t('uidLabel', arrayToHex(devInfo.uid)), 'info');
+  log(t('blVersionLabel', devInfo.blVersion), 'info');
+
+  log(t('handshake'), 'info');
+  await performK10Handshake(devInfo.blVersion, radioProfile);
+  log(t('handshakeComplete'), 'success');
+
+  await programK10Firmware(
+    prepared.image,
+    report || (fraction => updateProgress(fraction * 100)),
+    radioProfile
+  );
+
+  if (report) report(1);
+  else updateProgress(100);
+  log(t(report ? 'fwAssetsImageDone' : 'programmingComplete'), 'success');
+  if (options.count !== false) {
+    try { window.UVStudioFlashCounter?.increment(); } catch (e) {}
+  }
+  if (!report) hideProgressSoon();
+}
+
+async function waitForK10DeviceInfo(radioProfile) {
+  const beacon = radioProfile.bootloader.commands.beacon;
+  let count = 0;
+  let lastMessage = null;
+  log(t('waiting'), 'info');
+  while (count < 5) {
+    lastMessage = await waitForK10BootloaderMessage(
+      radioProfile,
+      message => message.msgType === beacon,
+      5000
+    );
+    count++;
+    log(t('validMessage', count), 'success');
+  }
+
+  const beaconInfo = bootloaderProtocol.parseBeacon(lastMessage);
+  if (!beaconInfo ||
+      !radioProfileRegistry.matchesBootloaderVersion(radioProfile, beaconInfo.version)) {
+    throw new Error(t('timeoutNoDevice'));
+  }
+  return { uid: beaconInfo.uid, blVersion: beaconInfo.version };
+}
+
+async function performK10Handshake(blVersion, radioProfile) {
+  const commands = radioProfile.bootloader.commands;
+  const versionPrefix = blVersion.substring(0, 4) || '*';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await waitForK10BootloaderMessage(
+      radioProfile,
+      message => message.msgType === commands.beacon,
+      1500
+    );
+    if (attempt === 0) log(t('sendingBlVersion'), 'info');
+    const unlock = createMessage(commands.unlock, 4);
+    const versionBytes = new TextEncoder().encode(versionPrefix);
+    unlock.set(versionBytes.slice(0, 4), 4);
+    await sendK10BootloaderMessage(unlock, radioProfile);
+    await sleep(50);
+  }
+  log(t('waitingStop'), 'info');
+  await sleep(200);
+}
+
+async function writeK10Block(radioProfile, transferId, blockIndex, totalBlocks, block) {
+  const commands = radioProfile.bootloader.commands;
+  const message = createMessage(commands.write, 12 + block.length);
+  const view = new DataView(message.buffer);
+  view.setUint32(4, transferId, true);
+  view.setUint16(8, blockIndex, true);
+  view.setUint16(10, totalBlocks, true);
+  message.set(block, 16);
+
+  let lastError = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await sendK10BootloaderMessage(message, radioProfile);
+    try {
+      const response = await waitForK10BootloaderMessage(
+        radioProfile,
+        candidate => {
+          if (candidate.msgType !== commands.writeAck || candidate.data.length < 8) return false;
+          const ack = new DataView(
+            candidate.data.buffer,
+            candidate.data.byteOffset,
+            candidate.data.byteLength
+          );
+          return ack.getUint32(0, true) === transferId &&
+            ack.getUint16(4, true) === blockIndex;
+        },
+        blockIndex === 0 ? 30000 : 5000
+      );
+      const ack = new DataView(
+        response.data.buffer,
+        response.data.byteOffset,
+        response.data.byteLength
+      );
+      const status = ack.getUint16(6, true);
+      if (status === 0) return;
+      lastError = new Error(t('pageError', blockIndex + 1, totalBlocks, status));
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < 3) log(t('pageTimeout', blockIndex + 1, totalBlocks), 'error');
+  }
+  throw lastError || new Error(t('tooManyErrors', blockIndex));
+}
+
+async function programK10Firmware(fw, report, radioProfile) {
+  const blockSize = radioProfile.bootloader.blockSize;
+  const totalBlocks = Math.ceil(fw.length / blockSize);
+  const transferIdBytes = new Uint32Array(1);
+  crypto.getRandomValues(transferIdBytes);
+  const transferId = transferIdBytes[0];
+  log(t('programming', totalBlocks), 'info');
+
+  for (let blockIndex = 0; blockIndex < totalBlocks; blockIndex++) {
+    report(blockIndex / totalBlocks);
+    const offset = blockIndex * blockSize;
+    const block = fw.slice(offset, offset + blockSize);
+    await writeK10Block(radioProfile, transferId, blockIndex, totalBlocks, block);
+    if ((blockIndex + 1) % 10 === 0 || blockIndex === totalBlocks - 1) {
+      log(t('pageOk', blockIndex + 1, totalBlocks), 'success');
+    }
+  }
+}
+
+async function waitForK10CalibrationResponse(type, predicate, timeoutMs) {
+  let revision = serialReadRevision;
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    for (;;) {
+      const buffered = readBuffer.length;
+      const response = fetchMessage(readBuffer);
+      if (response && response.msgType === type && (!predicate || predicate(response))) {
+        return response;
+      }
+      if (response === null && readBuffer.length === buffered) break;
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return null;
+    const received = await waitForSerialRead(revision, remaining);
+    revision = serialReadRevision;
+    if (!received) return null;
+  }
+}
+
+async function exchangeK10Calibration(message, responseType, predicate, timeoutMs) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await sendMessage(message);
+    const response = await waitForK10CalibrationResponse(
+      responseType, predicate, timeoutMs
+    );
+    if (response) return response;
+  }
+  throw new Error('UV-K10 Pro calibration protocol timeout.');
+}
+
+function k10CalibrationStatus(response, statusOffset, operation) {
+  if (response.data.length <= statusOffset) {
+    throw new Error(`Invalid UV-K10 Pro calibration ${operation} reply.`);
+  }
+  const status = response.data[statusOffset];
+  if (status !== 0) {
+    throw new Error(`UV-K10 Pro calibration ${operation} failed (status ${status}).`);
+  }
+}
+
+async function requestK10CalibrationInfo(deviceInfo, options = {}) {
+  const message = createMessage(MSG_K10_CAL_INFO, 4);
+  new DataView(message.buffer).setUint32(4, deviceInfo.timestamp, true);
+  await sendMessage(message);
+  const response = await waitForK10CalibrationResponse(
+    MSG_K10_CAL_INFO_RESP,
+    candidate => candidate.data.length >= 25,
+    options.timeoutMs || K10_CAL_TIMEOUT_MS
+  );
+  if (!response) {
+    if (options.optional) return null;
+    throw new Error('The connected UV-K10 Pro firmware does not expose the calibration protocol.');
+  }
+
+  const view = new DataView(
+    response.data.buffer, response.data.byteOffset, response.data.byteLength
+  );
+  k10CalibrationStatus(response, 24, 'info');
+  const info = Object.freeze({
+    magic: view.getUint32(0, true),
+    protocol: response.data[4],
+    modelId: response.data[5],
+    formatId: response.data[6],
+    physicalBase: view.getUint32(8, true),
+    size: view.getUint32(12, true),
+    sectorSpan: view.getUint32(16, true),
+    crc32: view.getUint32(20, true)
+  });
+  const profile = radioProfileRegistry.profiles.k10pro;
+  if (info.magic !== K10_CAL_MAGIC || info.protocol !== K10_CAL_PROTOCOL_VERSION ||
+      info.modelId !== profile.runtimeModelId ||
+      info.formatId !== profile.calibration.formatId ||
+      info.physicalBase !== profile.calibration.physicalBase ||
+      info.size !== profile.calibration.size ||
+      info.sectorSpan !== profile.calibration.sectorSpan) {
+    throw new Error('The connected radio returned an incompatible K10 calibration map.');
+  }
+  return info;
+}
+
+async function detectCalibrationProfile(deviceInfo) {
+  if (deviceInfo.runtimeProfile) return {
+    profile: deviceInfo.runtimeProfile,
+    info: deviceInfo.runtimeProfile.id === 'k10pro'
+      ? await requestK10CalibrationInfo(deviceInfo)
+      : null
+  };
+
+  const active = radioProfileRegistry?.active();
+  if (active?.id === 'k10pro') {
+    return { profile: active, info: await requestK10CalibrationInfo(deviceInfo) };
+  }
+
+  // Old K1/K5 firmware leaves the two identity bytes at zero. Probe the K10
+  // protocol before applying that legacy fallback; a timeout alone never
+  // overrides an already detected K10 profile.
+  const info = await requestK10CalibrationInfo(deviceInfo, {
+    optional: true,
+    timeoutMs: 700
+  });
+  if (info) {
+    const profile = radioProfileRegistry.activate('k10pro', 'runtime-calibration');
+    return { profile, info };
+  }
+  const profile = radioProfileRegistry.activate('k1k5v3', 'legacy-runtime');
+  return { profile, info: null };
+}
+
+async function readK10Calibration(profile, info, timestamp) {
+  const data = new Uint8Array(profile.calibration.size);
+  const chunkSize = profile.calibration.chunkSize;
+  for (let offset = 0; offset < data.length; offset += chunkSize) {
+    const len = Math.min(chunkSize, data.length - offset);
+    updateProgress(Math.round((offset / data.length) * 100));
+    const message = createMessage(MSG_K10_CAL_READ, 10);
+    const view = new DataView(message.buffer);
+    view.setUint32(4, offset, true);
+    view.setUint16(8, len, true);
+    view.setUint32(10, timestamp, true);
+    const response = await exchangeK10Calibration(
+      message,
+      MSG_K10_CAL_READ_RESP,
+      candidate => candidate.data.length >= 7 &&
+        new DataView(candidate.data.buffer, candidate.data.byteOffset,
+          candidate.data.byteLength).getUint32(0, true) === offset,
+      K10_CAL_TIMEOUT_MS
+    );
+    k10CalibrationStatus(response, 6, 'read');
+    const responseView = new DataView(
+      response.data.buffer, response.data.byteOffset, response.data.byteLength
+    );
+    const responseSize = responseView.getUint16(4, true);
+    // fetchMessage keeps the two transport CRC bytes at the end of `data`.
+    // Validate that the declared payload is present, then copy only that
+    // payload instead of treating the CRC as calibration bytes.
+    if (responseSize !== len || response.data.length < 7 + len) {
+      throw new Error(`Invalid UV-K10 Pro calibration chunk at 0x${offset.toString(16)}.`);
+    }
+    data.set(response.data.slice(7, 7 + len), offset);
+  }
+  const crc = calibrationPackage.crc32(data);
+  if (crc !== info.crc32) {
+    throw new Error('UV-K10 Pro calibration CRC mismatch after backup.');
+  }
+  return data;
+}
+
+async function restoreK10Calibration(profile, backup, timestamp) {
+  const payload = backup.payload;
+  const expectedCrc = backup.payloadCrc32;
+  const begin = createMessage(MSG_K10_CAL_BEGIN, 12);
+  const beginView = new DataView(begin.buffer);
+  beginView.setUint32(4, payload.length, true);
+  beginView.setUint32(8, expectedCrc, true);
+  beginView.setUint32(12, timestamp, true);
+  const beginResponse = await exchangeK10Calibration(
+    begin, MSG_K10_CAL_BEGIN_RESP,
+    candidate => candidate.data.length >= 5 &&
+      new DataView(candidate.data.buffer, candidate.data.byteOffset,
+        candidate.data.byteLength).getUint32(0, true) === expectedCrc,
+    K10_CAL_COMMIT_TIMEOUT_MS
+  );
+  k10CalibrationStatus(beginResponse, 4, 'stage erase');
+
+  const chunkSize = profile.calibration.chunkSize;
+  for (let offset = 0; offset < payload.length; offset += chunkSize) {
+    const len = Math.min(chunkSize, payload.length - offset);
+    updateProgress(Math.round((offset / payload.length) * 95));
+    const message = createMessage(MSG_K10_CAL_WRITE, 10 + len);
+    const view = new DataView(message.buffer);
+    view.setUint32(4, offset, true);
+    view.setUint16(8, len, true);
+    view.setUint32(10, timestamp, true);
+    message.set(payload.slice(offset, offset + len), 14);
+    const response = await exchangeK10Calibration(
+      message,
+      MSG_K10_CAL_WRITE_RESP,
+      candidate => candidate.data.length >= 7 &&
+        new DataView(candidate.data.buffer, candidate.data.byteOffset,
+          candidate.data.byteLength).getUint32(0, true) === offset,
+      K10_CAL_TIMEOUT_MS
+    );
+    k10CalibrationStatus(response, 6, 'stage write');
+    const responseView = new DataView(
+      response.data.buffer, response.data.byteOffset, response.data.byteLength
+    );
+    if (responseView.getUint16(4, true) !== len) {
+      throw new Error(`Incomplete UV-K10 Pro calibration write at 0x${offset.toString(16)}.`);
+    }
+  }
+
+  updateProgress(96);
+  const commit = createMessage(MSG_K10_CAL_COMMIT, 8);
+  const commitView = new DataView(commit.buffer);
+  commitView.setUint32(4, expectedCrc, true);
+  commitView.setUint32(8, timestamp, true);
+  const commitResponse = await exchangeK10Calibration(
+    commit, MSG_K10_CAL_COMMIT_RESP,
+    candidate => candidate.data.length >= 5,
+    K10_CAL_COMMIT_TIMEOUT_MS
+  );
+  k10CalibrationStatus(commitResponse, 4, 'commit');
+  const actualCrc = new DataView(
+    commitResponse.data.buffer,
+    commitResponse.data.byteOffset,
+    commitResponse.data.byteLength
+  ).getUint32(0, true);
+  if (actualCrc !== expectedCrc) {
+    throw new Error('UV-K10 Pro calibration verification failed after restore.');
+  }
+}
+
 // ========== DUMP CALIBRATION ==========
 dumpBtn.addEventListener('click', async () => {
   const operation = beginToolsOperation('dump-calibration', false);
@@ -1753,55 +2344,61 @@ dumpBtn.addEventListener('click', async () => {
     await sleep(1000);
 
     const devInfo = await requestDeviceInfo();
+    const { profile, info } = await detectCalibrationProfile(devInfo);
     log(t('dumpingData'), 'info');
 
-    const dumpedData = new Uint8Array(CALIB_SIZE);
-    let offset = CALIB_OFFSET;
+    let dumpedData;
+    if (profile.id === 'k10pro') {
+      dumpedData = await readK10Calibration(profile, info, devInfo.timestamp);
+    } else {
+      dumpedData = new Uint8Array(profile.calibration.size);
+      let offset = CALIB_OFFSET;
 
-    for (let i = 0; i < CALIB_SIZE; i += CHUNK_SIZE) {
-      const pct = Math.round((i / CALIB_SIZE) * 100);
-      updateProgress(pct);
+      for (let i = 0; i < dumpedData.length; i += profile.calibration.chunkSize) {
+        const chunkSize = profile.calibration.chunkSize;
+        updateProgress(Math.round((i / dumpedData.length) * 100));
 
-      const msg = createMessage(MSG_READ_EEPROM, 8);
-      const view = new DataView(msg.buffer);
-      view.setUint16(4, offset, true);
-      view.setUint16(6, CHUNK_SIZE, true);
-      view.setUint32(8, devInfo.timestamp, true);
-      await sendMessage(msg);
+        const msg = createMessage(MSG_READ_EEPROM, 8);
+        const view = new DataView(msg.buffer);
+        view.setUint16(4, offset, true);
+        view.setUint16(6, chunkSize, true);
+        view.setUint32(8, devInfo.timestamp, true);
+        await sendMessage(msg);
 
-      let gotResponse = false;
-      for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
-        await sleep(10);
-        const resp = fetchMessage(readBuffer);
-        if (!resp) continue;
+        let gotResponse = false;
+        for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
+          await sleep(10);
+          const resp = fetchMessage(readBuffer);
+          if (!resp) continue;
 
-        if (resp.msgType === MSG_READ_EEPROM_RESP) {
-          const dv = new DataView(resp.data.buffer);
-          const respOffset = dv.getUint16(0, true);
-          const respSize = resp.data[2];
-
-          if (respOffset === offset && respSize === CHUNK_SIZE) {
-            for (let j = 0; j < CHUNK_SIZE; j++) {
-              dumpedData[i + j] = resp.data[4 + j];
+          if (resp.msgType === MSG_READ_EEPROM_RESP) {
+            const dv = new DataView(
+              resp.data.buffer, resp.data.byteOffset, resp.data.byteLength
+            );
+            const respOffset = dv.getUint16(0, true);
+            const respSize = resp.data[2];
+            if (respOffset === offset && respSize === chunkSize) {
+              dumpedData.set(resp.data.slice(4, 4 + chunkSize), i);
+              gotResponse = true;
+              offset += chunkSize;
             }
-            gotResponse = true;
-            offset += CHUNK_SIZE;
           }
         }
-      }
 
-      if (!gotResponse) {
-        throw new Error(t('eepromError', offset.toString(16)));
+        if (!gotResponse) {
+          throw new Error(t('eepromError', offset.toString(16)));
+        }
       }
     }
 
     updateProgress(100);
     log(t('dumpComplete'), 'success');
 
-    const blob = new Blob([dumpedData], { type: 'application/octet-stream' });
+    const backup = calibrationPackage.create(profile, dumpedData);
+    const blob = new Blob([backup], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     dumpLink.href = url;
-    dumpLink.download = 'calibration.dat';
+    dumpLink.download = profile.calibration.downloadName;
     dumpDownload.style.display = 'flex';
     log(t('dumpSaved'), 'success');
 
@@ -1970,7 +2567,7 @@ async function verifyExternalFlashSector(data, sector, sectorEnd, timestamp, crc
   if (crcSupported &&
       await externalFlashSectorMatches(data, sector, sectorEnd, timestamp)) return;
 
-  // Fall back to a byte comparison for older Labs firmware, or to locate the
+  // Fall back to a byte comparison for older Fusion firmware, or to locate the
   // exact failing address when a sector CRC does not match.
   for (let address = sector; address < sectorEnd; address += FLASH_DUMP_CHUNK) {
     const expected = data.subarray(address, Math.min(address + FLASH_DUMP_CHUNK, sectorEnd));
@@ -1983,16 +2580,375 @@ async function verifyExternalFlashSector(data, sector, sectorEnd, timestamp, crc
   }
 }
 
+async function probeGpsMapStorage(format) {
+  try {
+    const msg = createMessage(MSG_GPS_MAP_INFO, 0);
+    const resp = await exchangeExternalFlashMessage(
+      msg, MSG_GPS_MAP_INFO_RESP, format.MAP_BASE, FLASH_CRC_PROBE_TIMEOUT_MS, 0
+    );
+    if (!resp || resp.data.length < 14) return null;
+    const view = new DataView(resp.data.buffer, resp.data.byteOffset, resp.data.byteLength);
+    const info = {
+      base: view.getUint32(0, true),
+      size: view.getUint32(4, true),
+      sectorSize: view.getUint16(8, true),
+      writeChunk: view.getUint16(10, true),
+      protocol: view.getUint16(12, true)
+    };
+    return info.base === format.MAP_BASE && info.size >= format.MAP_CAPACITY &&
+      info.sectorSize === FLASH_SECTOR_SIZE && info.writeChunk >= FLASH_WRITE_CHUNK &&
+      info.protocol >= 1 ? info : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function eraseScopedGpsMapSector(address, timestamp, format) {
+  const offset = address - format.MAP_BASE;
+  const msg = createMessage(MSG_GPS_MAP_ERASE, 8);
+  const view = new DataView(msg.buffer);
+  view.setUint32(4, offset, true);
+  view.setUint32(8, timestamp, true);
+  const resp = await exchangeExternalFlashMessage(
+    msg, MSG_GPS_MAP_ERASE_RESP, offset, FLASH_ERASE_TIMEOUT_MS
+  );
+  if (!resp || resp.data.length < 5 || resp.data[4] !== 0) {
+    throw new Error(t('flashRestoreError', flashAddress(address)));
+  }
+}
+
+async function writeScopedGpsMapChunk(address, data, timestamp, format) {
+  const offset = address - format.MAP_BASE;
+  const msg = createMessage(MSG_GPS_MAP_WRITE, 10 + data.length);
+  const view = new DataView(msg.buffer);
+  view.setUint32(4, offset, true);
+  view.setUint16(8, data.length, true);
+  view.setUint32(10, timestamp, true);
+  msg.set(data, 14);
+  const resp = await exchangeExternalFlashMessage(
+    msg, MSG_GPS_MAP_WRITE_RESP, offset, FLASH_COMMAND_TIMEOUT_MS
+  );
+  if (!resp || resp.data.length < 7) {
+    throw new Error(t('flashRestoreError', flashAddress(address)));
+  }
+  const reply = new DataView(resp.data.buffer, resp.data.byteOffset, resp.data.byteLength);
+  if (resp.data[6] !== 0 || reply.getUint16(4, true) !== data.length) {
+    throw new Error(t('flashRestoreError', flashAddress(address)));
+  }
+}
+
+async function readScopedGpsMapCrc(address, length, timestamp, format) {
+  const offset = address - format.MAP_BASE;
+  const msg = createMessage(MSG_GPS_MAP_CRC, 12);
+  const view = new DataView(msg.buffer);
+  view.setUint32(4, offset, true);
+  view.setUint32(8, length, true);
+  view.setUint32(12, timestamp, true);
+  const resp = await exchangeExternalFlashMessage(
+    msg, MSG_GPS_MAP_CRC_RESP, offset, FLASH_COMMAND_TIMEOUT_MS
+  );
+  if (!resp || resp.data.length < 13) {
+    throw new Error(t('flashReadError', flashAddress(address)));
+  }
+  const reply = new DataView(resp.data.buffer, resp.data.byteOffset, resp.data.byteLength);
+  if (resp.data[12] !== 0 || reply.getUint32(4, true) !== length) {
+    throw new Error(t('flashReadError', flashAddress(address)));
+  }
+  return reply.getUint32(8, true);
+}
+
+async function readScopedGpsMapChunk(address, length, timestamp, format) {
+  const offset = address - format.MAP_BASE;
+  const msg = createMessage(MSG_GPS_MAP_READ, 10);
+  const view = new DataView(msg.buffer);
+  view.setUint32(4, offset, true);
+  view.setUint16(8, length, true);
+  view.setUint32(10, timestamp, true);
+  const resp = await exchangeExternalFlashMessage(
+    msg, MSG_GPS_MAP_READ_RESP, offset, FLASH_COMMAND_TIMEOUT_MS
+  );
+  if (!resp || resp.data.length < 7) {
+    throw new Error(t('flashReadError', flashAddress(address)));
+  }
+  const reply = new DataView(resp.data.buffer, resp.data.byteOffset, resp.data.byteLength);
+  if (resp.data[6] !== 0 || reply.getUint16(4, true) !== length ||
+      resp.data.length < 7 + length) {
+    throw new Error(t('flashReadError', flashAddress(address)));
+  }
+  return resp.data.slice(7, 7 + length);
+}
+
+async function verifyGpsMapSector(expected, address, timestamp, crcSupported, io = null) {
+  if (crcSupported) {
+    const actualCrc = io
+      ? await io.crc(address, expected.length)
+      : await readExternalFlashCrc32(address, expected.length, timestamp);
+    if (actualCrc === crc32Bytes(expected)) return;
+    if (io) throw new Error(t('flashVerifyError', flashAddress(address)));
+  }
+  for (let offset = 0; offset < expected.length; offset += FLASH_DUMP_CHUNK) {
+    const chunk = expected.subarray(offset, Math.min(offset + FLASH_DUMP_CHUNK, expected.length));
+    const actual = await readExternalFlashChunk(address + offset, chunk.length, timestamp);
+    for (let index = 0; index < chunk.length; index++) {
+      if (actual[index] !== chunk[index]) {
+        throw new Error(t('flashVerifyError', flashAddress(address + offset + index)));
+      }
+    }
+  }
+}
+
+async function writeGpsMapSector(expected, address, timestamp, crcSupported, erase = true, io = null) {
+  if (erase) {
+    if (io) await io.erase(address);
+    else await eraseExternalFlashSector(address, timestamp);
+  }
+  for (let offset = 0; offset < expected.length; offset += FLASH_WRITE_CHUNK) {
+    const chunk = expected.subarray(offset, Math.min(offset + FLASH_WRITE_CHUNK, expected.length));
+    if (chunk.every(value => value === 0xff)) continue;
+    if (io) await io.write(address + offset, chunk);
+    else await writeExternalFlashChunk(address + offset, chunk, timestamp);
+  }
+  await verifyGpsMapSector(expected, address, timestamp, crcSupported, io);
+}
+
+/* A .uvmap backup is the committed 4 KiB header sector followed by exactly
+ * the payload bytes named by that header. Rebuild erased sector padding here
+ * so imported bytes outside the CRC-protected payload can never reach Flash. */
+function parseGpsMapBackup(source) {
+  const format = window.UVStudioGPSMapPackage;
+  const invalid = () => new Error(t('gps_map_install_invalid'));
+  if (!format?.parseBackup) throw invalid();
+  let image;
+  try {
+    image = format.parseBackup(source);
+  } catch (_) {
+    throw invalid();
+  }
+  const supportedResolutions = [1, 2, 5, 10, 20, 50, 100, 250];
+  if (image.levels.length < 1 || image.levels.length > format.MAX_LEVELS ||
+      image.levels.some((level, index) =>
+        !supportedResolutions.includes(level.metersPerPixel) ||
+        (index > 0 && level.metersPerPixel <= image.levels[index - 1].metersPerPixel))) {
+    throw invalid();
+  }
+  return image;
+}
+
+/* Read only the committed GPS-map zone, never the rest of the external Flash.
+ * GPS-map protocol v2 provides the bounded reader. Keep the legacy raw reader
+ * as a fallback for Service and older Fusion builds. */
+async function exportGpsMap(options = {}) {
+  const format = window.UVStudioGPSMapPackage;
+  if (!format) throw new Error(t('gps_map_install_invalid'));
+  const operation = beginToolsOperation('gps-map-export', false);
+  if (!operation) throw new Error(t('gps_map_install_busy'));
+  const reportStatus = (phase, detail = {}) => {
+    if (typeof options.onStatus !== 'function') return;
+    try { options.onStatus({ phase, ...detail }); }
+    catch (error) { console.warn('Unable to report GPS-map export status:', error); }
+  };
+  if (progressContainer) progressContainer.style.display = 'block';
+  updateProgress(0);
+  try {
+    if (!port) await connect();
+    readBuffer = [];
+    reportStatus('checking-radio');
+    await sleep(500);
+    const device = await requestDeviceInfo();
+    const profile = device.runtimeProfile || radioProfileRegistry?.active();
+    const storage = externalFlashStorageForDevice(device);
+    if (profile?.id !== 'k10pro' ||
+        storage.externalFlashSize < format.MAP_BASE + format.MAP_CAPACITY) {
+      throw new Error(t('gps_map_install_k10_only'));
+    }
+    reportStatus('checking-flash');
+    const scopedStorage = await probeGpsMapStorage(format);
+    let readMapChunk;
+    if (scopedStorage?.protocol >= 2) {
+      readMapChunk = (address, length) => readScopedGpsMapChunk(
+        address, length, device.timestamp, format
+      );
+    } else if (await hasExternalFlashSupport(device.timestamp, true)) {
+      readMapChunk = (address, length) => readExternalFlashChunk(
+        address, length, device.timestamp
+      );
+    } else throw new Error(t('gps_map_export_unsupported'));
+
+    const headerSector = new Uint8Array(format.TILE_OFFSET);
+    let completed = 0;
+    let totalBytes = format.MAP_CAPACITY;
+    const readRange = async (target, flashOffset) => {
+      for (let offset = 0; offset < target.length; offset += FLASH_DUMP_CHUNK) {
+        const length = Math.min(FLASH_DUMP_CHUNK, target.length - offset);
+        target.set(await readMapChunk(format.MAP_BASE + flashOffset + offset, length), offset);
+        completed += length;
+        if (completed % (FLASH_DUMP_CHUNK * 32) === 0 || offset + length === target.length) {
+          const percent = Math.min(100, Math.round(completed / Math.max(1, totalBytes) * 100));
+          updateProgress(percent);
+          reportStatus('reading', { percent });
+          await waitForProgressPaint();
+        }
+      }
+    };
+    await readRange(headerSector, 0);
+    let parsed;
+    try { parsed = format.parse(headerSector); }
+    catch (_) { throw new Error(t('gps_map_export_empty')); }
+    if (!parsed.valid || parsed.payloadSize < 1 ||
+        format.TILE_OFFSET + parsed.payloadSize > format.MAP_CAPACITY) {
+      throw new Error(t('gps_map_export_empty'));
+    }
+    totalBytes = format.TILE_OFFSET + parsed.payloadSize;
+    const payload = new Uint8Array(parsed.payloadSize);
+    await readRange(payload, format.TILE_OFFSET);
+    const bytes = new Uint8Array(totalBytes);
+    bytes.set(headerSector, 0);
+    bytes.set(payload, format.TILE_OFFSET);
+    const image = parseGpsMapBackup(bytes);
+    updateProgress(100);
+    reportStatus('reading', { percent: 100 });
+    return { bytes, image };
+  } finally {
+    endToolsOperation(operation);
+    setTimeout(() => {
+      if (progressContainer) progressContainer.style.display = 'none';
+      updateProgress(0);
+    }, 1000);
+  }
+}
+
+/* Install the complete row-major grid of compact 128 x 64 vector tiles.
+ * The header sector is invalidated first and committed last, so an interrupted
+ * transfer cannot make the overlay accept a half-written map. */
+async function installGpsMap(image, options = {}) {
+  const format = window.UVStudioGPSMapPackage;
+  const supportedResolutions = [1, 2, 5, 10, 20, 50, 100, 250];
+  if (!format || !(image?.headerSector instanceof Uint8Array) ||
+      !Array.isArray(image?.dataSectors) ||
+      !(image?.payload instanceof Uint8Array) ||
+      !Array.isArray(image?.levels) || image.levels.length < 1 ||
+      image.levels.length > format.MAX_LEVELS ||
+      image.headerSector.length !== FLASH_SECTOR_SIZE ||
+      image.dataSectors.length < 1 ||
+      image.dataSectors.some(sector => !(sector instanceof Uint8Array) ||
+        sector.length !== FLASH_SECTOR_SIZE) ||
+      image.payload.length < 1 ||
+      image.dataSectors.length !== Math.ceil(image.payload.length / FLASH_SECTOR_SIZE) ||
+      format.TILE_OFFSET + image.dataSectors.length * FLASH_SECTOR_SIZE > format.MAP_CAPACITY ||
+      image.address !== format.MAP_BASE) {
+    throw new Error(t('gps_map_install_invalid'));
+  }
+  const parsed = format.parse(image.headerSector);
+  if (!parsed.valid || parsed.levels.length !== image.levels.length ||
+      parsed.levels.some((level, index) => level.columns !== image.levels[index].columns ||
+        level.rows !== image.levels[index].rows ||
+        level.metersPerPixel !== image.levels[index].metersPerPixel ||
+        !supportedResolutions.includes(level.metersPerPixel) ||
+        (index > 0 && level.metersPerPixel <= parsed.levels[index - 1].metersPerPixel)) ||
+      parsed.payloadSize !== image.payload.length ||
+      format.crc32(image.payload) !== parsed.payloadCrc32) {
+    throw new Error(t('gps_map_install_invalid'));
+  }
+
+  const operation = beginToolsOperation('gps-map-install', true);
+  if (!operation) throw new Error(t('gps_map_install_busy'));
+  const reportStatus = (phase, detail = {}) => {
+    if (typeof options.onStatus !== 'function') return;
+    try {
+      options.onStatus({ phase, ...detail });
+    } catch (error) {
+      console.warn('Unable to report GPS-map installation status:', error);
+    }
+  };
+  if (progressContainer) progressContainer.style.display = 'block';
+  updateProgress(0);
+  try {
+    if (!port) await connect();
+    readBuffer = [];
+    reportStatus('checking-radio');
+    await sleep(500);
+    const device = await requestDeviceInfo();
+    const profile = device.runtimeProfile || radioProfileRegistry?.active();
+    const storage = externalFlashStorageForDevice(device);
+    if (profile?.id !== 'k10pro' ||
+        storage.externalFlashSize < format.MAP_BASE + format.TILE_OFFSET +
+          image.dataSectors.length * FLASH_SECTOR_SIZE) {
+      throw new Error(t('gps_map_install_k10_only'));
+    }
+    updateProgress(1);
+    reportStatus('checking-flash');
+    const scopedStorage = await probeGpsMapStorage(format);
+    let io = null;
+    let crcSupported = true;
+    if (scopedStorage) {
+      log(t('gps_map_protocol_scoped'), 'success');
+      io = {
+        erase: address => eraseScopedGpsMapSector(address, device.timestamp, format),
+        write: (address, data) => writeScopedGpsMapChunk(address, data, device.timestamp, format),
+        crc: (address, length) => readScopedGpsMapCrc(address, length, device.timestamp, format)
+      };
+    } else {
+      if (!(await hasExternalFlashSupport(device.timestamp, true))) {
+        throw new Error(t('gps_map_install_firmware_update'));
+      }
+      crcSupported = await detectExternalFlashCrcSupport(device.timestamp);
+      log(t('gps_map_protocol_raw'), 'info');
+    }
+
+    log(t('gps_map_installing'), 'info');
+    // Invalidate the previous committed header before changing its tile grid.
+    updateProgress(3);
+    reportStatus('erasing');
+    if (io) await io.erase(format.MAP_BASE);
+    else await eraseExternalFlashSector(format.MAP_BASE, device.timestamp);
+    updateProgress(5);
+    for (let index = 0; index < image.dataSectors.length; index += 1) {
+      reportStatus('writing', {
+        sector: index + 1,
+        sectors: image.dataSectors.length,
+        percent: Math.round(5 + index / image.dataSectors.length * 90)
+      });
+      await writeGpsMapSector(
+        image.dataSectors[index],
+        format.MAP_BASE + format.TILE_OFFSET + index * FLASH_SECTOR_SIZE,
+        device.timestamp,
+        crcSupported,
+        true,
+        io
+      );
+      updateProgress(5 + Math.round((index + 1) / image.dataSectors.length * 90));
+      await waitForProgressPaint();
+    }
+    reportStatus('committing');
+    await writeGpsMapSector(
+      image.headerSector,
+      format.MAP_BASE,
+      device.timestamp,
+      crcSupported,
+      false,
+      io
+    );
+    updateProgress(100);
+    log(t('gps_map_installed'), 'success');
+  } finally {
+    endToolsOperation(operation);
+    setTimeout(() => {
+      if (progressContainer) progressContainer.style.display = 'none';
+      updateProgress(0);
+    }, 1000);
+  }
+}
+
 // Safety gate for External Flash and Factory reset: a firmware without
 // external-flash access never answers 0x0738. The navigation already explains
 // the incompatibility inline; this guard only prevents an unsupported command.
-async function hasExternalFlashSupport(timestamp) {
+async function hasExternalFlashSupport(timestamp, silent = false) {
   try {
     await readExternalFlashChunk(0, 1, timestamp);
     return true;
   } catch (e) {
     if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
-    log(t('flashUnsupported'), 'error');
+    if (!silent) log(t('flashUnsupported'), 'error');
     return false;
   }
 }
@@ -2047,16 +3003,18 @@ async function fetchVerifiedBinary(url, expectedSize, expectedHash) {
   return data;
 }
 
-async function restoreFactoryExternalFlash(data, timestamp, crcSupported) {
+async function restoreFactoryExternalFlash(data, target, storage, timestamp, crcSupported) {
+  const deferred = new Set(target.deferredSectors || []);
   const regularSectors = [];
-  for (let address = 0; address < FLASH_TOTAL_SIZE; address += FLASH_SECTOR_SIZE) {
-    if (address === FLASH_CALIBRATION_SECTOR ||
-        address === FACTORY_STATE_A || address === FACTORY_STATE_B) continue;
+  for (let address = 0; address < storage.externalFlashSize; address += FLASH_SECTOR_SIZE) {
+    if (externalFlashSectorProtected(address, storage) || deferred.has(address)) continue;
     regularSectors.push(address);
   }
-  // These first two sectors also contain the Labs multiboot marker. Write them
-  // last so the running firmware remains bootable for as long as possible.
-  const sectors = regularSectors.concat([FACTORY_STATE_A, FACTORY_STATE_B]);
+  // State sectors are written last so the running multiboot metadata remains
+  // valid for as long as possible during the destructive operation.
+  const sectors = regularSectors.concat([...deferred].filter(address =>
+    address < storage.externalFlashSize && !externalFlashSectorProtected(address, storage)
+  ));
 
   log(t('flashCalibrationPreserved'), 'info');
 
@@ -2249,27 +3207,35 @@ async function runFactoryReset(targetKey) {
   if (!operation) return;
 
   try {
-    // Check the Labs-only external-flash service before asking to confirm a
+    // Check the Fusion-only external-flash service before asking to confirm a
     // destructive restore that could not run anyway.
     if (!port) await connect();
     readBuffer = [];
     await sleep(1000);
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    const storage = externalFlashStorageForDevice(devInfo);
+    const detectedProfile = devInfo.runtimeProfile || radioProfileRegistry?.active();
+    if (detectedProfile?.id !== target.profileId) {
+      throw new Error(t('factoryResetWrongModel', target.label, detectedProfile?.label || '?'));
+    }
+    if (storage.externalFlashSize !== target.flashSize) {
+      throw new Error(t('flashInvalidSize', storage.externalFlashSize, target.flashSize));
+    }
     if (!(await showFactoryResetModal('confirm', target))) return;
 
     progressContainer.style.display = 'block';
     updateProgress(0);
     log(t('factoryResetDownloading', target.label), 'info');
     const [factoryFlash, stockFirmware] = await Promise.all([
-      fetchVerifiedBinary(target.flashUrl, FACTORY_FLASH_SIZE, target.flashSha256),
+      fetchVerifiedBinary(target.flashUrl, target.flashSize, target.flashSha256),
       fetchVerifiedBinary(target.firmwareUrl, target.firmwareSize, target.firmwareSha256)
     ]);
     log(t('factoryResetAssetsReady'), 'success');
 
     const crcSupported = await detectExternalFlashCrcSupport(devInfo.timestamp);
     log(t('factoryResetRestoringExternal', target.label), 'info');
-    await restoreFactoryExternalFlash(factoryFlash, devInfo.timestamp, crcSupported);
+    await restoreFactoryExternalFlash(factoryFlash, target, storage, devInfo.timestamp, crcSupported);
     log(t('factoryResetExternalComplete', target.label), 'success');
 
     if (port) await disconnect();
@@ -2289,11 +3255,15 @@ async function runFactoryReset(targetKey) {
 }
 
 factoryResetButtons.forEach(button => {
-  button.addEventListener('click', () => void runFactoryReset(button.dataset.factoryResetTarget));
+  button.addEventListener('click', () => {
+    if (!factoryTargetSupportsActiveRadio(button.dataset.factoryResetTarget)) return;
+    void runFactoryReset(button.dataset.factoryResetTarget);
+  });
 });
 
-// ========== DUMP FULL EXTERNAL FLASH (2 MiB) ==========
+// ========== DUMP FULL EXTERNAL FLASH ==========
 if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
+  if (!activeRadioSupports('externalFlash')) return;
   const operation = beginToolsOperation('dump-flash', false);
   if (!operation) return;
   if (flashDumpDownload) flashDumpDownload.style.display = 'none';
@@ -2305,15 +3275,17 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
 
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    const storage = externalFlashStorageForDevice(devInfo);
+    const flashSize = storage.externalFlashSize;
     progressContainer.style.display = 'block';
     updateProgress(0);
     log(t('dumpingFlash'), 'info');
 
-    const dumpedData = new Uint8Array(FLASH_TOTAL_SIZE);
+    const dumpedData = new Uint8Array(flashSize);
 
-    for (let addr = 0; addr < FLASH_TOTAL_SIZE; addr += FLASH_DUMP_CHUNK) {
-      const len = Math.min(FLASH_DUMP_CHUNK, FLASH_TOTAL_SIZE - addr);
-      updateProgress(Math.round((addr / FLASH_TOTAL_SIZE) * 100));
+    for (let addr = 0; addr < flashSize; addr += FLASH_DUMP_CHUNK) {
+      const len = Math.min(FLASH_DUMP_CHUNK, flashSize - addr);
+      updateProgress(Math.round((addr / flashSize) * 100));
 
       dumpedData.set(await readExternalFlashChunk(addr, len, devInfo.timestamp), addr);
     }
@@ -2325,7 +3297,7 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
     if (flashDumpDownloadUrl) URL.revokeObjectURL(flashDumpDownloadUrl);
     flashDumpDownloadUrl = URL.createObjectURL(blob);
     flashDumpLink.href = flashDumpDownloadUrl;
-    flashDumpLink.download = 'external-flash.bin';
+    flashDumpLink.download = storage.externalFlashDownloadName || 'external-flash.bin';
     if (flashDumpDownload) flashDumpDownload.style.display = 'flex';
     log(t('flashDumpSaved'), 'success');
 
@@ -2342,6 +3314,7 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
 
 // ========== RESTORE EXTERNAL FLASH ==========
 if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
+  if (!activeRadioSupports('externalFlash')) return;
   if (!flashRestoreData) return;
 
   const operation = beginToolsOperation('restore-flash', true);
@@ -2354,6 +3327,11 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
 
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    const storage = externalFlashStorageForDevice(devInfo);
+    if (flashRestoreData.length !== storage.externalFlashSize) {
+      log(t('flashInvalidSize', storage.externalFlashSize, flashRestoreData.length), 'error');
+      return;
+    }
     // Destructive: rewriting the external flash replaces the logo, settings,
     // firmware slots and multiboot state. Device-specific calibration is skipped.
     // Asked only once the firmware is known to support the restore.
@@ -2370,7 +3348,7 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
     for (let sector = 0; sector < total; sector += FLASH_SECTOR_SIZE) {
       updateProgress(Math.round((sector / total) * 100));
 
-      if (sector === FLASH_CALIBRATION_SECTOR) {
+      if (externalFlashSectorProtected(sector, storage)) {
         log(t('flashCalibrationPreserved'), 'info');
         continue;
       }
@@ -2418,6 +3396,7 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
 
 // ========== RESTORE CALIBRATION ==========
 restoreBtn.addEventListener('click', async () => {
+  if (!activeRadioSupports('calibrationRestore')) return;
   if (!calibData) return;
   const operation = beginToolsOperation('restore-calibration', true);
   if (!operation) return;
@@ -2430,46 +3409,60 @@ restoreBtn.addEventListener('click', async () => {
     await sleep(1000);
 
     const devInfo = await requestDeviceInfo();
+    const { profile } = await detectCalibrationProfile(devInfo);
+    if (calibData.modelId !== profile.runtimeModelId ||
+        calibData.formatId !== profile.calibration.formatId ||
+        calibData.payload.length !== profile.calibration.size ||
+        (profile.id === 'k10pro' &&
+         calibData.physicalBase !== profile.calibration.physicalBase)) {
+      throw new Error(`This calibration backup is not for ${profile.label}.`);
+    }
     log(t('restoringData'), 'info');
 
-    let offset = CALIB_OFFSET;
-
-    for (let i = 0; i < CALIB_SIZE; i += CHUNK_SIZE) {
-      const pct = Math.round((i / CALIB_SIZE) * 100);
-      updateProgress(pct);
-
-      const msg = createMessage(MSG_WRITE_EEPROM, 24);
-      const view = new DataView(msg.buffer);
-      view.setUint16(4, offset, true);
-      view.setUint16(6, CHUNK_SIZE, true);
-      msg[7] = 1;
-      view.setUint32(8, devInfo.timestamp, true);
-      
-      for (let j = 0; j < CHUNK_SIZE; j++) {
-        msg[12 + j] = calibData[i + j];
+    if (profile.id === 'k10pro') {
+      if (!window.confirm(t('calibrationRestoreConfirm', profile.label))) {
+        progressContainer.style.display = 'none';
+        updateProgress(0);
+        return;
       }
-      
-      await sendMessage(msg);
+      await restoreK10Calibration(profile, calibData, devInfo.timestamp);
+    } else {
+      let offset = CALIB_OFFSET;
+      const payload = calibData.payload;
+      const chunkSize = profile.calibration.chunkSize;
 
-      let gotResponse = false;
-      for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
-        await sleep(10);
-        const resp = fetchMessage(readBuffer);
-        if (!resp) continue;
+      for (let i = 0; i < payload.length; i += chunkSize) {
+        updateProgress(Math.round((i / payload.length) * 100));
 
-        if (resp.msgType === MSG_WRITE_EEPROM_RESP) {
-          const dv = new DataView(resp.data.buffer);
-          const respOffset = dv.getUint16(0, true);
+        const msg = createMessage(MSG_WRITE_EEPROM, 8 + chunkSize);
+        const view = new DataView(msg.buffer);
+        view.setUint16(4, offset, true);
+        view.setUint16(6, chunkSize, true);
+        msg[7] = 1;
+        view.setUint32(8, devInfo.timestamp, true);
+        msg.set(payload.slice(i, i + chunkSize), 12);
+        await sendMessage(msg);
 
-          if (respOffset === offset) {
-            gotResponse = true;
-            offset += CHUNK_SIZE;
+        let gotResponse = false;
+        for (let attempt = 0; attempt < 300 && !gotResponse; attempt++) {
+          await sleep(10);
+          const resp = fetchMessage(readBuffer);
+          if (!resp) continue;
+
+          if (resp.msgType === MSG_WRITE_EEPROM_RESP) {
+            const dv = new DataView(
+              resp.data.buffer, resp.data.byteOffset, resp.data.byteLength
+            );
+            if (dv.getUint16(0, true) === offset) {
+              gotResponse = true;
+              offset += chunkSize;
+            }
           }
         }
-      }
 
-      if (!gotResponse) {
-        throw new Error(t('eepromError', offset.toString(16)));
+        if (!gotResponse) {
+          throw new Error(t('eepromError', offset.toString(16)));
+        }
       }
     }
 
@@ -2513,9 +3506,11 @@ async function requestDeviceInfo(options = {}) {
     if (resp.msgType === MSG_DEV_INFO_RESP) {
       // Log raw device info data (and keep the firmware string to name it later)
       const name = logDeviceInfo(resp.data);
-      applyFirmwareNavigationPolicy(name);
+      const runtimeProfile = radioProfileRegistry?.fromRuntimeDeviceInfo(resp.data) || null;
+      if (runtimeProfile) radioProfileRegistry.activate(runtimeProfile, 'runtime-device-info');
+      applyFirmwareNavigationPolicy(name, undefined, runtimeProfile);
       log(t('deviceDetected'), 'success');
-      return { timestamp: ts, name };
+      return { timestamp: ts, name, runtimeProfile };
     }
   }
   throw new Error(t('timeoutNoDevice'));
@@ -2707,27 +3702,29 @@ if (logoUploadBtn) {
       await sleep(1000);
 
       const devInfo = await requestDeviceInfo();
+      const logoStorage = logoStorageForDevice(devInfo);
+      const transferSize = logoTransferSize(logoStorage);
       log(t('logoUploading'), 'info');
 
       // Build full payload: 8-byte magic + 1024-byte bitmap, padded to 16-byte chunks.
-      const payload = new Uint8Array(LOGO_PADDED_SIZE);
+      const payload = new Uint8Array(transferSize);
       payload.fill(0xFF);
       payload.set(LOGO_MAGIC, 0);
-      payload.set(logoBitmap, LOGO_HEADER_SIZE);
+      payload.set(logoBitmap, logoStorage.headerSize);
 
-      let offset = LOGO_EEPROM_OFFSET;
-      for (let i = 0; i < LOGO_PADDED_SIZE; i += CHUNK_SIZE) {
-        const pct = Math.round((i / LOGO_PADDED_SIZE) * 100);
+      let offset = logoStorage.logicalOffset;
+      for (let i = 0; i < transferSize; i += logoStorage.chunkSize) {
+        const pct = Math.round((i / transferSize) * 100);
         updateProgress(pct);
 
-        const msg = createMessage(MSG_WRITE_EEPROM, 24);
+        const msg = createMessage(MSG_WRITE_EEPROM, 8 + logoStorage.chunkSize);
         const view = new DataView(msg.buffer);
         view.setUint16(4, offset, true);
-        view.setUint16(6, CHUNK_SIZE, true);
+        view.setUint16(6, logoStorage.chunkSize, true);
         msg[7] = 1;
         view.setUint32(8, devInfo.timestamp, true);
 
-        for (let j = 0; j < CHUNK_SIZE; j++) {
+        for (let j = 0; j < logoStorage.chunkSize; j++) {
           msg[12 + j] = payload[i + j];
         }
 
@@ -2743,7 +3740,7 @@ if (logoUploadBtn) {
             const respOffset = dv.getUint16(0, true);
             if (respOffset === offset) {
               gotResponse = true;
-              offset += CHUNK_SIZE;
+              offset += logoStorage.chunkSize;
             }
           }
         }
@@ -2790,19 +3787,21 @@ if (logoDumpBtn) {
       await sleep(1000);
 
       const devInfo = await requestDeviceInfo();
+      const logoStorage = logoStorageForDevice(devInfo);
+      const transferSize = logoTransferSize(logoStorage);
       log(t('logoDumping'), 'info');
 
-      const dumped = new Uint8Array(LOGO_PADDED_SIZE);
-      let offset = LOGO_EEPROM_OFFSET;
+      const dumped = new Uint8Array(transferSize);
+      let offset = logoStorage.logicalOffset;
 
-      for (let i = 0; i < LOGO_PADDED_SIZE; i += CHUNK_SIZE) {
-        const pct = Math.round((i / LOGO_PADDED_SIZE) * 100);
+      for (let i = 0; i < transferSize; i += logoStorage.chunkSize) {
+        const pct = Math.round((i / transferSize) * 100);
         updateProgress(pct);
 
         const msg = createMessage(MSG_READ_EEPROM, 8);
         const view = new DataView(msg.buffer);
         view.setUint16(4, offset, true);
-        view.setUint16(6, CHUNK_SIZE, true);
+        view.setUint16(6, logoStorage.chunkSize, true);
         view.setUint32(8, devInfo.timestamp, true);
         await sendMessage(msg);
 
@@ -2815,12 +3814,12 @@ if (logoDumpBtn) {
             const dv = new DataView(resp.data.buffer);
             const respOffset = dv.getUint16(0, true);
             const respSize = resp.data[2];
-            if (respOffset === offset && respSize === CHUNK_SIZE) {
-              for (let j = 0; j < CHUNK_SIZE; j++) {
+            if (respOffset === offset && respSize === logoStorage.chunkSize) {
+              for (let j = 0; j < logoStorage.chunkSize; j++) {
                 dumped[i + j] = resp.data[4 + j];
               }
               gotResponse = true;
-              offset += CHUNK_SIZE;
+              offset += logoStorage.chunkSize;
             }
           }
         }
@@ -2834,13 +3833,13 @@ if (logoDumpBtn) {
 
       // Verify magic header (informational only, do not abort if missing).
       let magicOk = true;
-      for (let i = 0; i < LOGO_HEADER_SIZE; i++) {
+      for (let i = 0; i < logoStorage.headerSize; i++) {
         if (dumped[i] !== LOGO_MAGIC[i]) { magicOk = false; break; }
       }
       log(magicOk ? t('logoMagicOk') : t('logoMagicMissing'), magicOk ? 'success' : 'info');
 
       // Extract bitmap and render
-      const bitmap = dumped.slice(LOGO_HEADER_SIZE, LOGO_HEADER_SIZE + LOGO_BITMAP_SIZE);
+      const bitmap = dumped.slice(logoStorage.headerSize, logoStorage.headerSize + logoStorage.bitmapSize);
       if (logoDumpedCanvas) {
         bitmapToCanvas(bitmap, logoDumpedCanvas);
         logoDumpedCanvas.toBlob((blob) => {
@@ -2848,7 +3847,7 @@ if (logoDumpBtn) {
           const url = URL.createObjectURL(blob);
           if (logoDumpLink) {
             logoDumpLink.href = url;
-            logoDumpLink.download = 'logo.png';
+            logoDumpLink.download = logoStorage.downloadName;
           }
           if (logoDumpDownload) logoDumpDownload.style.display = 'flex';
         }, 'image/png');
@@ -3003,6 +4002,13 @@ function log(message, type = '') {
   if (logDiv) {
     logDiv.appendChild(entry);
     logDiv.scrollTop = logDiv.scrollHeight;
+    if (type === 'error') {
+      logDiv.classList.add('visible');
+      if (logToggle) {
+        logToggle.textContent = t('logHide');
+        logToggle.setAttribute('aria-expanded', 'true');
+      }
+    }
   } else {
     console.log(message);
   }
@@ -3773,6 +4779,8 @@ async function slotWriteFlow() {
     const ts = dev.timestamp;
     const image = slotImage;
     const assets = slotAssets;
+    // Old K1/K5 firmware reports no model; Fusion on the K10 always does.
+    refuseOtherRadioFirmware(image, dev.runtimeProfile || radioProfileRegistry.profiles.k1k5v3);
     const crc = crc32Bytes(image);
     if (assets && !await slotCanWriteAssets(slot)) {
       const text = slotNeedsV7Text(dev.name);
@@ -3962,23 +4970,118 @@ const APP_V6_SLOT_COUNT = 48;     // firmware capacity after v6.1.0 and before v
 const APP_LEGACY_SLOT_COUNT = 16; // firmware capacity through v6.1.0
 const APP_SLOT_FIRST = 0;         // first physical slot index
 const appSlotLabel = (s) => String(s + 1);   // physical slot -> user-facing number
-const APP_REGION_BASE = 0x102000; // physical external-flash address of slot 0
 const APP_SLOT_STRIDE = 0x2000;   // complete slot: metadata/assets + code sectors
 const APP_IMG_OFFSET = 0x1000;    // code starts after the header sector
+const APP_CODE_MAX = 0x1000;      // classic slot code area
+const APP_SUPER_CODE_MAX = 0x3000;// super-slot code area (K10, and K1 from API level 5)
+const APP_SUPER_SLOT_FIRST = 128; // capability probe: only the K10 exposes it
 const APP_HDR_SIZE = 64;
 const APP_ASSET_OFFSET = 0x100;   // read-only assets live in the header sector (API level 2)
 const APP_ASSET_MAX = 0xF00;      // up to the end of the header sector
 const APP_MAGIC = 0x31504146;     // "FAP1"
 const APP_FLAG_COMMITTED = 1;
+const APP_FLAG_PAGED = 0x1000;
+const APP_FLAG_BIG_SLOT = 0x2000; // fits a classic slot, keeps a record log in a super slot
 const APP_WRITE_CHUNK = 128;      // keep the whole command under the 256 B VCP ring
 const APP_READ_CHUNK = 128;       // firmware reply stays below MAX_REPLY_SIZE
 const APP_ERASE_EXACT = 1;        // discard target settings when restoring a complete slot
+// App pool (App/apps/app_overlay.h, header version 2; geometry in the radio
+// profile's storage.appPool: the K10's, and the K1's with a firmware that has
+// it). An app is its header page (slot n is page
+// n) plus the pages its page map lists: its code from logical offset 0x1000,
+// its assets past APP_ASSET_MAX after the code, then its record log sectors.
+// Offsets of 0x0734 / 0x0760 are logical: the firmware follows the map.
+const APP_ERASE_PAGES = 2;        // 0x0732: erase the pages the slot's map lists
+const APP_FLAG_LOG_SHIFT = 4;     // APP_FLAG_LOG_MASK 0x00F0: the record log sectors
+const APP_FLAG_LOG_MASK = 0x00F0;
+
+// Old K1/K5 runtime replies do not carry a model identity. They deliberately
+// retain the historical K1 profile as their fallback; an explicit K10 runtime
+// identity selects its compacted Apps region before any physical/raw access.
+let appStorageProfile = radioProfileRegistry?.profiles?.k1k5v3 || null;
+// An optional pool (the K1's) is used only once appsProbe found a firmware
+// that has it: the id of that radio's profile, '' otherwise. An older K1
+// firmware keeps its fixed slots.
+let appPoolFirmware = '';
+function appSelectStorageProfile(deviceInfo) {
+  const profile = deviceInfo?.runtimeProfile || radioProfileRegistry?.active() ||
+    radioProfileRegistry?.profiles?.k1k5v3;
+  if (!Number.isInteger(profile?.storage?.appRegionBase)) {
+    throw new Error('Overlay app storage profile unavailable.');
+  }
+  appStorageProfile = profile;
+  return profile;
+}
+function appRegionBase() {
+  const base = appStorageProfile?.storage?.appRegionBase;
+  if (!Number.isInteger(base)) throw new Error('Overlay app storage profile unavailable.');
+  return base;
+}
+
+function appSlotRegions(profile = appStorageProfile) {
+  const pool = appPool(profile);
+  if (Array.isArray(pool?.slotRegions) && pool.slotRegions.length) return pool.slotRegions;
+  const configured = profile?.storage?.appSlotRegions;
+  if (Array.isArray(configured) && configured.length) return configured;
+  return [{
+    kind: 'standard',
+    first: APP_SLOT_FIRST,
+    count: profile?.storage?.appActiveSlotCount || APP_SLOT_COUNT,
+    base: profile?.storage?.appRegionBase ?? appRegionBase(),
+    slotSize: APP_SLOT_STRIDE,
+    codeMax: APP_CODE_MAX,
+    direction: 1
+  }];
+}
+
+function appSlotRegion(slot, profile = appStorageProfile) {
+  return appSlotRegions(profile).find(region =>
+    Number.isInteger(slot) && slot >= region.first && slot < region.first + region.count
+  ) || null;
+}
+
+function appSlotSize(slot, profile = appStorageProfile) {
+  return appSlotRegion(slot, profile)?.slotSize || APP_SLOT_STRIDE;
+}
+
+function appSlotCodeMax(slot, profile = appStorageProfile) {
+  return appSlotRegion(slot, profile)?.codeMax || APP_CODE_MAX;
+}
+
+function appSlotKind(slot, profile = appStorageProfile) {
+  return appSlotRegion(slot, profile)?.kind || 'standard';
+}
+
+function appPool(profile = appStorageProfile) {
+  const pool = profile?.storage?.appPool || null;
+  if (!pool?.optional) return pool;
+  return appPoolFirmware && appPoolFirmware === profile?.id ? pool : null;
+}
+
+// Pages an app takes past its header page: its code, its assets past the
+// header page, its record log (app_overlay.c app_launch: the map lists exactly
+// these). Asset bytes up to APP_ASSET_MAX stay in the header page.
+function appPoolNeeds(codeSize, assetSize, flags, sector = 0x1000) {
+  const sectors = bytes => Math.ceil(Math.max(0, bytes) / sector);
+  return sectors(codeSize) + sectors(assetSize - APP_ASSET_MAX) +
+    ((flags & APP_FLAG_LOG_MASK) >> APP_FLAG_LOG_SHIFT);
+}
+
+function appSlotAddress(slot) {
+  const region = appSlotRegion(slot);
+  if (!region) throw new Error('Overlay app slot unavailable.');
+  const index = slot - region.first;
+  if (region.direction < 0) return region.top - (index + 1) * region.slotSize;
+  return region.base + index * region.slotSize;
+}
 
 const MSG_APP_INFO = 0x0730, MSG_APP_INFO_RESP = 0x0731;
 const MSG_APP_ERASE = 0x0732, MSG_APP_ERASE_RESP = 0x0733;
 const MSG_APP_WRITE = 0x0734, MSG_APP_WRITE_RESP = 0x0735;
 const MSG_APP_VALIDATE = 0x0736, MSG_APP_VALIDATE_RESP = 0x0737;
 const MSG_APP_READ = 0x0760, MSG_APP_READ_RESP = 0x0761;
+const MSG_APP_ORDER = 0x076A, MSG_APP_ORDER_RESP = 0x076B;
+const APP_ORDER_NONE = 0xFF;
 
 // APP_ERR_* (0..9) -> i18n status keys.
 const APP_STATUS_KEY = ['appStateValid', 'appStateBadSlot', 'appStateEmpty', 'appStateAbi',
@@ -4015,7 +5118,12 @@ function appCompareVersions(current, available) {
   return a.suffix.localeCompare(b.suffix, undefined, { numeric: true });
 }
 
-function appCatalogKey(name) { return String(name || '').trim().toLowerCase(); }
+function appCatalogKey(name) {
+  const key = String(name || '').replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  // DSC RX was previously shipped as ATIS DSC RX. Treat both header names as
+  // one app so an installed legacy copy receives the renamed update.
+  return key === 'dscrx' ? 'atisdscrx' : key;
+}
 
 function appFirmwareVersionFromName(name) {
   const version = String(name || '').match(/\bv?(\d+(?:\.\d+){1,2})\b/i)?.[1];
@@ -4023,7 +5131,9 @@ function appFirmwareVersionFromName(name) {
   return version.split('.').concat('0', '0').slice(0, 3).join('.');
 }
 
-function appSlotCountForFirmware(name) {
+function appSlotCountForFirmware(name, profile) {
+  const profileCount = profile?.storage?.appActiveSlotCount;
+  if (Number.isInteger(profileCount) && profileCount > 0) return profileCount;
   const version = appFirmwareVersionFromName(name);
   if (!version) return APP_LEGACY_SLOT_COUNT;
   if (appCompareVersions(version, '7.0.0') >= 0) return APP_SLOT_COUNT;
@@ -4059,6 +5169,7 @@ const appInstalledCount = document.getElementById('appInstalledCount');
 const appInstalledTabCount = document.getElementById('appInstalledTabCount');
 const appCapacityText = document.getElementById('appCapacityText');
 const appCapacityBar = document.getElementById('appCapacityBar');
+const appCapacityDetail = document.getElementById('appCapacityDetail');
 const appManagerFirmware = document.getElementById('appManagerFirmware');
 const appManagerCompatibility = document.getElementById('appManagerCompatibility');
 const appInstalledTab = document.getElementById('appInstalledTab');
@@ -4071,7 +5182,9 @@ const appManagerPanels = {
 };
 
 let appImage = null;   // full .app bytes (header + code)
-let appMeta  = { name: '', version: '', codeSize: 0, assetSize: 0 };
+let appImageFixedSlot = null;   // the original bytes of a fixed-slot app converted for the pool
+let appMeta  = { name: '', version: '', codeSize: 0, assetSize: 0,
+  apiMin: 0, flags: 0, slotKind: 'standard', slotKinds: ['standard'] };
 let appImageLoadSeq = 0;
 let appImageLoadAbort = null;
 let appLatestVersions = new Map();
@@ -4085,6 +5198,10 @@ let appActiveSlotCount = APP_SLOT_COUNT;
 let appCompatibilityKnown = false;
 let appUpdateDownloadPending = false;
 const appSlotStatuses = new Map();
+const appSlotOrders = new Map();
+// App pool: the pages each installed app's map lists past its header page
+// (null when that map is not valid), read with the scan.
+const appSlotPages = new Map();
 let appOrderBaseline = [];
 let appOrderDraft = [];
 let appOrderDragSlot = null;
@@ -4105,20 +5222,188 @@ function appManagerSelectPanel(name) {
   });
 }
 
+// App pool: the pages an installed app takes, its header page included: the
+// pages its map lists, or, when the map is not valid, those its header asks
+// for, wherever they are.
+function appPoolAppPages(slot, row, pool) {
+  const pages = appSlotPages.get(slot);
+  if (Array.isArray(pages)) return 1 + pages.length;
+  return 1 + appPoolNeeds(Number(row?.dataset.appCodeSize || 0),
+    Number(row?.dataset.appAssetSize || 0), Number(row?.dataset.appFlags || 0),
+    pool.sectorSize);
+}
+
+// An installed app's code, in KiB, rounded up to whole 4 KiB pages: the size
+// the app manager names it by (a 4 KB app, a paged app of 8 or 12 KB), as the
+// catalog does (app-catalog.js appCodeKib). 0 when the row does not say.
+function appRowCodeKib(row) {
+  const codeSize = Number(row?.dataset.appCodeSize || 0);
+  return codeSize > 0 ? Math.ceil(codeSize / 0x1000) * 4 : 0;
+}
+
+// App pool: the pages in use (every installed app's header page and the pages
+// its map lists), how many apps have each code size (KB -> apps), and the
+// used space split into code, header pages and assets, and record logs (KiB).
+function appPoolUsage() {
+  const pool = appPool();
+  const taken = new Set();
+  const sizes = new Map();
+  const parts = { code: 0, overhead: 0, log: 0 };
+  let used = 0;
+  let broken = 0;
+  for (const [slot, status] of appSlotStatuses) {
+    if (status !== 0) continue;
+    const row = appsTableBody?.querySelector(`tr[data-slot="${slot}"]`);
+    const pages = appSlotPages.get(slot);
+    taken.add(slot);
+    if (Array.isArray(pages)) pages.forEach(page => taken.add(page));
+    else broken++;
+    const count = appPoolAppPages(slot, row, pool);
+    const pageKib = pool.sectorSize / 1024;
+    const codeKib = Math.min(appRowCodeKib(row), count * pageKib);
+    const logKib = Math.min(((Number(row?.dataset.appFlags || 0) & APP_FLAG_LOG_MASK) >>
+      APP_FLAG_LOG_SHIFT) * pageKib, count * pageKib - codeKib);
+    if (codeKib) sizes.set(codeKib, (sizes.get(codeKib) || 0) + 1);
+    parts.code += codeKib;
+    parts.log += logKib;
+    parts.overhead += count * pageKib - codeKib - logKib;
+    used += count;
+  }
+  let freeSlots = 0;
+  for (let slot = 0; slot < pool.slots; slot++) {
+    if (appSlotStatuses.get(slot) === 2 && !taken.has(slot)) freeSlots++;
+  }
+  return { taken, used, free: Math.max(0, pool.pages - used), sizes, parts, broken, freeSlots };
+}
+
+// The summary above the app cards, pool or fixed slots alike: the free space
+// against the total, the apps by code size ("3 × 4 KB · 1 × 12 KB"), then a
+// bar and its legend splitting the used space. The code sizes do not add up to
+// the used space: each app also takes a header page (its small assets in it,
+// larger ones past it) and, for some, a record log; with fixed slots, the room
+// its slot leaves unused as well.
+function appRenderCapacity(freeKib, totalKib, sizes, parts) {
+  if (appCapacityText) {
+    appCapacityText.textContent = [t('appPoolCapacity', freeKib, totalKib),
+      ...[...sizes].sort((a, b) => a[0] - b[0]).map(([kb, apps]) => `${apps} × ${kb} KB`)].join(' · ');
+  }
+  const segments = [
+    ['code', parts.code, 'appCapacityCode'],
+    ['overhead', parts.overhead, 'appCapacityOverhead'],
+    ['log', parts.log, 'appCapacityLogs'],
+    ['unused', parts.unused || 0, 'appCapacityUnused']
+  ];
+  if (appCapacityDetail) {
+    appCapacityDetail.textContent = '';
+    for (const [kind, kib, key] of segments) {
+      if (!kib) continue;
+      const item = document.createElement('span');
+      item.className = `app-capacity-legend app-capacity-${kind}`;
+      item.textContent = t(key, kib);
+      appCapacityDetail.appendChild(item);
+    }
+  }
+  if (appCapacityBar) {
+    const usedKib = parts.code + parts.overhead + parts.log + (parts.unused || 0);
+    appCapacityBar.setAttribute('aria-valuemax', String(totalKib));
+    appCapacityBar.setAttribute('aria-valuenow', String(usedKib));
+    for (const [kind, kib, key] of segments) {
+      const fill = appCapacityBar.querySelector(`.app-capacity-${kind}`);
+      if (!fill) continue;
+      fill.style.width = `${totalKib ? Math.min(100, kib / totalKib * 100) : 0}%`;
+      fill.title = kib ? t(key, kib) : '';
+    }
+  }
+}
+
+// App pool: the space left counts, not the slots. The summary gives the free
+// space, then the apps by size ("3 × 4 KB · 1 × 12 KB"); the inventory tells the catalog
+// the free pages and header pages, against which each app's needs are checked.
+function appUpdatePoolSummary(pool, installed) {
+  const ready = appSlotStatuses.size === appActiveSlotCount;
+  const usage = appPoolUsage();
+  const kib = pages => pages * pool.sectorSize / 1024;
+  appRenderCapacity(kib(usage.free), kib(pool.pages), usage.sizes, usage.parts);
+  if (appEmptyInstalled) appEmptyInstalled.hidden = installed !== 0;
+  if (appEmptyInstalledText) {
+    appEmptyInstalledText.textContent = ready ? t('appManagerNoInstalled') : t('appManagerConnectHint');
+  }
+  const apps = [];
+  appsTableBody?.querySelectorAll('tr[data-app-name]').forEach(row => {
+    const slot = Number.parseInt(row.dataset.slot || '', 10);
+    if (!Number.isInteger(slot) || appSlotStatuses.get(slot) !== 0) return;
+    apps.push({ slot, name: row.dataset.appName || '', version: row.dataset.appVersion || '' });
+  });
+  const free = ready && usage.freeSlots && usage.free ? usage.freeSlots : 0;
+  window.dispatchEvent(new CustomEvent('uvstudio:appinventory', {
+    detail: { ready, installed, free,
+      freeByKind: { standard: free, super: free },
+      capacityByKind: { standard: pool.slots, super: pool.slots },
+      superRegion: true,
+      pool: ready ? { freePages: usage.free, totalPages: pool.pages,
+        freeSlots: usage.freeSlots, slots: pool.slots, sectorSize: pool.sectorSize,
+        mapMax: pool.mapMax, apiLevel: pool.apiLevel || 0 } : null,
+      profileId: appStorageProfile?.id || '', apps }
+  }));
+}
+
 function appUpdateManagerSummary() {
   let installed = 0;
   for (const status of appSlotStatuses.values()) if (status === 0) installed++;
   if (appInstalledCount) appInstalledCount.textContent = t('appManagerInstalledCount', installed);
   if (appInstalledTabCount) appInstalledTabCount.textContent = String(installed);
-  if (appCapacityText) appCapacityText.textContent = t('appManagerCapacity', installed, appActiveSlotCount);
-  if (appCapacityBar) {
-    appCapacityBar.setAttribute('aria-valuemax', String(appActiveSlotCount));
-    appCapacityBar.setAttribute('aria-valuenow', String(installed));
-    const fill = appCapacityBar.querySelector('span');
-    if (fill) fill.style.width = `${installed / appActiveSlotCount * 100}%`;
+  const pool = appPool();
+  if (pool) {
+    appUpdatePoolSummary(pool, installed);
+    return;
   }
+  const regions = appSlotRegions().filter(region => region.first < appActiveSlotCount);
+  const usedByKind = new Map(regions.map(region => [region.kind, 0]));
+  for (const [slot, status] of appSlotStatuses) {
+    if (status === 0) usedByKind.set(appSlotKind(slot), (usedByKind.get(appSlotKind(slot)) || 0) + 1);
+  }
+  // Fixed slots, summed up as the app pool is: the free memory of the app
+  // area against its total (the slots the firmware exposes), the installed
+  // apps by code size ("3 × 4 KB · 1 × 12 KB"), and the used space split into
+  // code, header pages (the first 4 KiB of a slot, small assets in it), the
+  // record log an app with APP_FLAG_BIG_SLOT keeps in a big slot (2 sectors),
+  // and the room the slot leaves unused.
+  let totalBytes = 0;
+  let usedBytes = 0;
+  for (const region of regions) {
+    totalBytes += Math.min(region.count, appActiveSlotCount - region.first) * region.slotSize;
+    usedBytes += (usedByKind.get(region.kind) || 0) * region.slotSize;
+  }
+  const sizes = new Map();
+  const parts = { code: 0, overhead: 0, log: 0, unused: 0 };
+  for (const [slot, status] of appSlotStatuses) {
+    if (status !== 0) continue;
+    const row = appsTableBody?.querySelector(`tr[data-slot="${slot}"]`);
+    const slotKib = (appSlotRegion(slot)?.slotSize || 0) / 1024;
+    const headerKib = Math.min(4, slotKib);
+    const codeKib = Math.min(appRowCodeKib(row), slotKib - headerKib);
+    const bigLog = appSlotKind(slot) === 'super' &&
+      (Number(row?.dataset.appFlags || 0) & APP_FLAG_BIG_SLOT);
+    const logKib = bigLog ? Math.min(8, slotKib - headerKib - codeKib) : 0;
+    if (codeKib) sizes.set(codeKib, (sizes.get(codeKib) || 0) + 1);
+    parts.code += codeKib;
+    parts.overhead += headerKib;
+    parts.log += logKib;
+    parts.unused += slotKib - headerKib - codeKib - logKib;
+  }
+  appRenderCapacity((totalBytes - usedBytes) / 1024, totalBytes / 1024, sizes, parts);
   const ready = appSlotStatuses.size === appActiveSlotCount;
   const free = ready ? [...appSlotStatuses.values()].filter(status => status === 2).length : 0;
+  const freeByKind = {};
+  const capacityByKind = Object.fromEntries(regions.map(region => [region.kind,
+    Math.min(region.count, appActiveSlotCount - region.first)]));
+  if (ready) {
+    for (const [slot, status] of appSlotStatuses) {
+      if (status !== 2) continue;
+      const kind = appSlotKind(slot);
+      freeByKind[kind] = (freeByKind[kind] || 0) + 1;
+    }
+  }
   if (appEmptyInstalled) {
     appEmptyInstalled.hidden = installed !== 0;
   }
@@ -4136,14 +5421,70 @@ function appUpdateManagerSummary() {
     });
   });
   window.dispatchEvent(new CustomEvent('uvstudio:appinventory', {
-    detail: { ready, installed, free, apps }
+    detail: { ready, installed, free, freeByKind, capacityByKind,
+      superRegion: appSlotRegions().some(region => region.kind === 'super'),
+      profileId: appStorageProfile?.id || '', apps }
   }));
 }
 
-function appSelectFirstEmptySlot() {
+function appUpdateTargetOptions() {
   if (!appTargetSelect) return;
-  const free = [...appTargetSelect.options].find(option => appSlotStatuses.get(Number(option.value)) === 2);
-  if (free) appTargetSelect.value = free.value;
+  // The pool picks the slot and the pages itself (appPoolPlan).
+  const poolActive = Boolean(appPool());
+  appTargetSelect.hidden = poolActive;
+  const targetLabel = document.querySelector('label[for="appTarget"]');
+  if (targetLabel) targetLabel.hidden = poolActive;
+  if (poolActive) {
+    for (const option of appTargetSelect.options) option.disabled = false;
+    return;
+  }
+  const acceptedKinds = appImage ? appMeta.slotKinds : null;
+  for (const option of appTargetSelect.options) {
+    option.disabled = Boolean(acceptedKinds && !acceptedKinds.includes(appSlotKind(Number(option.value))));
+  }
+  for (const group of appTargetSelect.querySelectorAll('optgroup')) {
+    group.disabled = [...group.querySelectorAll('option')].every(option => option.disabled);
+  }
+  if (appTargetSelect.selectedOptions[0]?.disabled) {
+    const firstCompatible = [...appTargetSelect.options].find(option => !option.disabled);
+    if (firstCompatible) appTargetSelect.value = firstCompatible.value;
+  }
+}
+
+// kinds: one slot kind, or several in order of preference (appImagePlan).
+function appSelectFirstEmptySlot(kinds = appImage ? appMeta.slotKinds : ['standard']) {
+  if (appPool()) return true;   // appInstallFlow plans the slot and the pages
+  if (!appTargetSelect) return false;
+  appUpdateTargetOptions();
+  for (const kind of Array.isArray(kinds) ? kinds : [kinds]) {
+    const free = [...appTargetSelect.options].find(option =>
+      !option.disabled && appSlotKind(Number(option.value)) === kind &&
+      appSlotStatuses.get(Number(option.value)) === 2
+    );
+    if (free) {
+      appTargetSelect.value = free.value;
+      return true;
+    }
+  }
+  return false;
+}
+
+// The size a slot kind takes in the external flash ("8 KB", "16 KB"). With
+// fixed slots (a UV-K1 without the app pool) an app is shown by the size of
+// the slot it takes, as an app of the pool by its pages: no slot class names.
+function appSlotKindSize(kind, profile = appStorageProfile) {
+  const region = appSlotRegions(profile).find(candidate => candidate.kind === kind);
+  const bytes = region ? region.slotSize : (kind === 'super' ? 0x4000 : 0x2000);
+  return `${bytes / 1024} KB`;
+}
+
+function appMissingSlotErrorKey(kind) {
+  if (kind !== 'super') return 'appManagerNoFreeSlot';
+  const region = appSlotRegions().find(candidate => candidate.kind === 'super');
+  if (!region) return 'appNoLargeSlots';
+  return region.first >= appActiveSlotCount
+    ? 'appLargeSlotsUnsupportedFirmware'
+    : 'appNoFreeLargeSlot';
 }
 
 function appOrderIsDirty() {
@@ -4157,9 +5498,27 @@ function appOrderMoves(baseline = appOrderBaseline, draft = appOrderDraft) {
     .filter(move => move.source !== move.target);
 }
 
+// A firmware with super slots keeps a logical App Index order apart from the
+// physical slots (API level 5): the K10 always, the K1 once it exposes them.
+function appSuperSlotsActive() {
+  return appSlotRegions().some(region =>
+    region.kind === 'super' && region.first < appActiveSlotCount);
+}
+
+function appUsesLogicalOrder() {
+  return appStorageProfile?.id === 'k10pro' || Boolean(appPool()) || appSuperSlotsActive();
+}
+
+function appLogicalOrderAssignments(order = appOrderDraft) {
+  return order
+    .map((slot, index) => ({ slot, order: index }))
+    .filter(assignment => appSlotOrders.get(assignment.slot) !== assignment.order);
+}
+
 function appOrderSupported() {
   return appSlotStatuses.size === appActiveSlotCount &&
-    appCompareVersions(appCurrentFirmwareVersion, '6.1.0') > 0;
+    (appStorageProfile?.id === 'k10pro' ||
+     appCompareVersions(appCurrentFirmwareVersion, '6.1.0') > 0);
 }
 
 function appCanReorder() {
@@ -4167,14 +5526,24 @@ function appCanReorder() {
 }
 
 function appRenumberMoves(installed = appOrderBaseline) {
+  if (appUsesLogicalOrder()) return appLogicalOrderAssignments(installed);
   if (!installed.length) return [];
-  const last = installed[installed.length - 1];
-  const installedSet = new Set(installed);
-  const slots = Array.from({ length: last + 1 }, (_, slot) => slot);
-  const sources = installed.concat(slots.filter(slot => !installedSet.has(slot)));
-  return slots
-    .map((target, index) => ({ target, source: sources[index] }))
-    .filter(move => move.source !== move.target);
+  const moves = [];
+  for (const region of appSlotRegions()) {
+    const regionInstalled = installed.filter(slot =>
+      slot >= region.first && slot < region.first + region.count
+    );
+    if (!regionInstalled.length) continue;
+    const last = regionInstalled[regionInstalled.length - 1];
+    const installedSet = new Set(regionInstalled);
+    const targets = Array.from({ length: last - region.first + 1 },
+      (_, index) => region.first + index);
+    const sources = regionInstalled.concat(targets.filter(slot => !installedSet.has(slot)));
+    targets.forEach((target, index) => {
+      if (sources[index] !== target) moves.push({ target, source: sources[index] });
+    });
+  }
+  return moves;
 }
 
 function appCanRenumber() {
@@ -4185,6 +5554,26 @@ function appRenderOrder() {
   if (!appsTableBody) return;
   const rows = new Map([...appsTableBody.querySelectorAll('tr[data-slot]')]
     .map(row => [Number(row.dataset.slot), row]));
+  if (appUsesLogicalOrder()) {
+    const installed = new Set(appOrderDraft);
+    appOrderDraft.forEach((slot, index) => {
+      const row = rows.get(slot);
+      if (!row) return;
+      row.querySelector('.slot-idx').textContent = String(index + 1).padStart(3, '0');
+      row.classList.toggle('app-slot-order-pending', appOrderBaseline[index] !== slot);
+      appsTableBody.appendChild(row);
+    });
+    [...rows.entries()]
+      .filter(([slot]) => !installed.has(slot))
+      .sort(([a], [b]) => a - b)
+      .forEach(([slot, row]) => {
+        row.querySelector('.slot-idx').textContent = appSlotLabel(slot);
+        row.classList.remove('app-slot-order-pending');
+        appsTableBody.appendChild(row);
+      });
+    return;
+  }
+
   const sourceByTarget = new Map(appOrderBaseline
     .map((target, index) => [target, appOrderDraft[index]]));
 
@@ -4203,7 +5592,12 @@ function appResetOrder() {
   appOrderBaseline = [...appSlotStatuses.entries()]
     .filter(([, status]) => status === 0)
     .map(([slot]) => slot)
-    .sort((a, b) => a - b);
+    .sort((a, b) => {
+      if (!appUsesLogicalOrder()) return a - b;
+      const orderA = appSlotOrders.get(a) ?? APP_ORDER_NONE;
+      const orderB = appSlotOrders.get(b) ?? APP_ORDER_NONE;
+      return orderA - orderB || a - b;
+    });
   appOrderDraft = [...appOrderBaseline];
   appRenderOrder();
   updateAppButtons();
@@ -4232,6 +5626,11 @@ function appOrderDragStart(slot, event) {
 
 function appOrderDragOver(targetSlot, event) {
   if (appOrderDragSlot === null) return;
+  if (!appUsesLogicalOrder() && appSlotKind(targetSlot) !== appSlotKind(appOrderDragSlot)) {
+    appOrderDropIndex = null;
+    appClearOrderDropMarker();
+    return;
+  }
   const targetIndex = appOrderDraft.indexOf(targetSlot);
   const sourceIndex = appOrderDraft.indexOf(appOrderDragSlot);
   if (targetIndex < 0 || sourceIndex < 0) return;
@@ -4293,12 +5692,13 @@ function appCancelOrder() {
 // slot-0 info when supported, or null so the caller aborts. The navigation owns
 // the user-facing compatibility state; `fw` is retained for diagnostic logging.
 async function appsProbe(fw) {
+  let firstInfo;
   try {
-    try { return await appInfo(APP_SLOT_FIRST); }
+    try { firstInfo = await appInfo(APP_SLOT_FIRST); }
     catch (e1) {
       if (e1?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e1;
       await sleep(150);
-      return await appInfo(APP_SLOT_FIRST);   // one retry avoids a false negative
+      firstInfo = await appInfo(APP_SLOT_FIRST); // one retry avoids a false negative
     }
   } catch (e) {
     if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
@@ -4306,6 +5706,81 @@ async function appsProbe(fw) {
     log(t('appUnsupportedLog', name), 'error');   // firmware still named in the log for diagnostics
     return null;
   }
+
+  // If DEV_INFO did not identify the model, the app protocol gives us an
+  // unambiguous capability check: logical slot 128 exists only on the K10.
+  // Probe it before any physical/raw access, so a stale or absent active
+  // profile cannot select the K1 memory map. APP_ERR_SLOT (1) means K1/K5.
+  let profile = fw?.runtimeProfile || null;
+  let superProbe = null;
+  if (!profile || profile.id === 'k10pro') {
+    try {
+      superProbe = await appInfo(APP_SUPER_SLOT_FIRST, 1500);
+      if (!profile) {
+        profile = superProbe.status === 1
+          ? radioProfileRegistry?.profiles?.k1k5v3
+          : radioProfileRegistry?.profiles?.k10pro;
+        if (profile) radioProfileRegistry.activate(profile, 'runtime-app-capacity');
+      }
+    } catch (error) {
+      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+      if (!profile) profile = radioProfileRegistry?.active() || null;
+    }
+  }
+  const previousStorageProfileId = appStorageProfile?.id || '';
+  profile = appSelectStorageProfile({ runtimeProfile: profile });
+  const storageProfileChanged = previousStorageProfileId !== profile.id;
+  // The app pool: its last slot exists only there. A firmware of the fixed
+  // slots (160 at most on the K10, 80 on the K1) answers APP_ERR_SLOT (1)
+  // for it. The K10 then refuses before any erase, since its slots are laid
+  // out differently; the K1 keeps its fixed slots (an optional pool).
+  const poolLayout = profile.storage?.appPool || null;
+  const previousPoolFirmware = appPoolFirmware;
+  appPoolFirmware = '';
+  if (poolLayout) {
+    // Three answers: the slot (the pool), APP_ERR_SLOT (fixed slots), or
+    // none, twice. Without an answer the storage is unknown: stop there,
+    // before anything is written, rather than take the pool for fixed slots.
+    let poolProbe = null;
+    for (let attempt = 0; attempt < 2 && !poolProbe; attempt++) {
+      try { poolProbe = await appInfo(poolLayout.slots - 1, 1500); }
+      catch (error) {
+        if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+        await sleep(150);
+      }
+    }
+    if (!poolProbe) {
+      log(t('appPoolProbeFailed'), 'error');
+      return null;
+    }
+    if (poolProbe.status !== 1) {
+      appPoolFirmware = profile.id;
+    } else if (!poolLayout.optional) {
+      log(t('appPoolOldFirmware'), 'error');
+      return null;
+    }
+  }
+  const pool = appPool(profile);
+  const poolChanged = previousPoolFirmware !== appPoolFirmware;
+  let slotCount = pool ? pool.slots : appSlotCountForFirmware(fw?.name, profile);
+  // UV-K1 / UV-K5 V3 without the pool: its super slots follow the 64 classic
+  // ones from API level 5 on. An older firmware answers APP_ERR_SLOT (1) for
+  // slot 64 and keeps the classic slots only, in their physical order.
+  const superRegion = profile.id !== 'k10pro' && !pool
+    ? appSlotRegions(profile).find(region => region.kind === 'super')
+    : null;
+  if (superRegion && slotCount === superRegion.first) {
+    try {
+      const probe = await appInfo(superRegion.first, 1500);
+      if (probe.status !== 1) slotCount = superRegion.first + superRegion.count;
+    } catch (error) {
+      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    }
+  }
+  if (slotCount !== appActiveSlotCount || storageProfileChanged || poolChanged) {
+    appSetSlotCount(slotCount, storageProfileChanged || poolChanged);
+  }
+  return firstInfo;
 }
 
 function appParseHeader(b) {
@@ -4315,9 +5790,12 @@ function appParseHeader(b) {
   //               name@20 version@36 linkVma@52 caps@56 assetSize@60 assetCrc@62.
   return {
     magic: dv.getUint32(0, true),
-    abiVersion: dv.getUint16(6, true),
+    hdrVersion: dv.getUint16(4, true),
+    abiMajor: b[6],
+    apiMin: b[7],
     codeSize: dv.getUint32(8, true),
     codeCrc32: dv.getUint32(12, true),
+    flags: dv.getUint16(18, true),
     name: readStr(20, 16),
     version: readStr(36, 16),
     linkVma: dv.getUint32(52, true) >>> 0,
@@ -4325,14 +5803,110 @@ function appParseHeader(b) {
   };
 }
 
+function appImagePlan(header, fileSize) {
+  const codeEnd = APP_HDR_SIZE + header.codeSize;
+  // Header version 2: an app of the app pool, its size in pages only. Its
+  // type (a paged "super" app or a standard one) is shown, never a slot class.
+  if (header.hdrVersion === 2) {
+    const slotKind = header.flags & APP_FLAG_PAGED ? 'super' : 'standard';
+    const pages = appPoolNeeds(header.codeSize, header.assetSize, header.flags);
+    let errorKey = null;
+    if (header.codeSize === 0 || codeEnd > fileSize || fileSize - codeEnd !== header.assetSize) {
+      errorKey = 'appBadFile';
+    } else if (header.codeSize > APP_CODE_MAX && !(header.flags & APP_FLAG_PAGED)) {
+      errorKey = 'appPagedRequired';
+    } else if (pages > 64) {   // APP_MAP_MAX
+      errorKey = 'appTooBig';
+    }
+    return { codeEnd, slotKind, slotKinds: [slotKind], errorKey, pool: true, pages };
+  }
+  const slotKind = header.codeSize > APP_CODE_MAX ? 'super' : 'standard';
+  // The kinds it may go to, preferred first: an app that keeps a record log
+  // (APP_FLAG_BIG_SLOT) takes a super slot when one is free, else a standard
+  // one, where it runs without the log.
+  const slotKinds = slotKind === 'standard' && (header.flags & APP_FLAG_BIG_SLOT)
+    ? ['super', 'standard'] : [slotKind];
+  let errorKey = null;
+  if (header.codeSize === 0 || codeEnd > fileSize ||
+      fileSize - codeEnd !== header.assetSize) {
+    errorKey = 'appBadFile';
+  } else if (header.hdrVersion !== 1) {
+    errorKey = 'appBadFile';
+  } else if (header.codeSize > APP_SUPER_CODE_MAX || header.assetSize > APP_ASSET_MAX) {
+    errorKey = 'appTooBig';
+  } else if (slotKind === 'super' && !(header.flags & APP_FLAG_PAGED)) {
+    errorKey = 'appPagedRequired';
+  }
+  return { codeEnd, slotKind, slotKinds, errorKey };
+}
+
+// An app packed for the fixed slots (header version 1) on a firmware with the
+// app pool (header version 2): its code still runs there (same ABI, append-only
+// API, same overlay address), only its header differs. A standard app is
+// converted on the fly: header version 2, and its big-slot preference
+// (APP_FLAG_BIG_SLOT: a record log of 2 sectors past its code, in a big slot)
+// becomes 2 log sectors, what pack_app.py --log-sectors 2 gives today. A paged
+// app is not: its leaf directory changed with the pool (FLV1 -> FLV2), it must
+// be rebuilt. Returns the converted copy, or null.
+function appConvertToPool(bytes) {
+  const hdr = appParseHeader(bytes);
+  if (hdr.hdrVersion !== 1 || (hdr.flags & APP_FLAG_PAGED) || hdr.codeSize > APP_CODE_MAX) return null;
+  let flags = hdr.flags & ~(APP_FLAG_BIG_SLOT | APP_FLAG_LOG_MASK);
+  if (hdr.flags & APP_FLAG_BIG_SLOT) flags |= 2 << APP_FLAG_LOG_SHIFT;
+  const out = bytes.slice();
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  view.setUint16(4, 2, true);
+  view.setUint16(18, flags, true);
+  const plan = appImagePlan(appParseHeader(out), out.length);
+  return plan.errorKey ? null : out;
+}
+
 async function appInfo(slot, timeoutMs = 3000) {
   const data = await slotCommand(MSG_APP_INFO, Uint8Array.of(slot), MSG_APP_INFO_RESP, timeoutMs);
-  return { slot, status: data[1], hdr: appParseHeader(data.subarray(2, 2 + APP_HDR_SIZE)) };
+  return {
+    slot,
+    status: data[1],
+    hdr: appParseHeader(data.subarray(2, 2 + APP_HDR_SIZE)),
+    order: data.length > 2 + APP_HDR_SIZE ? data[2 + APP_HDR_SIZE] : APP_ORDER_NONE
+  };
 }
 async function appErase(slot, ts, exact = false) {
   const d = new Uint8Array(6); d[0] = slot; new DataView(d.buffer).setUint32(2, ts, true);
   d[1] = exact ? APP_ERASE_EXACT : 0;
   return (await slotCommand(MSG_APP_ERASE, d, MSG_APP_ERASE_RESP, 30000))[1];
+}
+// App pool: erase the pages the slot's map lists, once that map is written.
+async function appErasePages(slot, ts) {
+  const d = new Uint8Array(6); d[0] = slot; new DataView(d.buffer).setUint32(2, ts, true);
+  d[1] = APP_ERASE_PAGES;
+  return (await slotCommand(MSG_APP_ERASE, d, MSG_APP_ERASE_RESP, 30000))[1];
+}
+// app_map_t: crc (low 16 bits of the CRC32 of what follows), count, reserved,
+// then count 16-bit page numbers.
+function appPoolMapBytes(pages) {
+  const map = new Uint8Array(4 + 2 * pages.length);
+  const view = new DataView(map.buffer);
+  map[2] = pages.length;
+  pages.forEach((page, index) => view.setUint16(4 + 2 * index, page, true));
+  view.setUint16(0, crc32Bytes(map.subarray(2)) & 0xFFFF, true);
+  return map;
+}
+// The pages the slot's map lists, or null when it is not valid (the firmware's
+// own checks: app_overlay.c app_map_read).
+async function appReadPoolMap(slot, ts) {
+  const pool = appPool();
+  const size = 4 + 2 * pool.mapMax;
+  const map = new Uint8Array(size);
+  for (let offset = 0; offset < size; offset += APP_READ_CHUNK) {
+    const length = Math.min(APP_READ_CHUNK, size - offset);
+    map.set(await appReadChunk(slot, pool.mapOffset + offset, ts, length), offset);
+  }
+  const view = new DataView(map.buffer);
+  const count = map[2];
+  if (count > pool.mapMax ||
+      (crc32Bytes(map.subarray(2, 4 + 2 * count)) & 0xFFFF) !== view.getUint16(0, true)) return null;
+  const pages = Array.from({ length: count }, (_, index) => view.getUint16(4 + 2 * index, true));
+  return pages.every(page => page < pool.pages && page !== slot) ? pages : null;
 }
 async function appWriteChunk(slot, offset, ts, chunk) {
   const d = new Uint8Array(12 + chunk.length); const dv = new DataView(d.buffer);
@@ -4348,6 +5922,13 @@ async function appWriteChunkRetry(slot, offset, ts, chunk) {
 }
 async function appValidate(slot) {
   return (await slotCommand(MSG_APP_VALIDATE, Uint8Array.of(slot), MSG_APP_VALIDATE_RESP, 20000))[1];
+}
+async function appSetLogicalOrder(slot, order, timestamp) {
+  const data = new Uint8Array(6);
+  data[0] = slot;
+  data[1] = order;
+  new DataView(data.buffer).setUint32(2, timestamp, true);
+  return (await slotCommand(MSG_APP_ORDER, data, MSG_APP_ORDER_RESP, 10000))[1];
 }
 async function appReadChunk(slot, offset, ts, length, timeoutMs = 3000) {
   const d = new Uint8Array(12);
@@ -4381,9 +5962,32 @@ async function hasAppSlotReadSupport(timestamp) {
 // Slot info only tells that an app is there. Ask the firmware whether it can
 // launch it (ABI, API level, capabilities): the same check as on the radio.
 // info.compat holds that APP_ERR_* verdict, 0 when launchable or unknown.
+// App pool: read the map of an installed app along with its info, for the
+// free space and the pages the next install may take.
+async function appPoolScanMap(info, ts) {
+  if (!appPool() || !info) return info;
+  if (info.status !== 0) {
+    appSlotPages.delete(info.slot);
+    return info;
+  }
+  try { appSlotPages.set(info.slot, await appReadPoolMap(info.slot, ts)); }
+  catch (error) {
+    if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+    appSlotPages.set(info.slot, null);
+  }
+  return info;
+}
+
 async function appCheckCompat(info) {
   if (!info || info.status !== 0) return info;
-  try { info.compat = await appValidate(info.slot); }
+  try {
+    info.compat = await appValidate(info.slot);
+    if (appUsesLogicalOrder() && info.order === APP_ORDER_NONE) {
+      const refreshed = await appInfo(info.slot);
+      refreshed.compat = info.compat;
+      return refreshed;
+    }
+  }
   catch (e) {
     if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
     info.compat = 0;
@@ -4391,12 +5995,8 @@ async function appCheckCompat(info) {
   return info;
 }
 
-function appSlotAddress(slot) {
-  return APP_REGION_BASE + slot * APP_SLOT_STRIDE;
-}
-
 async function appReadSlotImage(slot, timestamp) {
-  const image = new Uint8Array(APP_SLOT_STRIDE);
+  const image = new Uint8Array(appSlotSize(slot));
   for (let offset = 0; offset < image.length; offset += APP_READ_CHUNK) {
     const length = Math.min(APP_READ_CHUNK, image.length - offset);
     image.set(await appReadChunk(slot, offset, timestamp, length), offset);
@@ -4417,7 +6017,7 @@ async function appVerifySlotImage(slot, expected, timestamp) {
 }
 
 async function appWriteSlotImage(slot, image, timestamp) {
-  if (image.length !== APP_SLOT_STRIDE) throw new Error(appStatusText(5));
+  if (image.length !== appSlotSize(slot)) throw new Error(appStatusText(5));
   let status = await appErase(slot, timestamp, true);
   if (status !== 0) throw new Error(appStatusText(status));
 
@@ -4439,10 +6039,10 @@ async function appWriteSlotImage(slot, image, timestamp) {
 }
 
 // Firmware before the scoped slot-read command exposed reorder only through
-// the Labs raw-flash service. Keep that path as a compatibility fallback;
+// the Fusion raw-flash service. Keep that path as a compatibility fallback;
 // current Fusion uses the bounded app-slot protocol above.
 async function appReadSlotImageRaw(slot, timestamp) {
-  const image = new Uint8Array(APP_SLOT_STRIDE);
+  const image = new Uint8Array(appSlotSize(slot));
   const base = appSlotAddress(slot);
   for (let offset = 0; offset < image.length; offset += FLASH_DUMP_CHUNK) {
     const length = Math.min(FLASH_DUMP_CHUNK, image.length - offset);
@@ -4469,7 +6069,8 @@ async function appVerifySlotSectorRaw(expected, address, timestamp, crcSupported
 
 async function appWriteSlotImageRaw(slot, image, timestamp, crcSupported) {
   const base = appSlotAddress(slot);
-  for (let sectorOffset = 0; sectorOffset < APP_SLOT_STRIDE; sectorOffset += FLASH_SECTOR_SIZE) {
+  if (image.length !== appSlotSize(slot)) throw new Error(appStatusText(5));
+  for (let sectorOffset = 0; sectorOffset < image.length; sectorOffset += FLASH_SECTOR_SIZE) {
     const sector = image.subarray(sectorOffset, sectorOffset + FLASH_SECTOR_SIZE);
     const address = base + sectorOffset;
     if (crcSupported &&
@@ -4493,18 +6094,51 @@ function appRenderRow(slot, info) {
   row.classList.remove('app-slot-pending');
   row.classList.toggle('app-slot-installed', Boolean(valid));
   row.classList.toggle('app-slot-empty', Boolean(info && info.status === 2));
-  row.querySelector('.slot-name').textContent = valid ? (hdr.name || '—') : '—';
+  // The pool lists its apps only: a free header page is no row of its own.
+  const pool = appPool();
+  if (pool) row.hidden = !info || info.status === 2;
+  if (!valid) appSlotPages.delete(slot);
+  const nameCell = row.querySelector('.slot-name');
+  nameCell.textContent = valid ? (hdr.name || '—') : '—';
   row.querySelector('.slot-version-value').textContent = valid ? (hdr.version || '—') : '—';
   if (valid) {
     row.dataset.appName = hdr.name || '';
     row.dataset.appVersion = hdr.version || '';
     row.dataset.appCodeSize = String(hdr.codeSize || 0);
     row.dataset.appAssetSize = String(hdr.assetSize || 0);
+    row.dataset.appFlags = String(hdr.flags || 0);
+    const order = Number.isInteger(info.order) && info.order >= 0 && info.order < APP_ORDER_NONE
+      ? info.order
+      : APP_ORDER_NONE;
+    row.dataset.appOrder = String(order);
+    appSlotOrders.set(slot, order);
   } else {
     delete row.dataset.appName;
     delete row.dataset.appVersion;
     delete row.dataset.appCodeSize;
     delete row.dataset.appAssetSize;
+    delete row.dataset.appFlags;
+    delete row.dataset.appOrder;
+    appSlotOrders.delete(slot);
+  }
+  // Type: the app's size, its code (4 KB, 8 or 12 KB for a paged app), as
+  // the catalog names it; the tooltip gives what it takes in the external
+  // flash: in the pool, its pages (header page, assets and record log
+  // included); with fixed slots, the size of its slot.
+  const typeCell = row.querySelector('.slot-type');
+  if (typeCell) {
+    typeCell.textContent = '';
+    if (valid) {
+      const badge = document.createElement('span');
+      badge.className = 'app-slot-kind-badge';
+      const flash = pool
+        ? `${appPoolAppPages(slot, row, pool) * pool.sectorSize / 1024} KB`
+        : appSlotKindSize(appSlotKind(slot));
+      const codeKib = appRowCodeKib(row);
+      badge.textContent = codeKib ? `${codeKib} KB` : flash;
+      if (codeKib) badge.title = t('appSizeTagTitle', `${codeKib} KB`, parseInt(flash, 10));
+      typeCell.appendChild(badge);
+    }
   }
   if (valid && info.compat) row.dataset.appCompat = String(info.compat);
   else delete row.dataset.appCompat;
@@ -4542,6 +6176,10 @@ function appRenderRowSize(row) {
   }
   code.textContent = t('appSizeCode', appFormatBytes(Number(row.dataset.appCodeSize)));
   assets.textContent = t('appSizeAssets', appFormatBytes(Number(row.dataset.appAssetSize)));
+  const pool = appPool();
+  const pages = pool ? appSlotPages.get(Number(row.dataset.slot)) : undefined;
+  // The name's badge gives the size in flash; a damaged map is said here.
+  if (pool && pages === null) assets.textContent += ' · ' + t('appPoolBadMapShort');
 }
 
 function appHasFirmwareMismatch(row) {
@@ -4570,6 +6208,7 @@ function appRenderRowState(row) {
     ? appStatusText(compat)
     : (mismatch ? t('appStateFirmwareMismatch', appCurrentFirmwareVersion) : appStatusText(status));
   stateCell.className = 'slot-state ' + (compat || mismatch ? 'bad' : (status === 0 ? 'ok' : (status === 2 ? 'empty' : 'bad')));
+  stateCell.title = stateCell.textContent;   // whole, should a narrow column cut it
 }
 
 function appRenderCommunityBadge(row) {
@@ -4633,12 +6272,15 @@ function appBuildTable() {
   for (let s = APP_SLOT_FIRST; s < appActiveSlotCount; s++) {
     const tr = document.createElement('tr');
     tr.className = 'app-slot-pending';
+    if (appSlotKind(s) === 'super') tr.classList.add('app-slot-super');
+    if (appPool()) tr.hidden = true;
     tr.dataset.slot = String(s);
     tr.innerHTML =
       `<td class="slot-idx">${appSlotLabel(s)}</td>` +
       `<td class="slot-name">—</td>` +
       `<td class="slot-version"><span class="slot-version-value">—</span></td>` +
       `<td class="slot-size"><span class="slot-code-size">—</span><span class="slot-asset-size"></span></td>` +
+      `<td class="slot-type"></td>` +
       `<td><span class="slot-state">—</span></td>` +
       `<td class="slot-actions"><div class="slot-actions-group"></div></td>`;
     const del = document.createElement('button');
@@ -4666,17 +6308,28 @@ function appBuildTable() {
   }
   if (appTargetSelect) {
     appTargetSelect.innerHTML = '';
-    for (let s = APP_SLOT_FIRST; s < appActiveSlotCount; s++) {
-      const o = document.createElement('option'); o.value = String(s); o.textContent = appSlotLabel(s);
-      appTargetSelect.appendChild(o);
+    for (const region of appSlotRegions()) {
+      if (region.first >= appActiveSlotCount) continue;
+      const group = document.createElement('optgroup');
+      group.dataset.slotKind = region.kind;
+      group.label = t('appSlotSizeGroup', appSlotKindSize(region.kind));
+      const end = Math.min(region.first + region.count, appActiveSlotCount);
+      for (let s = region.first; s < end; s++) {
+        const o = document.createElement('option'); o.value = String(s); o.textContent = appSlotLabel(s);
+        group.appendChild(o);
+      }
+      appTargetSelect.appendChild(group);
     }
+    appUpdateTargetOptions();
   }
 }
 
-function appSetSlotCount(count) {
-  if (count === appActiveSlotCount && appsTableBody?.children.length === count) return;
+function appSetSlotCount(count, forceRebuild = false) {
+  if (!forceRebuild && count === appActiveSlotCount && appsTableBody?.children.length === count) return;
   appActiveSlotCount = count;
   appSlotStatuses.clear();
+  appSlotOrders.clear();
+  appSlotPages.clear();
   appBuildTable();
   appResetOrder();
   appUpdateManagerSummary();
@@ -4691,6 +6344,8 @@ async function appRefreshFlow() {
   const op = beginToolsOperation('apps-refresh', false);
   if (!op) return;
   appSlotStatuses.clear();
+  appSlotOrders.clear();
+  appSlotPages.clear();
   appResetOrder();
   if (appsTableBody) appsTableBody.querySelectorAll('tr[data-slot]').forEach(row => {
     row.classList.add('app-slot-pending');
@@ -4714,7 +6369,11 @@ async function appRefreshFlow() {
       if (appManagerCompatibility) appManagerCompatibility.textContent = t('appManagerCheckingCompatibility');
       const firmwareVersion = appFirmwareVersionFromName(fw.name);
       appCurrentFirmwareName = fw.name || '';
-      appSetSlotCount(appSlotCountForFirmware(fw.name));
+      // Select the physical storage geometry before rebuilding the rows and
+      // target selector. Otherwise a K10 could get 160 rows built from the K1
+      // region list, leaving no Super destinations even though their scan is OK.
+      const storageProfile = appSelectStorageProfile(fw);
+      appSetSlotCount(appSlotCountForFirmware(fw.name, storageProfile));
       if (firmwareVersion !== appCurrentFirmwareVersion) {
         appCurrentFirmwareVersion = firmwareVersion;
         appCompatibilityKnown = false;
@@ -4735,9 +6394,9 @@ async function appRefreshFlow() {
     if (!firstInfo) return;                    // unsupported firmware -> modal shown
 
     log(t('appsScanning'), 'info');
-    appRenderRow(APP_SLOT_FIRST, await appCheckCompat(firstInfo));   // already read by the probe
+    appRenderRow(APP_SLOT_FIRST, await appPoolScanMap(await appCheckCompat(firstInfo), fw.timestamp));   // already read by the probe
     for (let s = APP_SLOT_FIRST + 1; s < appActiveSlotCount; s++) {
-      try { appRenderRow(s, await appCheckCompat(await appInfo(s))); }
+      try { appRenderRow(s, await appPoolScanMap(await appCheckCompat(await appInfo(s)), fw.timestamp)); }
       catch (e) {
         if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
         appRenderRow(s, { slot: s, status: 6, hdr: null });
@@ -4815,7 +6474,7 @@ async function appDeleteFlow(slot) {
     const dev = await requestDeviceInfo();
     if (!(await appsProbe(dev))) return;   // unsupported firmware -> modal, no 30 s erase hang
     log(t('appErasing', appSlotLabel(slot)), 'info');
-    const st = await appErase(slot, dev.timestamp);
+    const st = await appErase(slot, dev.timestamp, true);
     if (st !== 0) throw new Error(appStatusText(st));
     log(t('appErased', appSlotLabel(slot)), 'success');
     appRenderRow(slot, await appInfo(slot));
@@ -4854,7 +6513,7 @@ async function appDeleteAllFlow() {
     for (let index = 0; index < slots.length; index++) {
       const slot = slots[index];
       log(t('appErasing', appSlotLabel(slot)), 'info');
-      const status = await appErase(slot, dev.timestamp);
+      const status = await appErase(slot, dev.timestamp, true);
       if (status !== 0) throw new Error(appStatusText(status));
       appRenderRow(slot, await appInfo(slot));
       updateProgress(Math.round((index + 1) * 100 / slots.length));
@@ -4871,6 +6530,76 @@ async function appDeleteAllFlow() {
   }
 }
 
+// App pool: where an app goes. An update keeps its app's slot (the same name,
+// compared as the catalog does, spaces and case aside: "GPSMap" updates
+// "GPS Map"), whose pages are free again; a new app takes the first free header page.
+// Its pages: the free ones past the slots first (they hold no header), then
+// the free header pages from the last one down, so that the first ones stay
+// free for further apps. The firmware does not check them against the other
+// apps' maps: keeping them apart is the host's work.
+function appPoolPlan(name, pages) {
+  const pool = appPool();
+  const usage = appPoolUsage();
+  if (usage.broken) return { errorKey: 'appPoolBadMap' };
+  const taken = new Set(usage.taken);
+  let slot = [...appSlotStatuses.entries()]
+    .filter(([candidate, status]) => status === 0 &&
+      appCatalogKey(appsTableBody?.querySelector(`tr[data-slot="${candidate}"]`)?.dataset.appName || '') ===
+        appCatalogKey(name))
+    .map(([candidate]) => candidate)
+    .sort((a, b) => a - b)[0];
+  if (slot !== undefined) {
+    taken.delete(slot);
+    (appSlotPages.get(slot) || []).forEach(page => taken.delete(page));
+  } else {
+    slot = Array.from({ length: pool.slots }, (_, index) => index)
+      .find(candidate => appSlotStatuses.get(candidate) === 2 && !taken.has(candidate));
+    if (slot === undefined) return { errorKey: 'appPoolNoSlot', args: [pool.slots] };
+  }
+  taken.add(slot);
+  const order = Array.from({ length: pool.pages - pool.slots }, (_, index) => pool.slots + index)
+    .concat(Array.from({ length: pool.slots }, (_, index) => pool.slots - 1 - index));
+  const chosen = order.filter(page => !taken.has(page)).slice(0, pages);
+  if (chosen.length < pages) {
+    const kib = count => count * pool.sectorSize / 1024;
+    return { errorKey: 'appPoolNoSpace', args: [kib(1 + pages), kib(1 + chosen.length)] };
+  }
+  return { slot, pages: chosen };
+}
+
+// App pool install, the firmware's sequence (app_overlay.h): erase the header
+// page (keeping the app's settings), write the map, erase the pages it lists,
+// write the code and the assets at their logical offsets, the header last
+// (so an interrupted install never validates), then validate.
+async function appPoolWrite(slot, pages, parts, header, ts, report) {
+  const pool = appPool();
+  let st = await appErase(slot, ts);
+  if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+  const map = appPoolMapBytes(pages);
+  for (let off = 0; off < map.length; off += APP_WRITE_CHUNK) {
+    st = await appWriteChunkRetry(slot, pool.mapOffset + off, ts,
+      map.subarray(off, Math.min(off + APP_WRITE_CHUNK, map.length)));
+    if (st !== 0) throw new Error('map: ' + appStatusText(st));
+  }
+  st = await appErasePages(slot, ts);
+  // APP_ERR_SIZE right after a valid map: a firmware that knows no pool.
+  if (st === 5) throw new Error(t('appPoolOldFirmware'));
+  if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+  const total = parts.reduce((sum, [part]) => sum + part.length, 0);
+  let done = 0;
+  for (const [part, base] of parts) {
+    for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
+      const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
+      st = await appWriteChunkRetry(slot, base + off, ts, chunk);
+      if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
+      done += chunk.length;
+      await report(total ? done / total * 95 : 95);
+    }
+  }
+  st = await appWriteChunkRetry(slot, 0, ts, header);
+  if (st !== 0) throw new Error('header: ' + appStatusText(st));
+}
+
 // onProgress (optional): report progress to the caller (catalog card mini gauge)
 // instead of the shared progress bar under the tool.
 async function appInstallFlow({ onProgress } = {}) {
@@ -4883,8 +6612,27 @@ async function appInstallFlow({ onProgress } = {}) {
     log(t('appManagerScanBeforeInstall'), 'error');
     return;
   }
-  const slot = appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST;
+  const pool = appPool();
+  if (!appMatchImageToRadio(pool)) {
+    log(t(pool ? 'appPoolOldApp' : 'appPoolOnlyApp'), 'error');
+    return;
+  }
+  let poolPlan = null;
+  if (pool) {
+    poolPlan = appPoolPlan(appMeta.name, appMeta.pages);
+    if (poolPlan.errorKey) {
+      log(t(poolPlan.errorKey, ...(poolPlan.args || [])), 'error');
+      return;
+    }
+  }
+  const slot = poolPlan ? poolPlan.slot
+    : (appTargetSelect ? parseInt(appTargetSelect.value, 10) : APP_SLOT_FIRST);
   if (!(slot >= APP_SLOT_FIRST && slot < appActiveSlotCount)) return;
+  if (!pool && !appMeta.slotKinds.includes(appSlotKind(slot))) {
+    log(t(appMeta.slotKind === 'super' ? appMissingSlotErrorKey('super') : 'appBadFile',
+      appSlotKindSize('super')), 'error');
+    return;
+  }
   // .app = header + code (codeSize bytes) + optional read-only assets. The code
   // goes to the code sector, the assets to the header sector at APP_ASSET_OFFSET.
   const header = appImage.subarray(0, APP_HDR_SIZE);
@@ -4893,7 +6641,9 @@ async function appInstallFlow({ onProgress } = {}) {
   const assets = appImage.subarray(codeEnd);
   if (appMeta.codeSize === 0 || codeEnd > appImage.length ||
       assets.length !== appMeta.assetSize) { log(t('appBadFile'), 'error'); return; }
-  if (code.length > 0x1000 || assets.length > APP_ASSET_MAX) { log(t('appTooBig'), 'error'); return; }
+  if (!pool && (code.length > appSlotCodeMax(slot) || assets.length > APP_ASSET_MAX)) {
+    log(t('appTooBig'), 'error'); return;
+  }
   const total = code.length + assets.length;
 
   const op = beginToolsOperation('apps-install', true);
@@ -4919,26 +6669,41 @@ async function appInstallFlow({ onProgress } = {}) {
       return;
     }
     const ts = dev.timestamp;
+    let st;
 
-    log(t('appErasing', appSlotLabel(slot)), 'info');
-    let st = await appErase(slot, ts);
-    if (st !== 0) throw new Error('erase: ' + appStatusText(st));
+    if (pool) {
+      log(t('appInstalling', appSlotLabel(slot)), 'info');
+      // Code from logical 0x1000; assets in the header page, then past the code.
+      const codeSectors = Math.ceil(code.length / pool.sectorSize);
+      await appPoolWrite(slot, poolPlan.pages, [
+        [code, APP_IMG_OFFSET],
+        [assets.subarray(0, APP_ASSET_MAX), APP_ASSET_OFFSET],
+        [assets.subarray(APP_ASSET_MAX), (1 + codeSectors) * pool.sectorSize]
+      ], header, ts, async percent => {
+        if (reportProgress(percent)) await waitForProgressPaint();
+      });
+      appSlotPages.set(slot, poolPlan.pages);
+    } else {
+      log(t('appErasing', appSlotLabel(slot)), 'info');
+      st = await appErase(slot, ts);
+      if (st !== 0) throw new Error('erase: ' + appStatusText(st));
 
-    log(t('appInstalling', appSlotLabel(slot)), 'info');
-    let done = 0;
-    for (const [part, base] of [[code, APP_IMG_OFFSET], [assets, APP_ASSET_OFFSET]]) {
-      for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
-        const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
-        st = await appWriteChunkRetry(slot, base + off, ts, chunk);
-        if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
-        done += chunk.length;
-        const changed = reportProgress((done / total) * 95);
-        if (changed) await waitForProgressPaint();
+      log(t('appInstalling', appSlotLabel(slot)), 'info');
+      let done = 0;
+      for (const [part, base] of [[code, APP_IMG_OFFSET], [assets, APP_ASSET_OFFSET]]) {
+        for (let off = 0; off < part.length; off += APP_WRITE_CHUNK) {
+          const chunk = part.subarray(off, Math.min(off + APP_WRITE_CHUNK, part.length));
+          st = await appWriteChunkRetry(slot, base + off, ts, chunk);
+          if (st !== 0) throw new Error('write @' + (base + off) + ': ' + appStatusText(st));
+          done += chunk.length;
+          const changed = reportProgress((done / total) * 95);
+          if (changed) await waitForProgressPaint();
+        }
       }
+      // header last: it carries the committed flag, so a partial write never validates
+      st = await appWriteChunkRetry(slot, 0, ts, header);
+      if (st !== 0) throw new Error('header: ' + appStatusText(st));
     }
-    // header last: it carries the committed flag, so a partial write never validates
-    st = await appWriteChunkRetry(slot, 0, ts, header);
-    if (st !== 0) throw new Error('header: ' + appStatusText(st));
 
     reportProgress(97); await waitForProgressPaint();
     log(t('appVerifying', appSlotLabel(slot)), 'info');
@@ -4954,11 +6719,13 @@ async function appInstallFlow({ onProgress } = {}) {
     appUpdateManagerSummary();
     appSelectFirstEmptySlot();
     if (!inline) setTimeout(() => { if (progressContainer) progressContainer.style.display = 'none'; }, 1200);
+    return true;
   } catch (e) {
     log(t('appsError', e?.message ?? String(e)), 'error');
   } finally {
     await finishAppOperation(op);
   }
+  return false;
 }
 
 function appUpdateOrderControls() {
@@ -5043,8 +6810,53 @@ async function appRewriteOrderFlow(moves, validateTargets, operation, doneKey) {
   }
 }
 
+async function appRewriteLogicalOrderFlow(assignments, operation, doneKey) {
+  const op = beginToolsOperation(operation, true);
+  if (!op) return;
+  updateAppButtons();
+  let touched = false;
+  if (progressContainer) progressContainer.style.display = 'block';
+  updateProgress(0);
+
+  try {
+    if (!port) await connect();
+    readBuffer = []; await sleep(300);
+    const dev = await requestDeviceInfo();
+    if (!(await appsProbe(dev))) return;
+
+    log(t('appOrderWriting'), 'info');
+    for (let index = 0; index < assignments.length; index++) {
+      const { slot, order } = assignments[index];
+      const status = await appSetLogicalOrder(slot, order, dev.timestamp);
+      if (status !== 0) throw new Error(appStatusText(status));
+      touched = true;
+      appSlotOrders.set(slot, order);
+      const row = appsTableBody?.querySelector(`tr[data-slot="${slot}"]`);
+      if (row) row.dataset.appOrder = String(order);
+      updateProgress(((index + 1) / assignments.length) * 100);
+      await waitForProgressPaint();
+    }
+    log(t(doneKey), 'success');
+  } catch (e) {
+    log(t('appsError', e?.message ?? String(e)), 'error');
+  } finally {
+    if (touched) {
+      appResetOrder();
+      appUpdateManagerSummary();
+    }
+    if (progressContainer) progressContainer.style.display = 'none';
+    await finishAppOperation(op);
+  }
+}
+
 async function appApplyOrderFlow() {
   if (!appCanReorder()) return;
+  if (appUsesLogicalOrder()) {
+    const assignments = appLogicalOrderAssignments();
+    if (assignments.length)
+      await appRewriteLogicalOrderFlow(assignments, 'apps-reorder', 'appOrderDone');
+    return;
+  }
   const moves = appOrderMoves();
   if (!moves.length) return;
   await appRewriteOrderFlow(
@@ -5057,10 +6869,16 @@ async function appApplyOrderFlow() {
 
 async function appRenumberFlow() {
   if (!appCanRenumber()) return;
+  if (appUsesLogicalOrder()) {
+    const assignments = appLogicalOrderAssignments(appOrderBaseline);
+    if (assignments.length)
+      await appRewriteLogicalOrderFlow(assignments, 'apps-renumber', 'appRenumberDone');
+    return;
+  }
   const moves = appRenumberMoves();
   await appRewriteOrderFlow(
     moves,
-    Array.from({ length: appOrderBaseline.length }, (_, slot) => slot),
+    [...new Set(moves.map(move => move.target))],
     'apps-renumber',
     'appRenumberDone'
   );
@@ -5071,7 +6889,10 @@ function updateAppButtons() {
   const orderDirty = appOrderIsDirty();
   const inventoryReady = appSlotStatuses.size === appActiveSlotCount;
   const installed = inventoryReady && [...appSlotStatuses.values()].some(status => status === 0);
-  if (appInstallBtn) appInstallBtn.disabled = !serialSupported || busy || orderDirty || !appImage || appSlotStatuses.size !== appActiveSlotCount;
+  const compatibleTarget = !appImage || !appTargetSelect ||
+    [...appTargetSelect.options].some(option => !option.disabled);
+  if (appInstallBtn) appInstallBtn.disabled = !serialSupported || busy || orderDirty ||
+    !appImage || !compatibleTarget || appSlotStatuses.size !== appActiveSlotCount;
   if (appRefreshBtn) appRefreshBtn.disabled = !serialSupported || busy || orderDirty;
   if (appDeleteAllBtn) appDeleteAllBtn.disabled = !serialSupported || busy || orderDirty || !installed;
   if (appsTableBody) {
@@ -5085,11 +6906,24 @@ function updateAppButtons() {
 
 function clearAppImage() {
   appImage = null;
-  appMeta = { name: '', version: '', codeSize: 0, assetSize: 0 };
+  appImageFixedSlot = null;
+  appMeta = { name: '', version: '', codeSize: 0, assetSize: 0,
+    apiMin: 0, flags: 0, slotKind: 'standard', slotKinds: ['standard'] };
   if (appFileName) { appFileName.setAttribute('data-i18n', 'fileNoFile'); appFileName.textContent = t('fileNoFile'); appFileName.classList.remove('has-file'); }
   if (appFileLabel) appFileLabel.classList.remove('has-file');
   if (appMetaEl) appMetaEl.textContent = '';
+  appUpdateTargetOptions();
   updateAppButtons();
+}
+
+function appMetaDescription() {
+  const detected = t('appDetected', appMeta.name || '?', appMeta.version || '?',
+    (appMeta.codeSize / 1024).toFixed(1)) +
+    (appMeta.pool ? ` · ${t('appSizeFlash', `${(1 + appMeta.pages) * 4} KB`)}`
+      // With fixed slots, the slot it takes (a fixed-slot app headed for the
+      // pool is converted, and sized, only when it is installed).
+      : (!appPool() ? ` · ${t('appSizeFlash', appSlotKindSize(appMeta.slotKinds[0]))}` : ''));
+  return detected;
 }
 
 function beginAppImageLoad(source) {
@@ -5104,16 +6938,51 @@ function beginAppImageLoad(source) {
   return seq;
 }
 
+// The loaded app as the radio takes it: a fixed-slot app converted for the app
+// pool (appConvertToPool), or back to its original bytes for fixed slots.
+// False when it cannot go to that radio.
+function appMatchImageToRadio(pool) {
+  let bytes = null;
+  if (!pool && appImageFixedSlot) {
+    bytes = appImageFixedSlot;
+  } else if (pool && !appMeta.pool) {
+    bytes = appConvertToPool(appImage);
+    if (!bytes) return false;
+    appImageFixedSlot = appImage;
+  } else {
+    return Boolean(pool) === Boolean(appMeta.pool);
+  }
+  const hdr = appParseHeader(bytes);
+  const plan = appImagePlan(hdr, bytes.length);
+  appImage = bytes;
+  if (!pool) appImageFixedSlot = null;
+  Object.assign(appMeta, { flags: hdr.flags, slotKind: plan.slotKind, slotKinds: plan.slotKinds,
+    pool: Boolean(plan.pool), pages: plan.pages || 0 });
+  if (appMetaEl) appMetaEl.textContent = appMetaDescription();
+  if (pool) log(t('appPoolConverted', appMeta.name), 'info');
+  return true;
+}
+
 function setAppImageBuffer(buf, name) {
   const bytes = new Uint8Array(buf);
   if (bytes.length <= APP_HDR_SIZE) { log(t('appBadFile'), 'error'); clearAppImage(); return false; }
   const hdr = appParseHeader(bytes);
   if (hdr.magic !== APP_MAGIC) { log(t('appBadFile'), 'error'); clearAppImage(); return false; }
+  const plan = appImagePlan(hdr, bytes.length);
+  if (plan.errorKey) {
+    log(t(plan.errorKey), 'error');
+    clearAppImage();
+    return false;
+  }
   appImage = bytes;
-  appMeta = { name: hdr.name, version: hdr.version, codeSize: hdr.codeSize, assetSize: hdr.assetSize };
+  appImageFixedSlot = null;
+  appMeta = { name: hdr.name, version: hdr.version, codeSize: hdr.codeSize,
+    assetSize: hdr.assetSize, apiMin: hdr.apiMin, flags: hdr.flags, slotKind: plan.slotKind,
+    slotKinds: plan.slotKinds, pool: Boolean(plan.pool), pages: plan.pages || 0 };
   if (appFileName) { appFileName.removeAttribute('data-i18n'); appFileName.textContent = name; appFileName.classList.add('has-file'); }
   if (appFileLabel) appFileLabel.classList.add('has-file');
-  if (appMetaEl) appMetaEl.textContent = t('appDetected', hdr.name || '?', hdr.version || '?', (hdr.codeSize / 1024).toFixed(1));
+  if (appMetaEl) appMetaEl.textContent = appMetaDescription();
+  appSelectFirstEmptySlot(plan.slotKinds);
   updateAppButtons();
   return true;
 }
@@ -5164,15 +7033,19 @@ async function installAppFromURL(url, catalogName = 'application.app', options =
     log(t('appOrderApplyFirst'), 'error');
     return false;
   }
-  if (appSlotStatuses.size !== appActiveSlotCount || ![...appSlotStatuses.values()].some(status => status === 2)) {
+  if (appSlotStatuses.size !== appActiveSlotCount) {
     log(t('appManagerNoFreeSlot'), 'error');
     return false;
   }
   const loaded = await loadAppFromURL(url, catalogName, options.sha256);
   if (!loaded) return false;
-  appSelectFirstEmptySlot();
-  await appInstallFlow(options);
-  return true;
+  if (!appPool() && !appSelectFirstEmptySlot(appMeta.slotKinds)) {
+    const missingKind = appMeta.slotKinds[appMeta.slotKinds.length - 1];
+    log(t(appMissingSlotErrorKey(missingKind), appSlotKindSize(missingKind)), 'error');
+    return false;
+  }
+  // true once the app is written and verified (Install all goes on then).
+  return (await appInstallFlow(options)) === true;
 }
 
 async function updateAppFromURL(slot, url, catalogName = 'application.app', options = {}) {
@@ -5188,6 +7061,10 @@ async function updateAppFromURL(slot, url, catalogName = 'application.app', opti
   try {
     const loaded = await loadAppFromURL(url, catalogName, options.sha256);
     if (!loaded) return false;
+    if (!appPool() && !appMeta.slotKinds.includes(appSlotKind(slot))) {
+      log(t('appSlotClassChanged'), 'error');
+      return false;
+    }
     if (appTargetSelect) appTargetSelect.value = String(slot);
     await appInstallFlow(options);
     return true;
@@ -5213,6 +7090,10 @@ async function appUpdateFlow(slot) {
   try {
     const loaded = await loadAppFromURL(latest.url, latest.filename || `${latest.name}.app`, latest.sha256 || '');
     if (!loaded) return;
+    if (!appPool() && !appMeta.slotKinds.includes(appSlotKind(slot))) {
+      log(t('appSlotClassChanged'), 'error');
+      return;
+    }
     if (appTargetSelect) appTargetSelect.value = String(slot);
     await appInstallFlow();
   } finally {
@@ -5293,7 +7174,10 @@ window.addEventListener('uvstudio:appcatalogcompatibility', event => {
 });
 window.addEventListener('uvstudio:languagechange', () => {
   if (appsTableBody) appsTableBody.querySelectorAll('.app-act-delete').forEach(b => setTableActionIcon(b, 'delete', t('appDelete')));
-  if (appImage && appMetaEl) appMetaEl.textContent = t('appDetected', appMeta.name || '?', appMeta.version || '?', (appMeta.codeSize / 1024).toFixed(1));
+  if (appImage && appMetaEl) appMetaEl.textContent = appMetaDescription();
+  if (appTargetSelect) appTargetSelect.querySelectorAll('optgroup').forEach(group => {
+    group.label = t('appSlotSizeGroup', appSlotKindSize(group.dataset.slotKind));
+  });
   appUpdateManagerSummary();
   appRefreshUpdateIndicators();
   appUpdateOrderControls();

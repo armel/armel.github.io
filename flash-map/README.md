@@ -1,18 +1,45 @@
-# F4HWN external Flash map
+# F4HWN external Flash maps
 
-This directory contains a dependency-free, bilingual (French/English) map of
-the 2 MiB PY25Q16 external Flash used by F4HWN.
+This directory contains the official, dependency-free and bilingual
+(French/English) external-Flash maps for F4HWN. The switch in the page header
+selects either:
 
-The map also records the coordinated interoperability allocation with Sonic 4K:
-F4HWN stops at `0x1DDFFF`, and Sonic 4K owns `0x1DE000` through `0x1FFFFF`.
-Since v7, the last F4HWN area before it, `0x1CA000` through `0x1DDFFF`, holds
-the firmware assets (fonts, menu texts, QR codes): one 16 KiB zone per
-multiboot slot. The 64 overlay-app slots end at `0x181FFF`; the app region is
-capped at 100 slots, so its expansion reserve stops at `0x1C9FFF`.
+- UV-K1 / UV-K5 V3: 2 MiB PY25Q16;
+- UV-K10 Pro: 4 MiB BY25Q32ES, displayed as two 2 MiB rows.
 
-In the low shared area, `0x012000` through `0x017FFF` remains unallocated. The
-RX/TX log occupies `0x018000` through `0x01FFFF`, immediately before the Main
-firmware slot. Firmware v6.1.0 and earlier used `0x1E0000` through `0x1E7FFF`.
+The UV-K1 / UV-K5 V3 map keeps the coordinated Sonic 4K allocation. F4HWN
+stops at `0x1DDFFF`, and Sonic 4K owns `0x1DE000` through `0x1FFFFF`.
+Overlay apps live in a pool of 192 pages of 4 KiB (768 KiB, 96 apps at most),
+as on the UV-K10 Pro: pages 0 to 127 at `0x102000`–`0x181FFF`, and pages 128
+to 191 right below the firmware assets, at `0x18A000`–`0x1C9FFF` (numbered
+downward), above the two sectors reserved for the APRS log,
+`0x188000`–`0x189FFF`; `0x182000`–`0x187FFF` stays free. Slot n is the app
+whose header is page n; the page map in that header lists the app's other
+pages, anywhere in the pool.
+
+The UV-K10 Pro map has no Sonic area. The blank end of its stock half reserves
+the offline GPS map at `0x160000`–`0x1FFFFF` (640 KiB, five zoom levels).
+Overlay apps live in a pool of 384 pages of 4 KiB (1.5 MiB, 192 apps at most):
+pages 256 to 383 right below the GPS map at `0x0E0000`–`0x15FFFF` (numbered
+downward, so that the pool can grow without moving an installed app; the APRS
+log below it would move), and pages 0 to 255 at `0x2EC000`–`0x3EBFFF`. Slot n
+is the app whose header is page n; the page map in that header lists the
+app's other pages (code, assets past the header page, record log), anywhere
+in the pool. UV Studio picks the free pages; nothing is ever moved. The
+firmware's APRS log takes the two sectors right below the pool,
+`0x0DE000`–`0x0DFFFF`. The calibration restore staging area takes
+`0x0B0000`–`0x0B1FFF` (the copy, then the recovery marker).
+Its upper 2 MiB half is compacted instead of reproducing the UV-K1 gaps:
+
+- boot logo: `0x200000`–`0x200FFF`;
+- RX/TX log: `0x201000`–`0x208FFF`;
+- multiboot slots, config banks and state: `0x20A000`–`0x2EBFFF`;
+- app pool, pages 0 to 255: `0x2EC000`–`0x3EBFFF` (1 MiB);
+- 5 firmware-asset areas: `0x3EC000`–`0x3FFFFF` (80 KiB).
+
+Only one 4 KiB sector remains unused in the upper half, and the firmware
+assets occupy the physical end of the Flash. These addresses are used by both
+the K10 firmware and UV Studio.
 
 Open `index.html` directly, or serve the repository locally:
 
@@ -22,17 +49,18 @@ python3 -m http.server
 
 Then open `http://localhost:8000/flash-map/`.
 
-## Updating the map
+## Updating the maps
 
-All addresses, multiboot constants, descriptions and translations are kept in
-`FLASH_MAP` and `I18N` at the top of `flash-map.js`.
+The UV-K1 / UV-K5 V3 data is in `FLASH_MAP_K1` in `flash-map.js`. The UV-K10
+Pro data is in `FLASH_MAP_K10` in `flash-map-k10.js`. Shared UI strings and
+model-specific introductions are in `I18N` in `flash-map.js`.
 
-1. Check the source files listed in the page footer.
+1. Check the source files listed in the page footer for the selected model.
 2. Update the affected ranges and both `fr`/`en` descriptions.
-3. Update `FLASH_MAP.meta.updated`.
-4. Run `node --check flash-map/flash-map.js`.
-5. Open the page and verify both languages at desktop and mobile widths.
+3. Update the selected map's `meta.updated` value.
+4. Run `node --check` on both JavaScript files.
+5. Open the page and verify both models and both languages at desktop and
+   mobile widths.
 
-Ranges are inclusive. Sizes, slot boundaries and overview proportions are
-calculated by JavaScript, so they should not be duplicated manually in the
-HTML or CSS.
+Ranges are inclusive. Sizes, slot boundaries, overview proportions and the
+two-row K10 layout are calculated by JavaScript.

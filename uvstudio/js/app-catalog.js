@@ -1,5 +1,5 @@
 // Overlay-app catalog: discovers versioned .app archives from
-// archive/apps/v<firmware-version>/ on the main firmware repository.
+// archive/apps/v<firmware-version>/ on the connected radio's firmware repository.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -22,13 +22,26 @@
     ? globalThis.UVStudioPreferences.catalogBranch()
     : 'main';
   const APPS_PATH = 'archive/apps';
-  const API_ROOT = `https://api.github.com/repos/${REPO}/contents`;
+  // Each radio reads the official apps of its own firmware repository; the
+  // K1's until a radio is detected. The development branch has the same name
+  // in both.
+  const K1_SOURCE = Object.freeze({ repo: REPO, branch: BRANCH });
+  const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: BRANCH });
+
+  function catalogSourceFor(profileId) {
+    return profileId === 'k10pro' ? K10_SOURCE : K1_SOURCE;
+  }
+
   const RAW_ROOT = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
+  // Embedded listing of the K1 repository, shown to every radio when its live
+  // catalog cannot be read.
   const FALLBACK_VERSION = {
     version: '7.0.0',
     directory: 'v7.0.0',
     path: 'archive/apps/v7.0.0'
   };
+  // This immutable v7.0.0 archive still contains ATISDSCRX.app. The catalog
+  // identity alias below presents it as DSC RX and also accepts DSCRX.app.
   const FALLBACK_APP_FILES = [
     ['ACARSRX.app', 4032], ['AFScope.app', 5566], ['AFSpectro.app', 4324],
     ['AISRX.app', 4487], ['APRSDIGI.app', 3552], ['APRSEdit.app', 7102],
@@ -56,17 +69,21 @@
     acarsrx:     ['radio', 'Receive and decode ACARS aircraft messages.'],
     afscope:     ['tools', 'Oscilloscope and tuner for the received audio: waveform, frequency counter and tone needle.'],
     afspectro:   ['tools', 'Spectrum and sonogram of the received audio: main peaks and the level difference between two tones.'],
+    aircopy:     ['tools', 'Copy memory channels, radio settings or the external flash between compatible radios, over the air or through a direct cable.'],
     aisrx:       ['radio', 'Receive AIS ship reports: name, position, speed, course, destination and Inland data.'],
+    aprs:        ['radio', 'Receive and decode APRS packets, configure and transmit beacons, and relay packets as a digipeater — all in one app.'],
     aprsdigi:    ['radio', 'Relay APRS packets as a digipeater.'],
     aprsedit:    ['radio', 'Edit the APRS TX beacon: callsign, position, symbol and comment.'],
     aprsrx:      ['radio', 'Receive and decode APRS packets.'],
     aprstx:      ['radio', 'Transmit APRS beacons from the radio.'],
     atisdscrx:   ['radio', 'Receive marine DSC calls on channel 70: distress, urgency, sender and position.'],
     atisrx:      ['radio', 'Identify inland-waterway boats from their ATIS signal.'],
+    badapple:    ['demos', 'The whole Bad Apple!! shadow-art video at 15 fps on the full 128 x 64 screen.'],
     beacon:      ['radio', 'Send a configurable radio beacon.'],
     beam:        ['tools', 'Transfer a channel between compatible radios.'],
     breakout:    ['games', 'A compact version of the classic arcade game.'],
     broadcastfm: ['radio', 'Listen to broadcast FM stations.'],
+    broadcastradio: ['radio', 'FM and AM broadcast radio on the UV-K10 Pro: FM on the BK1080 or the Si4732 with RDS, AM in LW, MW and SW on the Si4732, 48 memories each.'],
     channelbook: ['tools', 'Browse the active Multiconfig bank by scan list, name or memory number.'],
     cwdecode:    ['radio', 'Decode Morse code in real time.'],
     cwkeyer:     ['radio', "Morse keyer using the radio's PTT and side keys."],
@@ -76,27 +93,35 @@
     cwtrainer:   ['radio', 'Learn and practice Morse code: free keying with live decoding, copy drills and listen-and-repeat exercises.'],
     cwusb:       ['radio', 'Morse keyer for an external paddle connected through USB-C.'],
     cube3d:      ['demos', 'Animated 3D graphics demonstration.'],
+    debug:       ['tools', 'Display live diagnostic information for firmware development and troubleshooting.'],
     epirb406:    ['radio', 'Analyze and decode 406 MHz beacon frames.'],
     flashmap:    ['tools', 'Browse the external flash map: firmware slots, apps, active state, security registers and a hex viewer.'],
     foxhunt:     ['radio', 'Assist with radio direction finding.'],
     geonav:      ['tools', 'Azimuth, distance and elevation from the APRS position to a radiosonde or an APRS station, opened from Sonde M10, M20, MRZ, RS41 or APRS RX.'],
+    gpsinfo:     ['tools', 'Local date and time, position and altitude from the UV-K10 Pro GNSS, then the satellites: sky dial, signal bars and the satellites of the fix.'],
+    gpsmap:      ['tools', 'Browse offline maps installed from UVStudio, with up to five selectable zoom levels and smooth keypad navigation.'],
     hellmaze:    ['games', 'First-person shooter in a demon-haunted maze.'],
+    hf:          ['radio', 'AM, SSB and CW shortwave receiver on the UV-K10 Pro, 150 kHz to 26.1 MHz on the Si4732: S-meter, band names, adjustable bandwidth and tuning down to 10 Hz.'],
     kisstnc:     ['tools', 'Use the radio as a KISS TNC over USB-C: APRSdroid or any KISS client, 1200-baud AFSK.'],
     minesweeper: ['games', 'The classic mine-clearing puzzle.'],
     plasma:      ['demos', 'Animated plasma graphics demonstration.'],
+    pmr446:      ['radio', 'The 16 analog PMR446 channels: listen, scan and talk, with a CTCSS or DCS code per channel and detection of the received code.'],
     pocsagrx:    ['radio', 'Receive POCSAG pager messages (DAPNET).'],
     qrmap:       ['tools', 'Show a position received from another app as a QR code that a phone can scan to open it on a map.'],
     rapidroll:   ['games', 'Fast vertical arcade game.'],
+    rflog:       ['tools', "Browse the radio's RX/TX log: channel or frequency, duration, S-meter peak or TX power and battery voltage, filtered by RX or TX."],
     resistor:    ['tools', 'Read resistor color codes: value, tolerance and temperature coefficient (3 to 6 bands).'],
     scan406:     ['radio', 'Scan every Cospas-Sarsat 406 MHz channel and hand detected first-generation beacon bursts to EPIRB 406.'],
     sigfinder:   ['radio', 'Find signal direction and strength.'],
     snake:       ['games', 'Classic Snake for the radio keypad.'],
     sokoban:     ['games', 'The classic box-pushing puzzle.'],
+    sonde:       ['radio', 'Decode M10, M20, MRZ and RS41 radiosondes in one app, with automatic type detection.'],
     sondem10:    ['radio', 'Decode Meteomodem M10 radiosondes: ID, position, altitude, temperature.'],
     sondem20:    ['radio', 'Decode Meteomodem M20 radiosondes: ID, position, altitude, temperature.'],
     sondemrz:    ['radio', 'Decode MRZ-N1 / MP3-H1 radiosondes: ID, position, altitude, temperature, humidity, speed and heading.'],
     sonders41:   ['radio', 'Decode Vaisala RS41 radiosondes: ID, position, altitude, vertical speed, satellite count.'],
     spaceimpact: ['games', 'Side-scrolling space arcade game.'],
+    spectrum:    ['radio', 'Scan and visualize the RF spectrum, listen to detected signals and inspect a frequency\'s level.'],
     spectrum3d:  ['radio', 'Experimental 3D spectrum visualization.'],
     sstv:        ['radio', 'Receive SSTV images on the radio display.'],
     systeminfo:  ['tools', 'Inspect firmware, memory and device information.'],
@@ -104,39 +129,37 @@
     tonecall:    ['radio', 'Send configurable ZVEI or CCIR selective calling tone sequences.']
   };
   const APP_DISPLAY_NAMES = {
-    acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aisrx: 'AIS RX', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
-    aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'ATIS DSC RX', atisrx: 'ATIS RX', broadcastfm: 'Broadcast FM', channelbook: 'Channel Book',
-    cwdecode: 'CW Decode', cwkeyer: 'CW Keyer', cwmem: 'CW Mem', cwmemedit: 'CW Mem Edit', cwqsoauto: 'CW QSO Auto', cwtrainer: 'CW Trainer', cwusb: 'CW USB', cube3d: 'Cube 3D',
-    epirb406: 'EPIRB 406', flashmap: 'Flash Map', hellmaze: 'Hell Maze', kisstnc: 'KISS TNC', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', scan406: 'Scan 406', sigfinder: 'Signal Finder', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
+    acarsrx: 'ACARS RX', afscope: 'AF Scope', afspectro: 'AF Spectro', aircopy: 'AirCopy', aisrx: 'AIS RX', aprs: 'APRS', aprsdigi: 'APRS DIGI', aprsedit: 'APRS Edit',
+    aprsrx: 'APRS RX', aprstx: 'APRS TX', atisdscrx: 'DSC RX', atisrx: 'ATIS RX', badapple: 'Bad Apple', broadcastfm: 'Broadcast FM', broadcastradio: 'Broadcast Radio', channelbook: 'Channel Book',
+    cwdecode: 'CW Decode', cwkeyer: 'CW Keyer', cwmem: 'CW Mem', cwmemedit: 'CW Mem Edit', cwqsoauto: 'CW QSO Auto', cwtrainer: 'CW Trainer', cwusb: 'CW USB', cube3d: 'Cube 3D', debug: 'Debug',
+    epirb406: 'EPIRB 406', flashmap: 'Flash Map', gpsinfo: 'GPS Info', gpsmap: 'GPS Map', hellmaze: 'Hell Maze', hf: 'HF', kisstnc: 'KISS TNC', pmr446: 'PMR 446', pocsagrx: 'POCSAG RX', qrmap: 'QR Map', rflog: 'RF Log', scan406: 'Scan 406', sigfinder: 'Signal Finder', sonde: 'Sonde', sondem10: 'Sonde M10', sondem20: 'Sonde M20', sondemrz: 'Sonde MRZ', sonders41: 'Sonde RS41',
     spaceimpact: 'Space Impact',
-    spectrum3d: 'Spectrum 3D', systeminfo: 'System Info', tonecall: 'Tone Call'
+    spectrum: 'Spectrum', spectrum3d: 'Spectrum 3D', systeminfo: 'System Info', tonecall: 'Tone Call'
   };
   // Each app's manual: a page of the firmware Wiki, or the author's own README
   // for the apps the Wiki does not cover yet. An app without one gets no link.
-  const WIKI_ROOT = `https://github.com/${REPO}/wiki`;
   const APP_MANUALS = {
-    acarsrx: 'App-ACARS-RX', afscope: 'App-AF-Scope', afspectro: 'App-AF-Spectro', aisrx: 'App-AIS-RX',
-    aprsdigi: 'App-APRS-DIGI', aprsedit: 'App-APRS-Edit', aprsrx: 'App-APRS-RX', aprstx: 'App-APRS-TX',
-    atisdscrx: 'App-ATIS-DSC-RX', atisrx: 'App-ATIS-RX', beacon: 'Beacon', beam: 'App-Beam',
-    breakout: 'App-Breakout', broadcastfm: 'FM-broadcast-radio-receiver', cwdecode: 'App-CW-Decode',
-    cwkeyer: 'App-CW-Keyer', cwtrainer: 'App-CW-Trainer', cwusb: 'App-CW-USB', cube3d: 'App-Cube3D',
-    epirb406: 'App-EPIRB-406', flashmap: 'App-Flash-Map', foxhunt: 'Fox-Hunt', geonav: 'App-GeoNav',
+    acarsrx: 'App-ACARS-RX', afscope: 'App-AF-Scope', afspectro: 'App-AF-Spectro', aircopy: 'AirCopy', aisrx: 'App-AIS-RX',
+    aprs: 'App-APRS', atisdscrx: 'App-ATIS-DSC-RX', atisrx: 'App-ATIS-RX', badapple: 'App-Bad-Apple',
+    beacon: 'Beacon', beam: 'App-Beam', breakout: 'App-Breakout', broadcastfm: 'FM-broadcast-radio-receiver',
+    broadcastradio: 'App-Broadcast-Radio', channelbook: 'App-ChannelBook', cwdecode: 'App-CW-Decode',
+    cwkeyer: 'App-CW-Keyer', cwmem: 'App-CW-Mem', cwmemedit: 'App-CW-Mem-Edit',
+    cwqsoauto: 'App-CW-QSO-Auto', cwtrainer: 'App-CW-Trainer', cwusb: 'App-CW-USB', cube3d: 'App-Cube3D',
+    debug: 'App-Debug', epirb406: 'App-EPIRB-406', flashmap: 'App-Flash-Map', foxhunt: 'Fox-Hunt',
+    geonav: 'App-GeoNav', gpsinfo: 'App-GPS-Info', gpsmap: 'App-GPS-Map',
     hellmaze: 'App-Hell-Maze', kisstnc: 'App-KISS-TNC', minesweeper: 'App-Minesweeper', plasma: 'App-Plasma',
     pocsagrx: 'App-POCSAG-RX', qrmap: 'App-QR-Map', rapidroll: 'App-Rapid-Roll', resistor: 'App-Resistor',
-    sigfinder: 'App-Sig-Finder', snake: 'App-Snake', sokoban: 'App-Sokoban', sondem10: 'App-Sonde-M10',
+    rflog: 'App-RF-Log', scan406: 'App-Scan-406', sigfinder: 'App-Sig-Finder', snake: 'App-Snake',
+    sokoban: 'App-Sokoban', sonde: 'App-Sonde', sondem10: 'App-Sonde-M10',
     sondem20: 'App-Sonde-M20', sondemrz: 'App-Sonde-MRZ', sonders41: 'App-Sonde-RS41',
-    spaceimpact: 'App-Space-Impact', spectrum3d: 'App-Spectrum3D', sstv: 'App-SSTV',
-    systeminfo: 'App-SystemInfo', tetris: 'App-Tetris', tonecall: 'App-ToneCall',
-    cwmem: 'https://github.com/jdenoy/uv-k1-k5v3-firmware-custom/blob/feature/cw-mem/App/apps/cwmem/README.md',
-    cwmemedit: 'https://github.com/jdenoy/uv-k1-k5v3-firmware-custom/blob/feature/cw-mem/App/apps/cwmemedit/README.md',
-    cwqsoauto: 'https://github.com/lemiller-dev/uv-k1-k5v3-firmware-custom/blob/stable/cw-qso-auto-v1.0/App/apps/cwqsoauto/README-UVSTUDIO.md',
-    scan406: 'https://github.com/jdenoy/uv-k1-k5v3-firmware-custom/blob/feature/scan406/App/apps/scan406/README.md'
+    spaceimpact: 'App-Space-Impact', spectrum: 'Spectrum-analyzer', spectrum3d: 'App-Spectrum3D',
+    sstv: 'App-SSTV', systeminfo: 'App-SystemInfo', tetris: 'App-Tetris', tonecall: 'App-ToneCall'
   };
 
-  function appManualURL(id) {
+  function appManualURL(id, repo = REPO) {
     const page = APP_MANUALS[id];
     if (!page) return '';
-    return /^https:/.test(page) ? page : `${WIKI_ROOT}/${page}`;
+    return /^https:/.test(page) ? page : `https://github.com/${repo}/wiki/${page}`;
   }
 
   const APP_ACTION_ICONS = {
@@ -148,17 +171,21 @@
     acarsrx: '<path d="M12 3v16m0-11 7 5v1.5l-7-2.5m0-4-7 5v1.5l7-2.5m-3 8.5 3-1.5 3 1.5"/>',
     afscope: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M5.5 10.5c1.1-3.2 2.3-3.2 3.4 0s2.3 3.2 3.4 0 2.3-3.2 3.4 0 1.7 2.4 2.8 1.6M8 21h8M12 17v4"/>',
     afspectro: '<path d="M3 10.5c1.5 0 2-5.5 3.5-5.5s1.6 4 3 4 1.7-6 3.2-6 1.8 6 3.3 6S18.5 8 21 8M3 14h18M3 17h6.5m3 0H21M3 20h3.5m3 0h4m3 0H21"/>',
+    aircopy: '<rect x="3" y="6" width="6" height="13" rx="1.2"/><path d="M5 6V3.5M5 9h2M6 16h.1"/><rect x="15" y="6" width="6" height="13" rx="1.2"/><path d="M19 6V3.5M17 9h2M18 16h.1M10.5 9h3m-1.2-1.2L13.5 9l-1.2 1.2M13.5 15h-3m1.2-1.2L10.5 15l1.2 1.2"/>',
     aisrx: '<path d="M9 18 12 9l3 9-3-1.6zM12 9V3.5M8.7 4.5a4.5 4.5 0 0 0 0 6M15.3 4.5a4.5 4.5 0 0 1 0 6M3 21.5c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0"/>',
+    aprs: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M17.5 4v16m-3-13 3-3 3 3m0 10-3 3-3-3"/>',
     aprsdigi: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M15 14V4m-2 2.5 2-2.5 2 2.5M19.5 4v10m-2-2.5 2 2.5 2-2.5"/>',
     aprsedit: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M19.5 4 21 5.5l-5 5-2 .5.5-2zM14 14h7"/>',
     aprsrx: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M17.5 4v10m-3-3 3 3 3-3"/>',
     aprstx: '<path d="M8 20v-8m-3 8h6m-5-4 2-4 2 4M3.5 12a4.8 4.8 0 0 1 9 0M17.5 14V4m-3 3 3-3 3 3"/>',
     atisdscrx: '<circle cx="9" cy="15" r="6"/><circle cx="9" cy="15" r="2.6"/><path d="M10.8 13.2l2.4-2.4M7.2 13.2 4.8 10.8M7.2 16.8l-2.4 2.4M10.8 16.8l2.4 2.4M16 4.5a3.5 3.5 0 0 1 3.5 3.5M16 1.5a6.5 6.5 0 0 1 6.5 6.5"/><circle cx="16" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
     atisrx: '<path d="M3 13.5h18l-2.5 4.5h-13zM7.5 13.5v-4h6l2.5 4M10.5 9.5V4.5M13.5 3.5a3.5 3.5 0 0 1 0 4M16 2a6.5 6.5 0 0 1 0 7M3 21.5c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0"/>',
+    badapple: '<path d="M12 7.5c-1.4-1.2-3.4-1.6-5-.8-2.4 1.2-3.2 4.3-2.4 7.3.8 3.2 3 6.5 5.4 6.5.8 0 1.3-.4 2-.4s1.2.4 2 .4c2.4 0 4.6-3.3 5.4-6.5.8-3 0-6.1-2.4-7.3-1.6-.8-3.6-.4-5 .8zM12 7.5c0-2 .6-3.5 2-4.5"/><path d="M12.8 5.2c1.6-1.6 3.7-1.8 5.2-1.2-.6 1.6-2.4 2.8-5.2 1.2z" fill="currentColor" stroke="none"/>',
     beacon: '<path d="M12 20V10m-4 10h8m-6-4 2-6 2 6M8.2 9a5.2 5.2 0 0 1 7.6 0M5.5 6.5a9 9 0 0 1 13 0"/><circle cx="12" cy="7.5" r="1.2"/>',
     beam: '<rect x="3.5" y="6" width="5" height="12" rx="1.2"/><rect x="15.5" y="6" width="5" height="12" rx="1.2"/><path d="M5 9h2m10 0h2M10 10h4m-2-2 2 2-2 2m2 2h-4m2 2-2-2 2-2"/>',
     breakout: '<rect x="3" y="4" width="4.5" height="3" rx=".4"/><rect x="9.75" y="4" width="4.5" height="3" rx=".4"/><rect x="16.5" y="4" width="4.5" height="3" rx=".4"/><rect x="6.4" y="9" width="4.5" height="3" rx=".4"/><rect x="13.1" y="9" width="4.5" height="3" rx=".4"/><circle cx="12" cy="15" r="1.2"/><path d="M7.5 20h9v-2h-9z"/>',
     broadcastfm: '<rect x="3.5" y="7.5" width="17" height="11.5" rx="2"/><path d="m7 7.5 9-4M7 11h7m-7 3h5"/><circle cx="17" cy="13" r="2.2"/><path d="M17 16.5v.1"/>',
+    broadcastradio: '<rect x="3.5" y="9" width="17" height="11" rx="2"/><path d="m7 9 8-4.5M7 12.5h6m-6 3h4"/><circle cx="16.5" cy="14.5" r="2.2"/><path d="M17.6 2.6a3.4 3.4 0 0 1 2.6 2.6M18.1.4a6 6 0 0 1 4.3 4.3"/>',
     channelbook: '<path d="M4 4.5h5.5A3 3 0 0 1 12 5.9v14a3 3 0 0 0-2.5-1.4H4zm16 0h-5.5A3 3 0 0 0 12 5.9v14a3 3 0 0 1 2.5-1.4H20zM6.5 8h3m-3 3h3m5-3h3m-3 3h3"/>',
     cwdecode: '<circle cx="4" cy="5.5" r="1"/><path d="M7 5.5h4"/><circle cx="14" cy="5.5" r="1"/><path d="M17 5.5h4M12 9v4m-2-2 2 2 2-2M5 16h14M7 19h10M9 22h6"/>',
     cwkeyer: '<path d="M3 20h18M10 20v-6M6 11.5l12 2M17.5 20v-5"/><circle cx="4.5" cy="11.2" r="1.7"/><circle cx="10" cy="14" r="1.15"/><circle cx="17.5" cy="14" r=".8"/>',
@@ -168,27 +195,35 @@
     cwtrainer: '<path d="M4.5 13.5V11a7.5 7.5 0 0 1 15 0v2.5"/><rect x="3" y="13" width="4" height="6.5" rx="1.2"/><rect x="17" y="13" width="4" height="6.5" rx="1.2"/><circle cx="9.6" cy="16.25" r="1" fill="currentColor" stroke="none"/><path d="M12.2 16.25h3"/>',
     cwusb: '<path d="M3 20h18M10 20v-6M6 11.5l12 2M17.5 20v-5"/><circle cx="4.5" cy="11.2" r="1.7"/><circle cx="10" cy="14" r="1.15"/><circle cx="17.5" cy="14" r=".8"/><path d="M9.6 6h11M13.3 6l3.2-3.2h.4M13.3 6l3.2 3.2h1.3"/><circle cx="8.2" cy="6" r="1.45" fill="currentColor" stroke="none"/><circle cx="18" cy="2.8" r="1.1" fill="currentColor" stroke="none"/><rect x="17.8" y="8.1" width="2.2" height="2.2" rx=".15" fill="currentColor" stroke="none"/><path d="m23 6-3-2v4z" fill="currentColor" stroke="none"/>',
     cube3d: '<path d="m12 3.5 7 4v8l-7 4-7-4v-8zm0 0v8m7-4-7 4-7-4m7 4v8"/>',
+    debug: '<path d="M8 9V7a4 4 0 0 1 8 0v2M6 9h12v5a6 6 0 0 1-12 0zM3 11h3m12 0h3M3 16h4m10 0h4M8 5 6 3m10 2 2-2M12 9v11"/>',
     epirb406: '<path d="M12 6V2M8.5 7.5A5.5 5.5 0 0 0 6 11m9.5-3.5A5.5 5.5 0 0 1 18 11M10 7h4l2 5v5a4 4 0 0 1-8 0v-5zM8 13h8M10 10h4M4 21c1.3-1 2.7-1 4 0s2.7 1 4 0 2.7-1 4 0 2.7 1 4 0"/>',
     flashmap: '<rect x="4" y="3" width="10" height="18" rx="1.5"/><path d="M4 8h10M4 12.5h10M4 16.5h10M17 5.5h3.5M17 10.2h2.5M17 14.5h3.5M17 18.8h2"/><path d="M6 5h6v1.4H6zM6 14.1h6v.9H6z" fill="currentColor" stroke="none"/>',
     foxhunt: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.5v3m0 13v3m-9.5-9.5h3m13 0h3m-7-2.5L18 6l-3.5 3.5z"/>',
     geonav: '<circle cx="12" cy="12" r="8.5"/><path d="M12 18.5v2m-8.5-8.5h2m13 0h2M17 7l-3.6 6.4L7 17l3.6-6.4z"/><path d="M12 3.6l1.4 2.4h-2.8zM17 7l-3.6 6.4-2.8-2.8z" fill="currentColor" stroke="none"/>',
+    gpsinfo: '<rect x="10" y="5.5" width="4" height="4" rx=".6"/><rect x="3.5" y="5.7" width="5" height="3.6" rx=".4"/><rect x="15.5" y="5.7" width="5" height="3.6" rx=".4"/><path d="M6 5.7v3.6M18 5.7v3.6M8.5 7.5H10M14 7.5h1.5M12 9.5v1.3M10 12.1a2.2 2.2 0 0 0 4 0zM8 16.5a5.5 5.5 0 0 0 8 0M5.5 19.2a9 9 0 0 0 13 0"/>',
+    gpsmap: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v5"/><path d="M18 9.5a3 3 0 0 0-3 3c0 2.1 3 5 3 5s3-2.9 3-5a3 3 0 0 0-3-3z"/><circle cx="18" cy="12.5" r=".8" fill="currentColor" stroke="none"/>',
     hellmaze: '<path d="M4 16V4h16M20 8v12H4M8 4v8m4-4h8m-8 0v8m-4 0h8m0-4v8"/>',
+    hf: '<path d="M2.5 6.5c5.2-3.8 13.8-3.8 19 0M2.5 20.5c5.2-2 13.8-2 19 0M4.8 19.5v-6m-2-2.2 2 2.2 2-2.2M9 13.3l3.3-7.4 4.9 11.6m-3.1-1 3.1 1 1-3.1"/>',
     kisstnc: '<rect x="3" y="8" width="7" height="13" rx="1.3"/><path d="M5 8V3M5 12h3M5 14.5h3M10 17h2.5a1.5 1.5 0 0 0 1.5-1.5v-3A1.5 1.5 0 0 1 15.5 11"/><rect x="15.5" y="4" width="6" height="12" rx="1.3"/><path d="M17.8 14h1.4"/>',
     minesweeper: '<path d="M4.5 4.5h15v15h-15zm5 0v15m5-15v15m-10-10h15m-15 5h15"/><circle cx="12" cy="12" r="1.65"/><path d="M12 8.8v1m0 4.4v1m-3.2-3.2h1m4.4 0h1"/>',
     plasma: '<path d="M3 7c2.2-3 4.5-3 6.7 0s4.5 3 6.7 0S20 5 21 6M3 12c2.2-3 4.5-3 6.7 0s4.5 3 6.7 0S20 10 21 11M3 17c2.2-3 4.5-3 6.7 0s4.5 3 6.7 0S20 15 21 16"/>',
+    pmr446: '<rect x="3" y="8" width="8" height="13" rx="1.4"/><path d="M5.3 8V3M5.5 11.5h3M5.5 14h3M5.5 17.8h.1M8.5 17.8h.1M13.5 13.5V5A1.5 1.5 0 0 1 15 3.5h5A1.5 1.5 0 0 1 21.5 5v4a1.5 1.5 0 0 1-1.5 1.5h-3.5zM16 7h3"/>',
     pocsagrx: '<rect x="3.5" y="9" width="17" height="11.5" rx="2"/><rect x="6.5" y="11.5" width="11" height="4" rx=".6"/><path d="M7 18h2.5m2 0h2.5M17 18h.1M8.8 6.2a4.6 4.6 0 0 1 6.4 0M6.3 3.6a8.2 8.2 0 0 1 11.4 0"/>',
     qrmap: '<path d="M3 8V4.2C3 3.5 3.5 3 4.2 3H8m8 0h3.8c.7 0 1.2.5 1.2 1.2V8m0 8v3.8c0 .7-.5 1.2-1.2 1.2H16m-8 0H4.2C3.5 21 3 20.5 3 19.8V16"/><path d="M12 6.5a4 4 0 0 1 4 4c0 2.9-4 6.5-4 6.5s-4-3.6-4-6.5a4 4 0 0 1 4-4z"/><circle cx="12" cy="10.5" r="1.3" fill="currentColor" stroke="none"/>',
     rapidroll: '<circle cx="12" cy="5.5" r="2.2"/><path d="M3.5 10.5h7m3 4h7m-13 4h8M10 9l2 2 2-2"/>',
     resistor: '<path d="M1.5 12h2m17 0h2"/><path d="M3.5 10A2.5 2.5 0 0 1 6 7.5h1.5L9 9h6l1.5-1.5H18a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5h-1.5L15 15H9l-1.5 1.5H6A2.5 2.5 0 0 1 3.5 14z"/><path d="M6.5 7.5v9m4-7.5v6m2.5-6v6m4.5-7.5v9"/>',
+    rflog: '<rect x="3.5" y="3.5" width="11" height="17" rx="1.5"/><path d="M6.5 8h5M6.5 12h5M6.5 16h3M18 4v7m-2.3-4.7L18 4l2.3 2.3M18 13v7m-2.3-2.3L18 20l2.3-2.3"/>',
     scan406: '<circle cx="12" cy="12" r="8.5"/><path d="M12 12l6.3-3.6M12 3.5v2M3.5 12h2M12 18.5v2M18.5 12h2M8.2 15.8a5.4 5.4 0 0 1 0-7.6"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.3" cy="9" r=".9" fill="currentColor" stroke="none"/>',
     sigfinder: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v2m0 13v2m-8.5-8.5h2m13 0h2M12 5l2 7-2 7-2-7z"/><path d="m12 5 2 7h-4z" fill="currentColor" stroke="none"/>',
     snake: '<path d="M5 17h5a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2h3"/><circle cx="18.3" cy="8" r="1.9"/><circle cx="18.8" cy="7.5" r=".3" fill="currentColor" stroke="none"/><path d="M5 17l-1.5-1.5M5 17l-1.5 1.5"/>',
     sokoban: '<circle cx="6.8" cy="5.9" r="1.8"/><path d="M6.3 8.2 5 14l-2 5.5M5 14l2.6 5.5M6 10.5l4.5 1.3"/><rect x="10.5" y="9.5" width="10" height="10" rx=".8"/><rect x="13.25" y="12.25" width="4.5" height="4.5" rx=".4"/>',
+    sonde: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sondem10: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sondem20: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sondemrz: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     sonders41: '<path d="M12 2.5A4.5 4.5 0 0 1 16.5 7c0 2.7-2.6 4.6-4.5 5.5-1.9-.9-4.5-2.8-4.5-5.5A4.5 4.5 0 0 1 12 2.5zm0 10v4"/><rect x="10" y="16.5" width="4" height="4" rx=".5"/><path d="M16.5 16a3 3 0 0 1 0 5M19 14.5a6 6 0 0 1 0 8M7.5 16a3 3 0 0 0 0 5M5 14.5a6 6 0 0 0 0 8"/>',
     spaceimpact: '<path d="M3.5 12 9 8.2l7 .8 4.5 3-4.5 3-7 .8zM9 8.2 7 5.5m2 10.3L7 18.5M16 9v6"/><path d="M2.5 8h2m-2 8h2"/>',
+    spectrum: '<path d="M3 17h18M4 14l3-3 3 2 4-7 3 5 3-2"/><path d="M6 20v-3m4 3v-3m4 3v-3m4 3v-3"/>',
     spectrum3d: '<path d="m4 18 5 2 11-5-5-2zM6 16V9m3 8V6m3 9V4m3 10V8m3 7v-5M4 18l5 2m0 0 11-5"/>',
     sstv: '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="m8 7-3-4m11 4 3-4M7 16l3-3 2.5 2 2.5-3 2 2.5M8 21h8"/><circle cx="16.5" cy="10.5" r="1"/>',
     systeminfo: '<rect x="7" y="7" width="10" height="10" rx="1.2"/><rect x="10" y="10" width="4" height="4" rx=".5"/><path d="M9 3v4m3-4v4m3-4v4M9 17v4m3-4v4m3-4v4M3 9h4m-4 3h4m-4 3h4m10-6h4m-4 3h4m-4 3h4"/>',
@@ -204,7 +239,10 @@
   const appScreenFrames = new Map();
 
   function appCatalogId(filename) {
-    return String(filename).replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const id = String(filename).replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    // DSC RX was previously shipped as ATIS DSC RX. Keep one catalog identity
+    // so the renamed package updates an installed legacy copy in place.
+    return id === 'dscrx' ? 'atisdscrx' : id;
   }
 
   function appIconSVG(id) {
@@ -292,6 +330,7 @@
   const DEFAULT_APP_AUTHOR = 'armel';
   const APP_AUTHORS = {
     atisdscrx:   'jdenoy',
+    broadcastradio: 'jdenoy',
     cwmem:       'jdenoy',
     cwmemedit:   'jdenoy',
     cwqsoauto:   'lemiller-dev',
@@ -299,8 +338,10 @@
     cwusb:       'jdenoy',
     epirb406:    'jdenoy',
     hellmaze:    'jdenoy',
+    hf:          'jdenoy',
     kisstnc:     'jdenoy',
     minesweeper: 'Sarijen',
+    pmr446:      'jdenoy',
     qrmap:       'jdenoy',
     scan406:     'jdenoy',
     sigfinder:   'jdenoy',
@@ -326,33 +367,195 @@
   const COMMUNITY_REFRESH_MS = 60 * 1000;
   const APP_COMMUNITY_WARNED_PREFERENCE = 'uvstudio.appCommunityWarned';
   const COMMUNITY_CATEGORIES = new Set(['radio', 'tools', 'games', 'demos']);
+  const STANDARD_APP_CODE_MAX = 0x1000;
+  // APP_FLAG_BIG_SLOT (app_overlay.h): the code fits a classic slot, but the
+  // app keeps a record log, which only a big ("super") slot holds.
+  const APP_FLAG_BIG_SLOT = 0x2000;
+
+  function appSlotKindForCodeSize(codeSize) {
+    if (!Number.isFinite(codeSize) || codeSize <= 0) return null;
+    return codeSize > STANDARD_APP_CODE_MAX ? 'super' : 'standard';
+  }
+
+  // The slot kinds an app may go to, the one it prefers first: an app with
+  // APP_FLAG_BIG_SLOT takes a super slot when one is free, else a standard one.
+  function appSlotKindsFor(codeSize, flags = 0) {
+    const kind = appSlotKindForCodeSize(codeSize);
+    if (!kind) return [];
+    return kind === 'standard' && (flags & APP_FLAG_BIG_SLOT) ? ['super', 'standard'] : [kind];
+  }
+
+  // K10 app pool (header version 2): the 4 KiB pages an app takes, its header
+  // page included: code, assets past the header page (3840 B), record log
+  // sectors (flags bits 4..7). The same count as flash.js appPoolNeeds.
+  function appPoolPagesFor(metadata, sector = 0x1000) {
+    if (!Number.isFinite(metadata?.codeSize) || metadata.codeSize <= 0) return null;
+    const sectors = bytes => Math.ceil(Math.max(0, bytes) / sector);
+    return 1 + sectors(metadata.codeSize) + sectors((metadata.assetSize || 0) - 0xF00) +
+      (((metadata.flags || 0) & 0x00F0) >> 4);
+  }
+
+  // With fixed slots (a UV-K1 without the app pool), the size of the slot an
+  // app takes, its preferred one first: a classic slot of 8 KiB, a big one of
+  // 16 KiB (radio-profiles.js k1AppSlotRegions). Shown as the pool shows an
+  // app's pages, never as a slot class.
+  const FIXED_SLOT_BYTES = { standard: 0x2000, super: 0x4000 };
+
+  function appFixedSlotKib(metadata) {
+    const kind = metadata?.slotKinds?.[0] || metadata?.slotKind;
+    return FIXED_SLOT_BYTES[kind] ? FIXED_SLOT_BYTES[kind] / 1024 : null;
+  }
+
+  // The pages an app takes in the pool as it is installed there: a fixed-slot
+  // app (header version 1) is converted first (flash.js appConvertToPool), its
+  // big-slot preference (APP_FLAG_BIG_SLOT: POCSAG RX, ACARS RX) becoming 2 log
+  // sectors, which the pages must count.
+  function appPoolPagesAsInstalled(metadata, sector = 0x1000) {
+    if (metadata?.hdrVersion === 1 && (metadata.flags & APP_FLAG_BIG_SLOT)) {
+      metadata = { ...metadata, flags: (metadata.flags & ~0x00F0) | (2 << 4) };
+    }
+    return appPoolPagesFor(metadata, sector);
+  }
+
+  // Install all: the official apps not on the radio yet, by name, each taken
+  // while it fits in what the apps before it leave; one that does not fit is
+  // passed over, so that a big app does not hold back the small ones after
+  // it. inventory: { pool: { freePages, freeSlots, sectorSize } } for the
+  // app pool, else { freeByKind: { standard, super } } for fixed slots.
+  // { install: [app], kib, freeKib (pool only), skipped: [{ app, reason }] },
+  // reason being 'space' (pages or slots) or 'pool' (an app built for the
+  // pool, on fixed slots), or 'unknown' (no readable header).
+  function planInstallAll(apps, metadataFor, installedIds, inventory) {
+    const sorted = [...apps].sort((a, b) =>
+      String(a.label || a.name).localeCompare(String(b.label || b.name), undefined,
+        { sensitivity: 'base', numeric: true }));
+    const pool = inventory?.pool || null;
+    const sector = pool?.sectorSize || 0x1000;
+    let freePages = Number(pool?.freePages || 0);
+    let freeSlots = Number(pool?.freeSlots || 0);
+    const freeByKind = { standard: 0, super: 0, ...(inventory?.freeByKind || {}) };
+    const install = [];
+    const skipped = [];
+    let kib = 0;
+    sorted.forEach(app => {
+      if (installedIds.has(appCatalogId(app.name))) return;
+      const metadata = metadataFor(app);
+      if (!metadata) { skipped.push({ app, reason: 'unknown' }); return; }
+      if (pool) {
+        const pages = appPoolPagesAsInstalled(metadata, sector);
+        if (!pages) { skipped.push({ app, reason: 'unknown' }); return; }
+        if (!freeSlots || pages > freePages) { skipped.push({ app, reason: 'space' }); return; }
+        freePages -= pages;
+        freeSlots -= 1;
+        kib += pages * sector / 1024;
+        install.push(app);
+        return;
+      }
+      if (metadata.hdrVersion === 2) { skipped.push({ app, reason: 'pool' }); return; }
+      const kinds = metadata.slotKinds || (metadata.slotKind ? [metadata.slotKind] : []);
+      if (!kinds.length) { skipped.push({ app, reason: 'unknown' }); return; }
+      const kind = kinds.find(candidate => Number(freeByKind[candidate] || 0) > 0);
+      if (!kind) { skipped.push({ app, reason: 'space' }); return; }
+      freeByKind[kind] -= 1;
+      kib += FIXED_SLOT_BYTES[kind] / 1024;
+      install.push(app);
+    });
+    return { install, kib, freeKib: pool ? freePages * sector / 1024 : null, skipped };
+  }
+
+  // An app's size in flash, in KiB: in the pool, its pages (header page and
+  // log sectors included); an app built for the pool (header version 2) is
+  // sized so on any radio, as it only installs there. With fixed slots, the
+  // size of the slot it takes.
+  function appFlashKib(metadata, poolSector = 0) {
+    const sector = poolSector || (metadata?.hdrVersion === 2 ? 0x1000 : 0);
+    if (!sector) return appFixedSlotKib(metadata);
+    const pages = appPoolPagesAsInstalled(metadata, sector);
+    return pages ? pages * sector / 1024 : null;
+  }
+
+  // An app's code, in KiB, rounded up to whole 4 KiB pages: what the catalog
+  // calls the app's size (a 4 KB app, a paged app of 8 or 12 KB). The header
+  // page, the assets and the record log come on top (appFlashKib).
+  function appCodeKib(metadata) {
+    if (!Number.isFinite(metadata?.codeSize) || metadata.codeSize <= 0) return null;
+    return Math.ceil(metadata.codeSize / 0x1000) * 4;
+  }
+
+  // The record log an app keeps, in KiB (0 without one): its log sectors, or,
+  // for a fixed-slot app with APP_FLAG_BIG_SLOT, the 2 sectors it gets in the
+  // pool (appPoolPagesAsInstalled).
+  function appLogKib(metadata) {
+    const flags = Number(metadata?.flags || 0);
+    if (metadata?.hdrVersion === 1 && (flags & APP_FLAG_BIG_SLOT)) return 8;
+    return ((flags & 0x00F0) >> 4) * 4;
+  }
+
+  // One installable version of a community entry: the entry itself, or the
+  // header version 1 version it keeps for the firmwares without the app pool
+  // ("legacy"). Null when malformed. An entry without "hdr" predates header
+  // version 2: it is a version 1 app.
+  function communityVariant(id, name, variant, hdrRequired = 0) {
+    const text = value => (typeof value === 'string' ? value : '');
+    const hdr = variant?.hdr === undefined ? 1 : variant.hdr;
+    if (!variant || (hdr !== 1 && hdr !== 2) || (hdrRequired && hdr !== hdrRequired) || !text(variant.version) ||
+        !/^[0-9a-f]{64}$/.test(text(variant.sha256)) ||
+        !new RegExp(`^apps/${id}/[\\w.-]+/[A-Za-z0-9]+\\.app$`).test(text(variant.file))) return null;
+    const flags = Number.isInteger(variant.flags) ? variant.flags : 0;
+    return {
+      name: variant.file.split('/').pop(),
+      url: `${COMMUNITY_ROOT}/${variant.file}`,
+      size: variant.size,
+      sha256: variant.sha256,
+      metadata: { name, version: variant.version, codeSize: variant.codeSize,
+        assetSize: variant.assetSize, flags, hdrVersion: hdr,
+        apiMin: Number.isInteger(variant.api) ? variant.api : 0,
+        slotKind: appSlotKindForCodeSize(variant.codeSize),
+        slotKinds: appSlotKindsFor(variant.codeSize, flags) }
+    };
+  }
 
   // The cards of a community manifest, entry by entry: a malformed entry is
-  // left out, and an official app id is never taken over.
+  // left out, and an official app id is never taken over. Each card carries
+  // its installable versions (variants), newest first; it shows the first one
+  // until the radio is known (communityAppFor).
   function listCommunityApps(manifest) {
     const entries = manifest && manifest.format === 1 && Array.isArray(manifest.apps) ? manifest.apps : [];
     const text = value => (typeof value === 'string' ? value : '');
     return entries
       .filter(entry => entry && /^[a-z0-9]+$/.test(text(entry.id)) && !isOfficialApp(entry.id) &&
-        text(entry.name) && text(entry.version) && /^[0-9a-f]{64}$/.test(text(entry.sha256)) &&
-        new RegExp(`^apps/${entry.id}/[\\w.-]+/[A-Za-z0-9]+\\.app$`).test(text(entry.file)))
-      .map(entry => ({
-        id: entry.id,
-        name: entry.file.split('/').pop(),
-        label: entry.name,
-        url: `${COMMUNITY_ROOT}/${entry.file}`,
-        size: entry.size,
-        category: COMMUNITY_CATEGORIES.has(entry.category) ? entry.category : 'other',
-        description: text(entry.description),
-        descriptionKey: '',   // shown as its author wrote it
-        author: text(entry.author),
-        source: /^https:\/\/\S+$/.test(text(entry.source)) ? entry.source : '',
-        sha256: entry.sha256,
-        screen: text(entry.screen),
-        community: true,
-        metadata: { name: entry.name, version: entry.version, codeSize: entry.codeSize, assetSize: entry.assetSize }
-      }))
+        text(entry.name) && communityVariant(entry.id, entry.name, entry))
+      .map(entry => {
+        const variants = [communityVariant(entry.id, entry.name, entry),
+          communityVariant(entry.id, entry.name, entry.legacy, 1)].filter(Boolean);
+        return {
+          id: entry.id,
+          ...variants[0],
+          label: entry.name,
+          category: COMMUNITY_CATEGORIES.has(entry.category) ? entry.category : 'other',
+          description: text(entry.description),
+          descriptionKey: '',   // shown as its author wrote it
+          author: text(entry.author),
+          source: /^https:\/\/\S+$/.test(text(entry.source)) ? entry.source : '',
+          screen: text(entry.screen),
+          community: true,
+          variants
+        };
+      })
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }
+
+  // The community app as the radio takes it: its newest version that runs
+  // there. With the app pool, any header version (a version 1 one is
+  // converted at install), up to the pool firmware's API level; with the
+  // fixed slots, header version 1 only, never converted. Null when it has
+  // none for that radio. storage: null while the radio is unknown (the newest
+  // version is shown), else { pool, apiLevel } (apiLevel 0: not known).
+  function communityAppFor(app, storage) {
+    if (!storage) return app;
+    const variant = app.variants.find(item => (storage.pool || item.metadata.hdrVersion === 1) &&
+      !(storage.apiLevel && item.metadata.apiMin > storage.apiLevel));
+    return variant ? { ...app, ...variant } : null;
   }
 
   // A community app's screen joins the catalog screens, by its id.
@@ -368,7 +571,7 @@
 
   function appDetails(filename) {
     const id = appCatalogId(filename);
-    const detail = APP_DETAILS[id] || ['other', 'Overlay app for F4HWN Labs.'];
+    const detail = APP_DETAILS[id] || ['other', 'Overlay app for F4HWN Fusion.'];
     return {
       id,
       category: detail[0],
@@ -379,9 +582,9 @@
     };
   }
 
-  function contentsURL(path) {
+  function contentsURL(path, source = K1_SOURCE) {
     const encodedPath = String(path).split('/').map(encodeURIComponent).join('/');
-    return `${API_ROOT}/${encodedPath}?ref=${encodeURIComponent(BRANCH)}`;
+    return `https://api.github.com/repos/${source.repo}/contents/${encodedPath}?ref=${encodeURIComponent(source.branch)}`;
   }
 
   function fallbackApps(versionEntry = FALLBACK_VERSION) {
@@ -405,29 +608,30 @@
     return 0;
   }
 
+  // The order of app versions: numbers, then an optional pre-release suffix,
+  // a release coming after its pre-releases (1.0-rc1 < 1.0 = 1.0.0 < 1.0.1).
+  // The same rule as flash.js appCompareVersions and the community repository's
+  // check (tools/check_submission.py compare_versions), so that a version the
+  // community publishes as newer shows as an update. -1, 0 or 1; null when
+  // either is not a version.
+  function appVersionParts(value) {
+    const match = String(value || '').trim().match(/^v?(\d+(?:\.\d+)*)(?:[-_]?([a-z][0-9a-z.-]*))?$/i);
+    return match ? { numbers: match[1].split('.').map(Number), suffix: (match[2] || '').toLowerCase() } : null;
+  }
+
   function compareAppVersions(current, available) {
-    const parse = value => String(value || '')
-      .replace(/^v/i, '')
-      .split(/[.-]/)
-      .map(part => {
-        const match = part.match(/^(\d+)(.*)$/);
-        return match ? { number: Number(match[1]), suffix: match[2] } : { number: 0, suffix: part };
-      });
-    if (!current || !available) return null;
-    const left = parse(current);
-    const right = parse(available);
-    const length = Math.max(left.length, right.length);
-    for (let index = 0; index < length; index++) {
-      const a = left[index] || { number: 0, suffix: '' };
-      const b = right[index] || { number: 0, suffix: '' };
-      if (a.number !== b.number) return a.number < b.number ? -1 : 1;
-      if (a.suffix !== b.suffix) {
-        if (!a.suffix) return 1;
-        if (!b.suffix) return -1;
-        return a.suffix.localeCompare(b.suffix, undefined, { numeric: true });
-      }
+    const a = appVersionParts(current);
+    const b = appVersionParts(available);
+    if (!a || !b) return null;
+    const length = Math.max(a.numbers.length, b.numbers.length);
+    for (let i = 0; i < length; i++) {
+      const delta = (a.numbers[i] || 0) - (b.numbers[i] || 0);
+      if (delta) return Math.sign(delta);
     }
-    return 0;
+    if (a.suffix === b.suffix) return 0;
+    if (!a.suffix) return 1;
+    if (!b.suffix) return -1;
+    return Math.sign(a.suffix.localeCompare(b.suffix, undefined, { numeric: true }));
   }
 
   function catalogAppState(installed, available) {
@@ -504,7 +708,11 @@
       name: readString(20, 16),
       version: readString(36, 16),
       codeSize: view.getUint32(8, true),
-      assetSize: view.getUint16(60, true)
+      assetSize: view.getUint16(60, true),
+      flags: view.getUint16(18, true),
+      hdrVersion: view.getUint16(4, true),
+      slotKind: appSlotKindForCodeSize(view.getUint32(8, true)),
+      slotKinds: appSlotKindsFor(view.getUint32(8, true), view.getUint16(18, true))
     };
   }
 
@@ -548,6 +756,7 @@
     const communityBodyEl = document.getElementById('appCommunityBody');
     if (!section || !versionSelect || !appSelect) return;
 
+    let catalogSource = catalogSourceFor(window.UVStudioRadioProfiles?.active()?.id);
     let versions = [];
     let loaded = false;
     let loading = false;
@@ -560,7 +769,11 @@
     let currentApps = [];
     let currentMetadata = new Map();
     let inventoryReady = false;
-    let freeSlots = 0;
+    let freeSlotsByKind = { standard: 0, super: 0 };
+    let slotCapacityByKind = { standard: 0, super: 0 };
+    let inventoryProfileId = '';
+    let inventorySuperRegion = false;   // the radio model has super slots at all
+    let inventoryPool = null;           // K10 app pool: { freePages, freeSlots, ... }
     let installedApps = new Map();
     let catalogOperationPending = false;
     let catalogProgress = null;   // { id, percent, shown, ... } while a card installs/updates
@@ -578,6 +791,9 @@
     let communityNotice = null;     // [key, ...values] above the community cards
     let communityResolve = null;
     let communityFocusOrigin = null;
+    // The app storage of the radio last read, null before any: { pool }. It
+    // stays through a refresh, so that the cards do not come and go meanwhile.
+    let communityStorage = null;
 
     // The two card lists, drawn by the same code: the official apps of the
     // chosen firmware (Catalog tab) and the community's (Community tab).
@@ -599,7 +815,7 @@
       empty: document.getElementById('appCommunityEmpty'),
       countKey: 'appCommunityResultCount',   // not sorted by firmware: no "compatible"
       category: 'all',
-      apps: () => listedCommunityApps()
+      apps: () => shownCommunityApps()
     };
     const views = [officialView, communityView];
 
@@ -741,11 +957,23 @@
     // 5-minute cache that no request can bypass, so an app removed meanwhile
     // may still be listed: once its file is found gone, its card goes too.
     function listedCommunityApps() {
-      return communityGone.size ? communityApps.filter(app => !communityGone.has(app.url)) : communityApps;
+      return communityGone.size
+        ? communityApps.filter(app => !app.variants.some(variant => communityGone.has(variant.url)))
+        : communityApps;
+    }
+
+    // The community apps the radio last read can run, each as it takes it
+    // (communityAppFor): on a firmware without the app pool, the header
+    // version 1 ones only, never converted. All of them until a radio is read;
+    // the others are counted in a notice.
+    function shownCommunityApps() {
+      return listedCommunityApps().map(app => communityAppFor(app, communityStorage)).filter(Boolean);
     }
 
     function applyCommunityState() {
-      const listed = listedCommunityApps();
+      const listed = shownCommunityApps();
+      const hidden = listedCommunityApps().length - listed.length;
+      const hiddenKey = communityStorage?.pool ? 'appCommunityNotForRadio' : 'appCommunityNeedsPool';
       const hasApps = listed.length > 0;
       [communityView.search?.closest('label'), communityView.filters, communitySummaryEl].forEach(element => {
         if (element) element.hidden = !hasApps;
@@ -753,13 +981,14 @@
       if (communityNoneEl) {
         const key = communityState === 'failed' ? 'appCommunityUnavailable'
           : (communityState === 'loaded' ? 'appCommunityNone' : 'appCommunityLoading');
-        communityNoneEl.hidden = hasApps;
+        communityNoneEl.hidden = hasApps || hidden > 0;
         communityNoneEl.dataset.i18n = key;
         communityNoneEl.textContent = t(key);
       }
       if (communityNoticeEl) {
-        communityNoticeEl.hidden = !communityNotice;
-        communityNoticeEl.textContent = communityNotice ? t(...communityNotice) : '';
+        const notice = communityNotice || (hidden > 0 ? [hiddenKey] : null);
+        communityNoticeEl.hidden = !notice;
+        communityNoticeEl.textContent = notice ? t(...notice) : '';
       }
       const tabCount = document.getElementById('appCommunityTabCount');
       if (tabCount) tabCount.textContent = communityState === 'loaded' ? String(listed.length) : '—';
@@ -768,7 +997,7 @@
     function publishCommunity() {
       window.dispatchEvent(new CustomEvent('uvstudio:appcommunity', {
         detail: {
-          apps: listedCommunityApps().map(app => ({
+          apps: shownCommunityApps().map(app => ({
             name: app.metadata.name,
             version: app.metadata.version,
             url: app.url,
@@ -841,7 +1070,8 @@
       const query = String(view.search?.value || '').trim().toLocaleLowerCase();
       let visible = 0;
       view.cards.querySelectorAll('.app-catalog-card').forEach(card => {
-        const categoryMatches = view.category === 'all' || card.dataset.category === view.category;
+        const categoryMatches = view.category === 'all' ||
+          card.dataset.category === view.category;
         const queryMatches = !query || String(card.dataset.search || '').includes(query);
         card.hidden = !(categoryMatches && queryMatches);
         if (!card.hidden) visible++;
@@ -998,8 +1228,156 @@
       }));
     }
 
+    // Install all: the official apps of the shown firmware not on the radio
+    // yet (planInstallAll), one after the other through a card's own install.
+    // Nothing is erased, so it starts at once; Stop is taken between two apps
+    // and an app that fails stops the run. Delete all, next to it, is the
+    // Installed tab's (with its confirmation): the two make a clean reinstall,
+    // the radio menu then following the alphabet.
+    const installAllBtn = document.getElementById('appCatalogInstallAllBtn');
+    const deleteAllBtn = document.getElementById('appCatalogDeleteAllBtn');
+    const installAllText = document.getElementById('appCatalogInstallAllText');
+    const installAllBar = document.getElementById('appCatalogInstallAllBar');
+    let installAll = null;     // { index, total, label, percent, stop } while it runs
+    let installAllNote = '';   // how the last run ended, and what it passed over
+
+    function installAllReady() {
+      return inventoryReady && currentApps.length > 0 &&
+        currentApps.every(app => currentMetadata.has(appCatalogId(app.name)));
+    }
+
+    function currentInstallPlan() {
+      return planInstallAll(currentApps, app => currentMetadata.get(appCatalogId(app.name)),
+        new Set(installedApps.keys()),
+        inventoryPool ? { pool: inventoryPool } : { freeByKind: freeSlotsByKind });
+    }
+
+    // What a plan passes over and why, in one line per reason.
+    function installAllSkippedText(plan) {
+      const names = reason => plan.skipped.filter(item => item.reason === reason)
+        .map(item => item.app.label || item.app.name).join(', ');
+      return [['space', 'appInstallAllNoRoom'], ['pool', 'appInstallAllPoolOnly'],
+        ['unknown', 'appInstallAllUnreadable']]
+        .map(([reason, key]) => (names(reason) ? t(key, names(reason)) : ''))
+        .filter(Boolean)
+        .join(' ');
+    }
+
+    function renderInstallAll() {
+      if (!installAllBtn) return;
+      if (installAll) {
+        installAllBtn.textContent = t('appInstallAllStop');
+        installAllBtn.disabled = installAll.stop;
+        installAllBtn.title = '';
+        if (deleteAllBtn) deleteAllBtn.disabled = true;
+        // The whole run, so that it only goes forward and ends full: the apps
+        // done and the one being written. The app's name and its own progress
+        // are on its card; the counter keeps its width (figure spaces pad it
+        // to the total's digits), so the line does not move as it counts.
+        const digits = String(installAll.total).length;
+        const counter = String(installAll.index + 1).padStart(digits, '\u2007');
+        setInstallAllStatus(t('appInstallAllProgress', counter, installAll.total),
+          ((installAll.index + installAll.percent / 100) / installAll.total) * 100);
+        return;
+      }
+      const plan = installAllReady() ? currentInstallPlan() : null;
+      installAllBtn.textContent = t('appInstallAll');
+      installAllBtn.disabled = catalogOperationPending || !plan || plan.install.length === 0;
+      installAllBtn.title = !inventoryReady ? t('appManagerScanBeforeInstall')
+        : (!plan ? '' : (plan.install.length
+          ? [t('appInstallAllHint', plan.install.length, plan.kib), installAllSkippedText(plan)].filter(Boolean).join('\n')
+          : t('appInstallAllNone')));
+      if (deleteAllBtn) {
+        deleteAllBtn.disabled = catalogOperationPending || !inventoryReady || installedApps.size === 0;
+        deleteAllBtn.title = !inventoryReady ? t('appManagerScanBeforeInstall') : '';
+      }
+      setInstallAllStatus(installAllNote, null);
+    }
+
+    // The line left of the buttons: its text, whole on hover when cut, and
+    // while an app is written its progress in the bar (percent; null hides it).
+    function setInstallAllStatus(text, percent) {
+      if (installAllText) {
+        if (installAllText.textContent !== text) installAllText.textContent = text;
+        installAllText.title = text;
+      }
+      if (!installAllBar) return;
+      installAllBar.hidden = percent === null;
+      if (percent === null) return;
+      installAllBar.setAttribute('aria-valuenow', String(Math.round(percent)));
+      installAllBar.firstElementChild.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    }
+
+    async function runInstallAll() {
+      if (installAll || catalogOperationPending || !installAllReady()) return;
+      const flash = window.UVStudioFlash;
+      if (!flash || typeof flash.installAppFromURL !== 'function') return;
+      const plan = currentInstallPlan();
+      if (!plan.install.length) return;
+      installAll = { index: 0, total: plan.install.length, label: '', percent: 0, stop: false };
+      installAllNote = '';
+      catalogOperationPending = true;
+      let done = 0;
+      let failed = '';
+      try {
+        for (const app of plan.install) {
+          if (installAll.stop) break;
+          Object.assign(installAll, { index: done, label: app.label || app.name, percent: 0 });
+          // The card being written shows its progress, as with its own button.
+          catalogProgress = { id: appCatalogId(app.name), percent: 0, shown: 0, installedSnapshot: null,
+            operationDone: false, fillDone: false, holdTimer: 0 };
+          const option = [...appSelect.options].find(item => item.value === app.url);
+          if (option) appSelect.value = app.url;
+          renderCatalogCards();
+          const installed = await flash.installAppFromURL(app.url, app.name, {
+            sha256: app.sha256,
+            onProgress: percent => {
+              installAll.percent = percent;
+              updateCatalogProgress(percent);
+              renderInstallAll();
+            }
+          });
+          if (!installed) { failed = installAll.label; break; }
+          done++;
+        }
+        // Every app written: the bar shown full a moment before the result.
+        if (done === plan.install.length) {
+          installAll.percent = 100;
+          renderInstallAll();
+          await new Promise(resolve => setTimeout(resolve, 600));
+        }
+      } catch (error) {
+        failed = installAll.label;
+      } finally {
+        const total = plan.install.length;
+        const stopped = !failed && done < total;
+        installAll = null;
+        catalogProgress = null;
+        catalogOperationPending = false;
+        const result = failed ? t('appInstallAllFailed', failed, done, total)
+          : (stopped ? t('appInstallAllStopped', done, total) : t('appInstallAllDone', done));
+        installAllNote = [result, installAllSkippedText(plan)].filter(Boolean).join(' ');
+        renderCatalogCards();
+      }
+    }
+
+    async function runDeleteAll() {
+      const flash = window.UVStudioFlash;
+      if (installAll || catalogOperationPending || !flash || typeof flash.deleteAllApps !== 'function') return;
+      catalogOperationPending = true;
+      installAllNote = '';
+      renderCatalogCards();
+      try {
+        await flash.deleteAllApps();
+      } finally {
+        catalogOperationPending = false;
+        renderCatalogCards();
+      }
+    }
+
     function renderCatalogCards() {
       views.forEach(renderCardView);
+      renderInstallAll();
       if (catalogTabCountEl) catalogTabCountEl.textContent = String(currentApps.length);
       if (firmwareHintEl) firmwareHintEl.textContent = currentVersionEntry
         ? t('appManagerForFirmware', currentVersionEntry.version)
@@ -1011,6 +1389,11 @@
       if (!view.cards) return;
       const otherFilter = view.filters?.querySelector('[data-category="other"]');
       const apps = view.apps();
+      // Every app shows its size in flash. In the app pool (the K10's, the
+      // K1's with a firmware that has it), its pages, header page included
+      // (appPoolPagesFor); with fixed slots, the size of its slot.
+      const poolSector = inventoryPool?.sectorSize ||
+        (inventoryProfileId === 'k10pro' ? 0x1000 : 0);
       const hasOtherApps = apps.some(app => app.category === 'other');
       if (otherFilter) otherFilter.hidden = !hasOtherApps;
       if (!hasOtherApps && view.category === 'other') {
@@ -1039,12 +1422,16 @@
         const card = document.createElement('article');
         card.className = 'app-catalog-card';
         card.dataset.category = app.category;
+        const codeKib = appCodeKib(metadata);
+        const sizeText = codeKib ? `${codeKib} KB` : '';
+        const flashKib = appFlashKib(metadata, poolSector);
+        const logKib = appLogKib(metadata);
         card.dataset.state = state;
         const translatedDescription = t(app.descriptionKey);
         const descriptionText = translatedDescription === app.descriptionKey
           ? app.description
           : translatedDescription;
-        card.dataset.search = `${app.label} ${descriptionText} ${app.description} ${app.category} ${app.author ? '@' + app.author : ''}`.toLocaleLowerCase();
+        card.dataset.search = `${app.label} ${descriptionText} ${app.description} ${app.category} ${sizeText} ${app.author ? '@' + app.author : ''}`.toLocaleLowerCase();
 
         const icon = createAppIcon(app);
 
@@ -1058,7 +1445,27 @@
         const tag = document.createElement('span');
         tag.className = 'app-catalog-tag';
         tag.textContent = categoryLabel(app.category);
-        title.append(name, tag);
+        const badges = document.createElement('span');
+        badges.className = 'app-catalog-badges';
+        badges.appendChild(tag);
+        // Its size: its code (4 KB, 8 or 12 KB for a paged app); the
+        // tooltip gives what it takes in flash, header page, assets and
+        // record log included. A record log gets a tag of its own.
+        if (sizeText) {
+          const sizeTag = document.createElement('span');
+          sizeTag.className = 'app-catalog-tag app-catalog-size-tag';
+          sizeTag.textContent = sizeText;
+          if (flashKib) sizeTag.title = t('appSizeTagTitle', sizeText, flashKib);
+          badges.appendChild(sizeTag);
+        }
+        if (logKib) {
+          const logTag = document.createElement('span');
+          logTag.className = 'app-catalog-tag app-catalog-log-tag';
+          logTag.textContent = t('appLogTag', `${logKib} KB`);
+          logTag.title = t('appLogTagTitle', `${logKib} KB`);
+          badges.appendChild(logTag);
+        }
+        title.append(name, badges);
         if (installed && state === 'current') {
           const installedTag = document.createElement('span');
           installedTag.className = 'app-catalog-status';
@@ -1102,7 +1509,7 @@
           }
           meta.appendChild(author);
         }
-        const manualURL = app.community ? app.source : appManualURL(app.id);
+        const manualURL = app.community ? app.source : appManualURL(app.id, catalogSource.repo);
         if (manualURL) {
           const manual = document.createElement('a');
           manual.className = 'app-catalog-source';
@@ -1120,10 +1527,31 @@
           install.type = 'button';
           install.className = 'btn app-catalog-action app-catalog-install';
           setCatalogActionContent(install, 'install', t('appInstallBtn'), actionSizers);
-          install.disabled = catalogOperationPending || !inventoryReady || freeSlots === 0;
-          install.title = !inventoryReady
+          // Every kind the app may take counts; the messages name the last
+          // one tried (an app that prefers a super slot falls back on standard).
+          const slotKinds = metadata?.slotKinds || (metadata?.slotKind ? [metadata.slotKind] : []);
+          const slotKind = slotKinds.length ? slotKinds[slotKinds.length - 1] : null;
+          const freeForKind = slotKinds.reduce((sum, kind) => sum + Number(freeSlotsByKind[kind] || 0), 0);
+          const capacityForKind = slotKinds.reduce((sum, kind) => sum + Number(slotCapacityByKind[kind] || 0), 0);
+          // The app pool: the free space counts, and a free header page.
+          const poolPages = inventoryPool ? appPoolPagesAsInstalled(metadata, inventoryPool.sectorSize) : null;
+          const poolKib = pages => pages * (inventoryPool?.sectorSize || 0x1000) / 1024;
+          const poolBlock = !inventoryPool ? ''
+            : (poolPages === null ? t('appBadFile')
+              : (inventoryPool.freeSlots === 0 ? t('appPoolNoSlot', inventoryPool.slots)
+                : (poolPages > inventoryPool.freePages
+                  ? t('appPoolNoSpace', poolKib(poolPages), poolKib(inventoryPool.freePages)) : '')));
+          install.disabled = catalogOperationPending || !inventoryReady ||
+            (inventoryPool ? Boolean(poolBlock) : (!slotKind || freeForKind === 0));
+          install.title = inventoryPool && inventoryReady ? poolBlock : !inventoryReady
             ? t('appManagerScanBeforeInstall')
-            : (freeSlots === 0 ? t('appManagerNoFreeSlot') : '');
+            : (!slotKind ? t('appBadFile')
+              : (freeForKind === 0
+                ? t(slotKind === 'super'
+                  ? (!inventorySuperRegion ? 'appNoLargeSlots'
+                    : (capacityForKind === 0 ? 'appLargeSlotsUnsupportedFirmware' : 'appNoFreeLargeSlot'))
+                  : 'appManagerNoFreeSlot', `${FIXED_SLOT_BYTES.super / 1024} KB`)
+                : ''));
           install.addEventListener('click', () => selectCatalogApp(app));
           actions.appendChild(install);
         } else {
@@ -1160,8 +1588,10 @@
           });
           actions.appendChild(remove);
         }
-        content.append(title, description, meta);
-        card.append(icon, content, actions, createAppScreen(app));
+        /* The action column starts below the title: keeping it inside content
+         * lets the title use the whole card width above the buttons. */
+        content.append(title, description, meta, actions);
+        card.append(icon, content, createAppScreen(app));
         // Same layout for every state: the gauge rides the screenshot's top
         // edge, or the card's bottom edge when the screenshots are hidden.
         if (progressState) {
@@ -1243,7 +1673,7 @@
     async function fetchApps(versionEntry, allowEmbeddedFallback = true) {
       if (versionEntry.local) return listApps(localItems);
       try {
-        const response = await fetch(contentsURL(versionEntry.path), { cache: 'no-cache' });
+        const response = await fetch(contentsURL(versionEntry.path, catalogSource), { cache: 'no-cache' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return listApps(await response.json());
       } catch (error) {
@@ -1341,22 +1771,29 @@
     async function load(force = false) {
       if (loading || (loaded && !force)) return;
       loading = true;
+      const source = catalogSource;
       if (retryButton) retryButton.disabled = true;
       try {
-        let latestApps;
+        let initial;
+        let initialApps;
         let usingFallback = false;
         try {
-          const response = await fetch(contentsURL(APPS_PATH), { cache: 'no-cache' });
+          const response = await fetch(contentsURL(APPS_PATH, source), { cache: 'no-cache' });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           versions = listVersions(await response.json());
           if (!versions.length) throw new Error('No app versions');
-          latestApps = await fetchApps(versions[0], false);
+          // The version of the radio already read, else the latest.
+          initial = versions.find(entry => entry.version === requestedFirmwareVersion) || versions[0];
+          initialApps = await fetchApps(initial, false);
         } catch (error) {
           console.warn('The live app catalog is unavailable; using the embedded fallback.', error);
           usingFallback = true;
           versions = [{ ...FALLBACK_VERSION }];
-          latestApps = fallbackApps(versions[0]);
+          initial = versions[0];
+          initialApps = fallbackApps(initial);
         }
+        // Another radio was detected meanwhile: its catalog is read below.
+        if (source !== catalogSource) return;
 
         resetSelect(versionSelect, 'app_catalog_version_placeholder');
         versions.forEach(entry => {
@@ -1365,13 +1802,15 @@
           option.textContent = entry.version;
           versionSelect.appendChild(option);
         });
-        versionSelect.value = versions[0].directory;
-        await loadApps(versions[0], latestApps);
+        // Changing radio must not take the developer away from the local build.
+        const keepLocal = currentVersionEntry?.local === true;
+        versionSelect.value = keepLocal ? '' : initial.directory;
+        if (!keepLocal) await loadApps(initial, initialApps);
         fallbackActive = usingFallback;
         updateFallbackNotice();
         showCatalog();
         loaded = true;
-        void publishLatestAppVersions(versions[0], latestApps);
+        if (!keepLocal) void publishLatestAppVersions(initial, initialApps);
         void publishCompatibleAppVersions();
       } catch (error) {
         fallbackActive = false;
@@ -1380,7 +1819,24 @@
       } finally {
         loading = false;
         if (retryButton) retryButton.disabled = false;
+        if (source !== catalogSource) void load(true);
       }
+    }
+
+    // The radio detected decides the repository. A catalog already on screen
+    // is replaced; otherwise the right one is read when the Apps view opens.
+    function followRadio(profileId) {
+      const source = catalogSourceFor(profileId);
+      if (!profileId || source === catalogSource) return;
+      catalogSource = source;
+      metadataCache.clear();
+      ++metadataLoadSeq;        // drop what the other repository still has to answer
+      ++compatibilityLoadSeq;
+      ++appLoadSeq;
+      if (!loaded) return;      // a load in progress starts again by itself
+      loaded = false;
+      if (!currentVersionEntry?.local) window.UVStudioFlash?.clearAppFromCatalog?.();
+      void load(true);
     }
 
     // Read (again) every .app of the chosen folder; File objects are snapshots,
@@ -1459,6 +1915,15 @@
     });
     applyScreensVisibility();
     applyCommunityState();
+    installAllBtn?.addEventListener('click', () => {
+      if (installAll) {
+        installAll.stop = true;   // taken once the app being written is done
+        renderInstallAll();
+        return;
+      }
+      void runInstallAll();
+    });
+    deleteAllBtn?.addEventListener('click', () => { void runDeleteAll(); });
     document.getElementById('appCommunityClose')?.addEventListener('click', () => closeCommunityModal(false));
     document.getElementById('appCommunityCancelBtn')?.addEventListener('click', () => closeCommunityModal(false));
     document.getElementById('appCommunityConfirmBtn')?.addEventListener('click', () => closeCommunityModal(true));
@@ -1518,12 +1983,33 @@
 
     window.addEventListener('uvstudio:appinventory', event => {
       inventoryReady = event.detail?.ready === true;
-      freeSlots = Number(event.detail?.free || 0);
+      freeSlotsByKind = {
+        standard: Number(event.detail?.freeByKind?.standard || 0),
+        super: Number(event.detail?.freeByKind?.super || 0)
+      };
+      slotCapacityByKind = {
+        standard: Number(event.detail?.capacityByKind?.standard || 0),
+        super: Number(event.detail?.capacityByKind?.super || 0)
+      };
+      inventoryProfileId = String(event.detail?.profileId || '');
+      inventorySuperRegion = event.detail?.superRegion === true ||
+        inventoryProfileId === 'k10pro';
+      inventoryPool = event.detail?.pool || null;
       const apps = Array.isArray(event.detail?.apps) ? event.detail.apps : [];
       installedApps = new Map(apps
         .filter(app => app && Number.isInteger(app.slot) && app.name)
         .map(app => [appCatalogId(app.name), app]));
+      const storage = { pool: Boolean(inventoryPool), apiLevel: Number(inventoryPool?.apiLevel || 0) };
+      if (inventoryReady && (storage.pool !== communityStorage?.pool || storage.apiLevel !== communityStorage?.apiLevel)) {
+        communityStorage = storage;
+        // The Installed tab's update offers follow: the version this radio takes.
+        if (communityState === 'loaded') publishCommunity();
+      }
       renderCatalogCards();
+    });
+
+    window.addEventListener('uvstudio:radioprofiledetected', event => {
+      followRadio(event.detail?.profile?.id);
     });
 
     window.addEventListener('uvstudio:appfirmwareversion', event => {
@@ -1589,11 +2075,13 @@
     APP_SCREEN_WIDTH,
     APP_SCREEN_HEIGHT,
     isOfficialApp,
+    communityAppFor,
     COMMUNITY_MANIFEST_URL,
     listCommunityApps,
     catalogAppState,
     compareAppVersions,
     compareVersionsDesc,
+    catalogSourceFor,
     contentsURL,
     displayAppName,
     formatAppLabel,
@@ -1602,6 +2090,14 @@
     listApps,
     listVersions,
     parseAppHeader,
+    appPoolPagesFor,
+    appPoolPagesAsInstalled,
+    planInstallAll,
+    appFlashKib,
+    appCodeKib,
+    appLogKib,
+    appSlotKindForCodeSize,
+    appSlotKindsFor,
     parseVersionDirectory,
     readAppMetadata
   };

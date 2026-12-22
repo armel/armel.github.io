@@ -1,4 +1,4 @@
-# UV-K1 and UV-K5 V3 factory restoration assets
+# UV-K1, UV-K5 V3 and UV-K10 Pro factory restoration assets
 
 These files are bundled locally so the guided factory-software restoration does
 not depend on another repository while a radio is being restored.
@@ -19,6 +19,13 @@ not depend on another repository while a radio is being restored.
 - `quansheng.k1.stock.firmware.v7.03.01.bin` is the stock UV-K1 firmware flashed
   after the external-flash restoration.
 - `quansheng.k5v3.stock.firmware.v7.00.11.bin` is the stock UV-K5 V3 firmware.
+- `K10Pro_External_Flash_Factory_Reconstructed.bin` is derived from the verified
+  4 MiB OpenOCD dump in `k10pro-teardown/openocd/dumps/K10Pro_external.bin`.
+  The protected calibration sector at `0x020000-0x020FFF` is replaced by
+  erased bytes and is never written by UV Studio.
+- `quansheng.uv-k10pro.stock.application.bin` is the 120 KiB stock UV-K10 Pro
+  application extracted from the owner's SWD dump. It starts at `0x08002000`
+  and contains neither the bootloader nor the device activation block.
 
 Expected SHA-256 checksums:
 
@@ -32,13 +39,18 @@ Expected SHA-256 checksums:
   `55ec0daffc5668bdb41dcc118475d7e6e23ad953d70f57a9bca64a6202734ba0`
 - `quansheng.k5v3.stock.firmware.v7.00.11.bin`:
   `f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb`
+- `K10Pro_External_Flash_Factory_Reconstructed.bin`:
+  `e3049f7774440992f6149599b48b502394cf7fa4682220ecab6217923e5d1c75`
+- `quansheng.uv-k10pro.stock.application.bin`:
+  `73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168`
 
 UV Studio verifies the selected files by size and SHA-256 before connecting to the
-radio. It skips the device-specific calibration sector, and the compatible
-firmware independently rejects erase/write requests targeting that sector.
+radio. It skips every device-specific calibration sector declared by the radio
+profile, and the compatible firmware independently rejects erase/write requests
+targeting those sectors.
 
 When UV Studio is opened directly with `file://`, browsers do not allow
-`fetch()` to read the binary files. `factory-assets.js` contains the same four
+`fetch()` to read the binary files. `factory-assets.js` contains the same six
 verified files as Base64 and is loaded on demand only in that mode. Regenerate
 it after changing any binary with:
 

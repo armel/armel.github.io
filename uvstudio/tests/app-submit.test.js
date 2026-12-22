@@ -11,17 +11,17 @@ const submit = require('../js/app-submit.js');
 
 function makeApp({
   name = 'Sky Watch', version = '1.0', code = Buffer.alloc(1200, 0xbf), assets = Buffer.from('asset'.repeat(20)),
-  abi = 1, api = 3, caps = 0, entry = 0, vma = 0x20000280, codeCrc = null
+  abi = 1, api = 3, caps = 0, entry = 0, vma = 0x20000280, codeCrc = null, hdr = 1, flags = 1
 } = {}) {
   const header = Buffer.alloc(64);
   header.writeUInt32LE(0x31504146, 0);
-  header.writeUInt16LE(1, 4);
+  header.writeUInt16LE(hdr, 4);
   header[6] = abi;
   header[7] = api;
   header.writeUInt32LE(code.length, 8);
   header.writeUInt32LE(codeCrc === null ? submit.crc32(code) : codeCrc, 12);
   header.writeUInt16LE(entry, 16);
-  header.writeUInt16LE(1, 18);
+  header.writeUInt16LE(flags, 18);
   header.write(name, 20, 'latin1');
   header.write(version, 36, 'latin1');
   header.writeUInt32LE(vma, 52);
@@ -29,6 +29,29 @@ function makeApp({
   header.writeUInt16LE(assets.length, 60);
   header.writeUInt16LE(submit.crc32(assets) & 0xFFFF, 62);
   return new Uint8Array(Buffer.concat([header, code, assets]));
+}
+
+// The code area of a paged app, as pack_app.py lays it out: the leaf
+// directory, its table, the root, the leaves.
+function pagedCode({ root = Buffer.alloc(800, 0xbf), leaves = [Buffer.alloc(3000, 1), Buffer.alloc(2500, 2)],
+  winOff = 0x400, winSize = 0xC00, rootCrc = null } = {}) {
+  const table = 20 + leaves.length * 12;
+  const head = Buffer.alloc(table);
+  head.writeUInt32LE(0x32564C46, 0);
+  head.writeUInt32LE(rootCrc === null ? submit.crc32(root) : rootCrc, 4);
+  head.writeUInt16LE(table, 8);
+  head.writeUInt16LE(root.length, 10);
+  head.writeUInt16LE(winOff, 12);
+  head.writeUInt16LE(winSize, 14);
+  head[16] = leaves.length;
+  let off = table + root.length;
+  leaves.forEach((leaf, n) => {
+    head.writeUInt32LE(off, 20 + n * 12);
+    head.writeUInt16LE(leaf.length, 24 + n * 12);
+    head.writeUInt32LE(submit.crc32(leaf), 28 + n * 12);
+    off += leaf.length;
+  });
+  return Buffer.concat([head, root, ...leaves]);
 }
 
 // A box around the screen, a diagonal and a filled block, in LCD pages.
@@ -50,7 +73,8 @@ test('computes the CRC32 the radio and the community check use', () => {
 test('accepts a well-built app and reads its header', () => {
   const { app, error } = submit.checkApp(makeApp({ caps: 0x21, api: 4 }));
   assert.equal(error, null);
-  assert.deepEqual(app, { name: 'Sky Watch', version: '1.0', api: 4, caps: 0x21, codeSize: 1200, assetSize: 100, id: 'skywatch' });
+  assert.deepEqual(app, { name: 'Sky Watch', version: '1.0', api: 4, caps: 0x21, codeSize: 1200, assetSize: 100,
+    hdr: 1, flags: 1, pages: 2, id: 'skywatch' });
 });
 
 test('refuses an app the radio would refuse, with a translatable reason', () => {
@@ -59,9 +83,16 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
     [new Uint8Array(64), ['appSubmitNotApp']],
     [makeApp({ abi: 2 }), ['appSubmitAbi', 2]],
     [makeApp({ api: 5 }), ['appSubmitTooNew', 5, 4]],
+    [makeApp({ hdr: 3 }), ['appSubmitNotApp']],
+    [makeApp({ flags: 0 }), ['appSubmitDamaged', 'flags']],
+    [makeApp({ flags: 0x1001 }), ['appSubmitDamaged', 'flags']],
+    [makeApp({ flags: 0x21 }), ['appSubmitDamaged', 'flags']],
+    [makeApp({ flags: 0x9 }), ['appSubmitDamaged', 'saved screen']],
     [makeApp({ api: 0 }), ['appSubmitTooNew', 0, 4]],
     [makeApp({ caps: 0x84 }), ['appSubmitCaps', '84']],
     [makeApp({ name: '' }), ['appSubmitDamaged', 'name, version']],
+    [makeApp({ version: 'beta' }), ['appSubmitDamaged', 'version']],
+    [makeApp({ version: '1.0-rc.1' }), ['appSubmitDamaged', 'version']],
     [makeApp({ vma: 0x20000000 }), ['appSubmitDamaged', 'link address']],
     [makeApp({ code: Buffer.alloc(4098) }), ['appSubmitDamaged', 'code size']],
     [makeApp({ entry: 3 }), ['appSubmitDamaged', 'entry point']],
@@ -72,6 +103,44 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
   cases.forEach(([bytes, error]) => {
     assert.deepEqual(submit.checkApp(bytes), { app: null, error }, error.join(' '));
   });
+});
+
+test('accepts the apps of the app pool (header version 2) within 32 KiB', () => {
+  let { app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(5000, 7) }));
+  assert.equal(error, null);
+  assert.deepEqual([app.hdr, app.pages], [2, 3]);
+  ({ app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1021 })));
+  assert.equal(error, null);
+  assert.equal(app.pages, 5);
+  const cases = [
+    [makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1061 }), ['appSubmitTooBig', 36, 32]],
+    [makeApp({ hdr: 2, api: 6 }), ['appSubmitTooNew', 6, 5]],
+    [makeApp({ hdr: 2, flags: 0x4001 }), ['appSubmitSilentService']],
+    [makeApp({ hdr: 2, code: Buffer.alloc(4098) }), ['appSubmitDamaged', 'code size']],
+    [makeApp({ hdr: 2, api: 4, code: pagedCode(), flags: 0x1001 }), ['appSubmitDamaged', 'API level of a paged app']],
+    [makeApp({ hdr: 2, api: 5, code: Buffer.alloc(5000), flags: 0x1001 }), ['appSubmitDamaged', 'leaf directory']],
+    [makeApp({ hdr: 2, api: 5, code: pagedCode({ rootCrc: 1 }), flags: 0x1001 }), ['appSubmitDamaged', 'root CRC']],
+    [makeApp({ hdr: 2, api: 5, code: pagedCode({ winSize: 0x400 }), flags: 0x1001 }), ['appSubmitDamaged', 'leaf directory']],
+    [makeApp({ hdr: 2, api: 5, code: pagedCode({ leaves: [Buffer.alloc(3000, 1), Buffer.alloc(0)] }), flags: 0x1001 }),
+      ['appSubmitDamaged', 'leaf directory']]
+  ];
+  cases.forEach(([bytes, expected]) => {
+    assert.deepEqual(submit.checkApp(bytes), { app: null, error: expected }, expected.join(' '));
+  });
+});
+
+test('fits the largest app in one GitHub issue, even when it does not compress', async () => {
+  // 8 pages: the header page (64-byte header, 3840 bytes of assets), 7 of code.
+  const code = pagedCode({ leaves: Array.from({ length: 6 }, (_, n) => Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 131 + n * 17) & 0xFF))) });
+  const big = makeApp({ hdr: 2, api: 5, code: Buffer.concat([code, Buffer.alloc(7 * 4096 - code.length, 0x5a)]),
+    assets: Buffer.alloc(3840, 0xa5), flags: 0x1001 });
+  const { app, error } = submit.checkApp(big);
+  assert.equal(error, null);
+  assert.equal(app.pages, 8);
+  const issue = submit.buildIssue({ author: 'F4XYZ'.repeat(5), category: 'Tools', description: 'x'.repeat(140),
+    firmware: 'F4HWN v7.1.0', source: 'https://github.com/' + 'x'.repeat(180) }, app,
+  await submit.encodePayload('app', big, async bytes => bytes), await submit.encodePayload('screen', sampleFrame(), async bytes => bytes));
+  assert.ok(issue.body.length < 65536, String(issue.body.length));   // GitHub's limit for an issue
 });
 
 test('takes the Live Viewer screen in the catalog LCD layout', () => {
@@ -171,6 +240,14 @@ test('puts the whole issue in the link when it fits, otherwise asks to paste it'
   assert.match(url.searchParams.get('body'), /uvstudio-app:1:A{5000}/);
   const large = submit.issueLink(submit.buildIssue(fields, app, 'uvstudio-app:1:' + 'A'.repeat(9000), 'uvstudio-screen:1:BBBB'));
   assert.match(large.paste, /uvstudio-app:1:A{9000}/);
-  assert.equal(new URL(large.url).searchParams.get('body'), null);
+  assert.match(new URL(large.url).searchParams.get('body'), /^Paste here the submission UV Studio copied/);
+  assert.ok(large.url.length <= submit.URL_LIMIT);
   assert.equal(new URL(large.url).searchParams.get('title'), '[App] Sky Watch 1.0');
+});
+
+test('gives DSC RX the catalog id of the official ATIS DSC RX', () => {
+  const catalog = require('../js/app-catalog.js');
+  const { app } = submit.checkApp(makeApp({ name: 'DSC RX' }));
+  assert.equal(app.id, 'atisdscrx');
+  assert.ok(catalog.isOfficialApp(app.id));   // refused as taken by the form
 });

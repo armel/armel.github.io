@@ -2,6 +2,9 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const catalog = require('../js/app-catalog.js');
 
@@ -36,7 +39,13 @@ test('lists app files alphabetically and ignores unrelated archive entries', () 
 test('points every official app to its manual', () => {
   assert.equal(catalog.appManualURL('cwdecode'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/App-CW-Decode');
   assert.equal(catalog.appManualURL('broadcastfm'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/FM-broadcast-radio-receiver');
-  assert.match(catalog.appManualURL('scan406'), /^https:\/\/github\.com\/jdenoy\/.*\/scan406\/README\.md$/);
+  assert.equal(catalog.appManualURL('aprs'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/App-APRS');
+  assert.equal(catalog.appManualURL('scan406'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/App-Scan-406');
+  assert.equal(
+    catalog.appManualURL('badapple', 'armel/uv-k10pro-firmware-custom'),
+    'https://github.com/armel/uv-k10pro-firmware-custom/wiki/App-Bad-Apple'
+  );
+  assert.equal(catalog.appManualURL('aprsdigi'), '');
   assert.equal(catalog.appManualURL('futureapp'), '');
 });
 
@@ -48,6 +57,31 @@ test('adds presentation metadata without changing the app binary format', () => 
     descriptionKey: 'appDescription_cwdecode',
     author: 'armel',
     label: 'CW Decode'
+  });
+  assert.deepEqual(catalog.appDetails('APRS.app'), {
+    id: 'aprs',
+    category: 'radio',
+    description: 'Receive and decode APRS packets, configure and transmit beacons, and relay packets as a digipeater — all in one app.',
+    descriptionKey: 'appDescription_aprs',
+    author: 'armel',
+    label: 'APRS'
+  });
+  assert.deepEqual(catalog.appDetails('Aircopy.app'), {
+    id: 'aircopy',
+    category: 'tools',
+    description: 'Copy memory channels, radio settings or the external flash between compatible radios, over the air or through a direct cable.',
+    descriptionKey: 'appDescription_aircopy',
+    author: 'armel',
+    label: 'AirCopy'
+  });
+  assert.equal(catalog.appManualURL('aircopy'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/AirCopy');
+  assert.deepEqual(catalog.appDetails('Debug.app'), {
+    id: 'debug',
+    category: 'tools',
+    description: 'Display live diagnostic information for firmware development and troubleshooting.',
+    descriptionKey: 'appDescription_debug',
+    author: 'armel',
+    label: 'Debug'
   });
   assert.equal(catalog.appDetails('Tetris.app').category, 'games');
   assert.equal(catalog.appDetails('Spectrum3D.app').category, 'radio');
@@ -124,6 +158,22 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'armel',
     label: 'Sonde M10'
   });
+  assert.deepEqual(catalog.appDetails('Sonde.app'), {
+    id: 'sonde',
+    category: 'radio',
+    description: 'Decode M10, M20, MRZ and RS41 radiosondes in one app, with automatic type detection.',
+    descriptionKey: 'appDescription_sonde',
+    author: 'armel',
+    label: 'Sonde'
+  });
+  assert.deepEqual(catalog.appDetails('Spectrum.app'), {
+    id: 'spectrum',
+    category: 'radio',
+    description: "Scan and visualize the RF spectrum, listen to detected signals and inspect a frequency's level.",
+    descriptionKey: 'appDescription_spectrum',
+    author: 'armel',
+    label: 'Spectrum'
+  });
   assert.deepEqual(catalog.appDetails('SondeMRZ.app'), {
     id: 'sondemrz',
     category: 'radio',
@@ -150,14 +200,16 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'jdenoy',
     label: 'Tone Call'
   });
-  assert.deepEqual(catalog.appDetails('ATISDSCRX.app'), {
+  const dscDetails = {
     id: 'atisdscrx',
     category: 'radio',
     description: 'Receive marine DSC calls on channel 70: distress, urgency, sender and position.',
     descriptionKey: 'appDescription_atisdscrx',
     author: 'jdenoy',
-    label: 'ATIS DSC RX'
-  });
+    label: 'DSC RX'
+  };
+  assert.deepEqual(catalog.appDetails('DSCRX.app'), dscDetails);
+  assert.deepEqual(catalog.appDetails('ATISDSCRX.app'), dscDetails);
   assert.equal(catalog.appDetails('ACARSRX.app').author, 'armel');
   assert.deepEqual(catalog.appDetails('FlashMap.app'), {
     id: 'flashmap',
@@ -173,6 +225,62 @@ test('adds presentation metadata without changing the app binary format', () => 
     description: 'Azimuth, distance and elevation from the APRS position to a radiosonde or an APRS station, opened from Sonde M10, M20, MRZ, RS41 or APRS RX.',
     descriptionKey: 'appDescription_geonav',
     author: 'armel'
+  });
+  assert.deepEqual(catalog.appDetails('GPSMap.app'), {
+    id: 'gpsmap',
+    category: 'tools',
+    description: 'Browse offline maps installed from UVStudio, with up to five selectable zoom levels and smooth keypad navigation.',
+    descriptionKey: 'appDescription_gpsmap',
+    author: 'armel',
+    label: 'GPS Map'
+  });
+  assert.deepEqual(catalog.appDetails('GPSInfo.app'), {
+    id: 'gpsinfo',
+    category: 'tools',
+    description: 'Local date and time, position and altitude from the UV-K10 Pro GNSS, then the satellites: sky dial, signal bars and the satellites of the fix.',
+    descriptionKey: 'appDescription_gpsinfo',
+    author: 'armel',
+    label: 'GPS Info'
+  });
+  assert.deepEqual(catalog.appDetails('BadApple.app'), {
+    id: 'badapple',
+    category: 'demos',
+    description: 'The whole Bad Apple!! shadow-art video at 15 fps on the full 128 x 64 screen.',
+    descriptionKey: 'appDescription_badapple',
+    author: 'armel',
+    label: 'Bad Apple'
+  });
+  assert.deepEqual(catalog.appDetails('broadcastradio.app'), {
+    id: 'broadcastradio',
+    category: 'radio',
+    description: 'FM and AM broadcast radio on the UV-K10 Pro: FM on the BK1080 or the Si4732 with RDS, AM in LW, MW and SW on the Si4732, 48 memories each.',
+    descriptionKey: 'appDescription_broadcastradio',
+    author: 'jdenoy',
+    label: 'Broadcast Radio'
+  });
+  assert.deepEqual(catalog.appDetails('HF.app'), {
+    id: 'hf',
+    category: 'radio',
+    description: 'AM, SSB and CW shortwave receiver on the UV-K10 Pro, 150 kHz to 26.1 MHz on the Si4732: S-meter, band names, adjustable bandwidth and tuning down to 10 Hz.',
+    descriptionKey: 'appDescription_hf',
+    author: 'jdenoy',
+    label: 'HF'
+  });
+  assert.deepEqual(catalog.appDetails('PMR446.app'), {
+    id: 'pmr446',
+    category: 'radio',
+    description: 'The 16 analog PMR446 channels: listen, scan and talk, with a CTCSS or DCS code per channel and detection of the received code.',
+    descriptionKey: 'appDescription_pmr446',
+    author: 'jdenoy',
+    label: 'PMR 446'
+  });
+  assert.deepEqual(catalog.appDetails('RFLog.app'), {
+    id: 'rflog',
+    category: 'tools',
+    description: "Browse the radio's RX/TX log: channel or frequency, duration, S-meter peak or TX power and battery voltage, filtered by RX or TX.",
+    descriptionKey: 'appDescription_rflog',
+    author: 'armel',
+    label: 'RF Log'
   });
   assert.deepEqual(catalog.appDetails('QRMap.app'), {
     id: 'qrmap',
@@ -191,6 +299,14 @@ test('targets the stable versioned apps archive on GitHub', () => {
     catalog.contentsURL('archive/apps/v6.0.0'),
     'https://api.github.com/repos/armel/uv-k1-k5v3-firmware-custom/contents/archive/apps/v6.0.0?ref=main'
   );
+});
+
+test('reads the apps of the UV-K10 Pro from its own firmware repository', () => {
+  const url = id => catalog.contentsURL('archive/apps', catalog.catalogSourceFor(id));
+  const k1 = 'https://api.github.com/repos/armel/uv-k1-k5v3-firmware-custom/contents/archive/apps?ref=main';
+  assert.equal(url('k10pro'), 'https://api.github.com/repos/armel/uv-k10pro-firmware-custom/contents/archive/apps?ref=main');
+  assert.equal(url('k1k5v3'), k1);
+  assert.equal(url(undefined), k1);
 });
 
 test('keeps the current app catalog available when the GitHub API is unavailable', () => {
@@ -214,8 +330,52 @@ test('reads the app identity and version from a FAP1 header', () => {
     name: 'Beacon',
     version: '1.4.2',
     codeSize: 3584,
-    assetSize: 384
+    assetSize: 384,
+    flags: 0,
+    hdrVersion: 0,
+    slotKind: 'standard',
+    slotKinds: ['standard']
   });
+  // The K10 app pool counts pages: header, code, assets past 3840 B, log.
+  assert.equal(catalog.appPoolPagesFor({ codeSize: 3584, assetSize: 384, flags: 0 }), 2);
+  assert.equal(catalog.appPoolPagesFor({ codeSize: 9000, assetSize: 9000, flags: 0x1031 }), 1 + 3 + 2 + 3);
+  assert.equal(catalog.appPoolPagesFor({ codeSize: 0 }), null);
+  // POCSAG RX / ACARS RX: 4 KiB of code and a record log of two sectors.
+  // Built for the pool (header version 2, --log-sectors 2): 16 KB, on a radio
+  // with the pool, with fixed slots or not detected yet.
+  const pooledLog = { hdrVersion: 2, codeSize: 4000, assetSize: 900, flags: 0x0021,
+    slotKinds: ['standard'] };
+  assert.equal(catalog.appFlashKib(pooledLog, 0x1000), 16);
+  assert.equal(catalog.appFlashKib(pooledLog, 0), 16);
+  // Built for fixed slots (header version 1, APP_FLAG_BIG_SLOT): the big slot
+  // it prefers, 16 KB, and in the pool the 2 log sectors of its conversion.
+  const fixedLog = { hdrVersion: 1, codeSize: 4000, assetSize: 900, flags: 0x2001,
+    slotKinds: ['super', 'standard'] };
+  assert.equal(catalog.appFlashKib(fixedLog, 0), 16);
+  assert.equal(catalog.appFlashKib(fixedLog, 0x1000), 16);
+  assert.equal(catalog.appPoolPagesAsInstalled(fixedLog, 0x1000), 4);
+  // Without a log: a classic slot, one code page in the pool.
+  const plain = { hdrVersion: 1, codeSize: 4000, assetSize: 900, flags: 0x0001,
+    slotKinds: ['standard'] };
+  assert.equal(catalog.appFlashKib(plain, 0), 8);
+  assert.equal(catalog.appFlashKib(plain, 0x1000), 8);
+  // The size the catalog names an app by: its code, in whole 4 KiB pages,
+  // and its record log apart.
+  assert.equal(catalog.appCodeKib(pooledLog), 4);
+  assert.equal(catalog.appCodeKib({ codeSize: 9000 }), 12);
+  assert.equal(catalog.appCodeKib({ codeSize: 0 }), null);
+  assert.equal(catalog.appLogKib(pooledLog), 8);
+  assert.equal(catalog.appLogKib(fixedLog), 8);
+  assert.equal(catalog.appLogKib(plain), 0);
+  header.writeUInt16LE(0x2001, 18);   // APP_FLAG_BIG_SLOT: a super slot first
+  assert.deepEqual(catalog.parseAppHeader(header).slotKinds, ['super', 'standard']);
+  header.writeUInt32LE(10899, 8);
+  assert.equal(catalog.parseAppHeader(header).slotKind, 'super');
+  assert.deepEqual(catalog.parseAppHeader(header).slotKinds, ['super']);
+  assert.deepEqual(catalog.appSlotKindsFor(4096, 0), ['standard']);
+  assert.deepEqual(catalog.appSlotKindsFor(0, 0x2000), []);
+  assert.equal(catalog.appSlotKindForCodeSize(4096), 'standard');
+  assert.equal(catalog.appSlotKindForCodeSize(4097), 'super');
   assert.equal(catalog.parseAppHeader(Buffer.alloc(64)), null);
 });
 
@@ -240,18 +400,36 @@ test('derives catalog actions from the installed and available versions', () => 
   );
 });
 
+// The order of app versions, shared by the catalog cards, the Installed tab
+// (flash.js appCompareVersions) and the community check (fusion-community
+// tools/check_submission.py compare_versions, tested on the same table).
+const VERSION_ORDER = [
+  ['1.9', '1.10', -1], ['v0.7', '0.7.1', -1], ['1.0', '1.0.0', 0], ['1.0-rc1', '1.0', -1],
+  ['1.0-rc2', '1.0-rc10', -1], ['1.0_beta', '1.0-alpha', 1], ['2.0', '1.9.9', 1], ['1.0', 'release', null]
+];
+
 test('compares app versions numerically and treats a release as newer than its prerelease', () => {
   assert.equal(catalog.compareAppVersions('0.9', '0.10'), -1);
   assert.equal(catalog.compareAppVersions('1.0-rc1', '1.0'), -1);
   assert.equal(catalog.compareAppVersions('1.0', '1.0.0'), 0);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'flash.js'), 'utf8');
+  const start = source.indexOf('function appVersionParts');
+  const context = {};
+  vm.runInNewContext(`${source.slice(start, source.indexOf('\n\nfunction appCatalogKey', start))};
+    this.compare = appCompareVersions;`, context);
+  VERSION_ORDER.forEach(([a, b, expected]) => {
+    assert.equal(catalog.compareAppVersions(a, b), expected, `catalog ${a} ${b}`);
+    const flash = context.compare(a, b);
+    assert.equal(flash === null ? null : Math.sign(flash), expected, `flash.js ${a} ${b}`);
+  });
 });
 
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
   [
-    'acarsrx', 'aisrx', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'beacon', 'beam', 'breakout', 'broadcastfm', 'channelbook',
-    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'epirb406', 'flashmap', 'foxhunt', 'hellmaze', 'minesweeper',
-    'plasma', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
-    'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
+    'acarsrx', 'aircopy', 'aisrx', 'aprs', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'badapple', 'beacon', 'beam', 'breakout', 'broadcastfm', 'broadcastradio', 'channelbook',
+    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'hf', 'minesweeper',
+    'plasma', 'pmr446', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'rflog', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
+    'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
     assert.match(catalog.appIconSVG(id), /<(?:path|circle)/);
   });
@@ -268,7 +446,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['foxhunt', 'geonav', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'beam'].forEach(id => {
+  ['aircopy', 'aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'hf', 'pmr446', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'rflog', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.
@@ -316,11 +494,99 @@ test('lists the community apps of apps.json, never in place of an official one',
     url: 'https://raw.githubusercontent.com/armel/fusion-community/main/apps/skywatch/1.2/SkyWatch.app',
     size: 1500, category: 'tools', description: 'Track satellite passes.', descriptionKey: '', author: 'F4XYZ',
     source: 'https://github.com/f4xyz/skywatch', sha256: 'a'.repeat(64), screen: undefined, community: true,
-    metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236 }
+    metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236, flags: 0, hdrVersion: 1,
+      apiMin: 0, slotKind: 'standard', slotKinds: ['standard'] },
+    variants: sky.variants
   });
+  assert.equal(sky.variants.length, 1);
   // The installed copy of a community app is found by the same id.
   assert.equal(catalog.appCatalogId(sky.name), sky.id);
   assert.equal(catalog.catalogAppState({ version: '1.1' }, sky.metadata), 'update');
   assert.deepEqual(catalog.listCommunityApps({ format: 2, apps: [entry('skywatch')] }), []);
   assert.deepEqual(catalog.listCommunityApps(null), []);
+});
+
+test('gives each radio the community version it takes, a header version 1 one without the app pool', () => {
+  const file = (id, version, name) => `apps/${id}/${version}/${name}.app`;
+  const base = { name: 'Sky Watch', category: 'tools', author: 'F4XYZ', description: 'Track satellite passes.',
+    size: 1500, codeSize: 1200, assetSize: 236, sha256: 'b'.repeat(64) };
+  const [plain, legacy, poolOnly] = catalog.listCommunityApps({ format: 1, apps: [
+    { ...base, id: 'alpha', name: 'Alpha', version: '1.0', file: file('alpha', '1.0', 'Alpha') },
+    { ...base, id: 'beta', name: 'Beta', version: '2.0', file: file('beta', '2.0', 'Beta'), hdr: 2, flags: 0x1021,
+      codeSize: 9000,
+      legacy: { version: '1.4', file: file('beta', '1.4', 'Beta'), size: 1500, codeSize: 1200, assetSize: 236,
+        sha256: 'c'.repeat(64), hdr: 1, flags: 1 } },
+    { ...base, id: 'gamma', name: 'Gamma', version: '1.0', file: file('gamma', '1.0', 'Gamma'), hdr: 2,
+      legacy: { version: '0.9', file: '../evil.app', sha256: 'c'.repeat(64) } }   // a malformed legacy is dropped
+  ] });
+  assert.deepEqual([plain, legacy, poolOnly].map(app => app.variants.length), [1, 2, 1]);
+  // Radio unknown: the newest version of each.
+  assert.equal(catalog.communityAppFor(legacy, null).metadata.version, '2.0');
+  // The app pool: the newest version, whatever its header.
+  const pool = { pool: true };
+  assert.deepEqual([plain, legacy, poolOnly].map(app => catalog.communityAppFor(app, pool).metadata.version),
+    ['1.0', '2.0', '1.0']);
+  assert.equal(catalog.communityAppFor(legacy, pool).metadata.hdrVersion, 2);
+  assert.equal(catalog.appPoolPagesAsInstalled(catalog.communityAppFor(legacy, pool).metadata), 1 + 3 + 2);
+  // Fixed slots: header version 1 only, the kept one for an app gone to version 2.
+  const fixed = { pool: false };
+  assert.equal(catalog.communityAppFor(plain, fixed).url, plain.url);
+  const kept = catalog.communityAppFor(legacy, fixed);
+  assert.deepEqual([kept.metadata.version, kept.metadata.hdrVersion, kept.sha256, kept.name],
+    ['1.4', 1, 'c'.repeat(64), 'Beta.app']);
+  assert.equal(kept.url, 'https://raw.githubusercontent.com/armel/fusion-community/main/apps/beta/1.4/Beta.app');
+  assert.equal(kept.label, 'Beta');
+  assert.equal(catalog.communityAppFor(poolOnly, fixed), null);
+});
+
+test('gives a radio the newest community version its firmware API level runs', () => {
+  // Version 1.0 (header version 1, API 4), then 2.0 (header version 2, API 5).
+  const [app] = catalog.listCommunityApps({ format: 1, apps: [{
+    id: 'delta', name: 'Delta', version: '2.0', file: 'apps/delta/2.0/Delta.app', size: 9000, codeSize: 8000,
+    assetSize: 0, sha256: 'd'.repeat(64), api: 5, hdr: 2, flags: 0x1001, category: 'radio', author: 'F4XYZ',
+    description: 'Something.',
+    legacy: { version: '1.0', file: 'apps/delta/1.0/Delta.app', size: 4000, codeSize: 3900, assetSize: 0,
+      sha256: 'e'.repeat(64), api: 4, hdr: 1, flags: 1 }
+  }] });
+  const version = storage => catalog.communityAppFor(app, storage)?.metadata.version || null;
+  assert.equal(version({ pool: true, apiLevel: 5 }), '2.0');    // UV-K10 Pro
+  assert.equal(version({ pool: true, apiLevel: 4 }), '1.0');    // a pool firmware of API level 4
+  assert.equal(version({ pool: true, apiLevel: 0 }), '2.0');    // level unknown: the radio decides
+  assert.equal(version({ pool: false, apiLevel: 0 }), '1.0');   // fixed slots
+  app.variants.pop();   // without its version 1 app, nothing runs there
+  assert.equal(version({ pool: true, apiLevel: 4 }), null);
+});
+
+test('plans Install all by name, passing over what does not fit', () => {
+  // codeSize 4096 and no assets: a header page and a code page in the pool
+  const small = { hdrVersion: 1, codeSize: 4096, assetSize: 0, flags: 0, slotKinds: ['standard'] };
+  const big = { hdrVersion: 2, codeSize: 12 * 4096, assetSize: 0, flags: 0x1000, slotKinds: [] };
+  const apps = ['tetris', 'Beam', 'APRS', 'Bad Apple', 'FM'].map(label => ({ name: `${label.replace(' ', '')}.app`, label }));
+  const meta = { badapple: big };
+  const metadataFor = app => meta[catalog.appCatalogId(app.name)] || small;
+
+  // pool: 8 free pages; Bad Apple (13) does not fit, the small ones after it do
+  let plan = catalog.planInstallAll(apps, metadataFor, new Set(['fm']),
+    { pool: { freePages: 8, freeSlots: 10, sectorSize: 0x1000 } });
+  assert.deepEqual(plan.install.map(app => app.label), ['APRS', 'Beam', 'tetris']);
+  assert.deepEqual(plan.skipped.map(item => [item.app.label, item.reason]), [['Bad Apple', 'space']]);
+  assert.equal(plan.kib, 24);
+  assert.equal(plan.freeKib, 8);
+
+  // the header pages count too: 2 free slots, then nothing fits
+  plan = catalog.planInstallAll(apps, metadataFor, new Set(),
+    { pool: { freePages: 100, freeSlots: 2, sectorSize: 0x1000 } });
+  assert.deepEqual(plan.install.map(app => app.label), ['APRS', 'Bad Apple']);
+  assert.deepEqual(plan.skipped.map(item => item.app.label), ['Beam', 'FM', 'tetris']);
+
+  // fixed slots: an app built for the pool is passed over, the slots run out
+  plan = catalog.planInstallAll(apps, metadataFor, new Set(), { freeByKind: { standard: 3, super: 0 } });
+  assert.deepEqual(plan.install.map(app => app.label), ['APRS', 'Beam', 'FM']);
+  assert.deepEqual(plan.skipped.map(item => [item.app.label, item.reason]),
+    [['Bad Apple', 'pool'], ['tetris', 'space']]);
+  assert.equal(plan.freeKib, null);
+
+  // an app without a readable header
+  plan = catalog.planInstallAll(apps.slice(0, 1), () => null, new Set(), { freeByKind: { standard: 3 } });
+  assert.deepEqual(plan.skipped.map(item => item.reason), ['unknown']);
 });

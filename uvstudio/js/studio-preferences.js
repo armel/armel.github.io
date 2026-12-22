@@ -39,9 +39,10 @@
 
     /* Hidden developer switch (Konami code, see studio.js): read the firmware
        and app catalogs from the development branch instead of main, to check
-       how a release will look before it is merged. */
+       how a release will look before it is merged. The K1 and K10 firmware
+       repositories name it alike: change it with each major version. */
     const DEV_CATALOG_KEY = "uvstudio.devCatalog";
-    const DEV_CATALOG_BRANCH = "feature_update_v7";
+    const DEV_CATALOG_BRANCH = "feature_update_v8";
 
     function devCatalog() {
         return get(DEV_CATALOG_KEY, "") === "1";

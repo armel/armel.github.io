@@ -264,6 +264,9 @@ function toggleTheme() {
 function updateCanvasSize() {
     canvas.width = WIDTH * (pixelSize - 1);
     canvas.height = HEIGHT * pixelSize;
+    document.documentElement.style.setProperty(
+        '--k5-lcd-aspect', `${canvas.width} / ${canvas.height}`
+    );
     startLcdAnimation();
 }
 
@@ -437,6 +440,7 @@ async function detectViewerFirmwareProfile(session) {
     new DataView(deviceRequest.buffer).setUint32(0, timestamp, true);
 
     let firmwareName;
+    let runtimeRadioProfile = null;
     try {
         const deviceInfo = await sendViewerProfileCommand(
             PROFILE_MSG_DEVICE_INFO_REQUEST,
@@ -445,6 +449,13 @@ async function detectViewerFirmwareProfile(session) {
             session
         );
         firmwareName = parseViewerFirmwareName(deviceInfo);
+        runtimeRadioProfile = window.UVStudioRadioProfiles
+            ?.fromRuntimeDeviceInfo(deviceInfo) || null;
+        if (runtimeRadioProfile) {
+            window.UVStudioRadioProfiles.activate(
+                runtimeRadioProfile, 'viewer-runtime-device-info'
+            );
+        }
     } catch (_) {
         return;
     }
@@ -483,6 +494,7 @@ async function detectViewerFirmwareProfile(session) {
     window.dispatchEvent(new CustomEvent('uvstudio:firmwareprofiledetected', {
         detail: {
             name: firmwareName,
+            radioProfile: runtimeRadioProfile,
             capabilities: { apps, externalFlash }
         }
     }));

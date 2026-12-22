@@ -45,3 +45,28 @@ test('falls back to session memory when storage access is denied', () => {
   assert.equal(preferences.remove('kbdModel'), false);
   assert.equal(preferences.get('kbdModel', 'K1'), 'K1');
 });
+
+test('reads both firmware repositories from the development branch in developer mode', () => {
+  const values = new Map();
+  const preferences = loadPreferences({
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, value); },
+    removeItem(key) { values.delete(key); }
+  });
+  // The branches of the K1 then the K10 sources, in the app and flash catalogs.
+  const branches = () => ['app-catalog.js', 'flash-catalog.js'].flatMap(file => {
+    const context = { UVStudioPreferences: preferences };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), context);
+    const { UVStudioAppCatalog: apps, UVStudioFlashCatalog: flash } = context;
+    return ['k1k5v3', 'k10pro'].map(id =>
+      (apps ? apps.catalogSourceFor(id) : flash.sourceFor(id)).branch);
+  });
+
+  assert.equal(preferences.catalogBranch(), 'main');
+  assert.deepEqual(branches(), Array(4).fill('main'));
+  preferences.setDevCatalog(true);
+  assert.match(preferences.catalogBranch(), /^feature_update_v\d+$/);
+  assert.deepEqual(branches(), Array(4).fill(preferences.catalogBranch()));
+  preferences.setDevCatalog(false);
+  assert.deepEqual(branches(), Array(4).fill('main'));
+});

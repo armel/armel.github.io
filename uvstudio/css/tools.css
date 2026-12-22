@@ -922,6 +922,34 @@ display: none !important;
   color: var(--text-muted);
   font-size: 11px;
 }
+#pane-tools .app-slot-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 9%, var(--surface));
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+/* Installed apps: the columns follow their content, Actions only its buttons;
+   the name keeps a fair share however long a status gets. */
+#pane-tools .apps-table-wrap .app-col-name { width: 26%; }
+#pane-tools .apps-table-wrap .slot-type .app-slot-kind-badge { margin-left: 0; }
+#pane-tools .apps-table-wrap .app-slot-kind-badge {
+  padding: 2px 10px;
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--border));
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: normal;
+}
 #pane-tools .slots-table button.btn {
   display: inline-flex;
   align-items: center;
@@ -1052,6 +1080,12 @@ display: none !important;
   width: auto;
   min-width: 72px;
 }
+/* The K10 app pool lists its apps only and picks their slot itself: its free
+   header pages are hidden rows, its target selector is hidden. */
+#pane-tools .slots-write-row [hidden],
+#pane-tools .apps-table-wrap .slots-table tbody tr[hidden] {
+  display: none;
+}
 #pane-tools .slots-write-row input#slotName {
   flex: 0 1 180px;
   width: 180px;
@@ -1138,19 +1172,46 @@ display: none !important;
 }
 #pane-tools .app-capacity-copy { text-align: right; }
 #pane-tools .app-capacity-track {
+  display: flex;
   width: 170px;
   height: 7px;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in oklab, var(--text-muted) 16%, transparent);
 }
+/* The used space in parts: code, header pages and assets, record logs and,
+   with fixed slots, the room the slots leave unused. */
 #pane-tools .app-capacity-track span {
   display: block;
+  flex: 0 0 auto;
   width: 0;
   height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #3b82f6, #2563eb);
+  background: var(--app-capacity-color);
   transition: width 0.2s ease;
+}
+#pane-tools .app-capacity-code { --app-capacity-color: #2563eb; }
+#pane-tools .app-capacity-overhead { --app-capacity-color: #94a3b8; }
+#pane-tools .app-capacity-log { --app-capacity-color: #f59e0b; }
+#pane-tools .app-capacity-unused { --app-capacity-color: #dbe2ea; }
+#pane-tools .app-capacity-copy .app-capacity-detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  margin-top: 2px;
+}
+#pane-tools .app-capacity-copy .app-capacity-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+#pane-tools .app-capacity-copy .app-capacity-legend::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--app-capacity-color);
 }
 #pane-tools .app-manager-tabs-row {
   display: flex;
@@ -1418,6 +1479,48 @@ display: none !important;
   font-size: 11px;
 }
 #pane-tools .app-catalog-summary strong { color: var(--text-secondary); }
+/* Install all: its progress or last result, then the button, right-aligned
+   before the screenshots toggle. */
+#pane-tools .app-catalog-install-all-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  min-width: 0;
+}
+/* "Installation 29/52 : FM": changes once an app, the figures keeping their
+   width; the app's progress is the bar, of a fixed width, not a percentage
+   whose width would move the line at every step. */
+#pane-tools .app-catalog-install-all-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#pane-tools .app-catalog-install-all-bar {
+  flex: 0 0 56px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+#pane-tools .app-catalog-install-all-bar[hidden] { display: none; }
+#pane-tools .app-catalog-install-all-bar > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #3b82f6);
+  transition: width 0.2s linear;
+}
+#pane-tools .app-catalog-bulk.btn {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+#pane-tools .app-catalog-install-all + .app-catalog-screens-toggle.btn { margin-left: 0; }
 /* Show/hide the card screenshots: a compact list for those who know the apps */
 #pane-tools .app-catalog-screens-toggle.btn {
   flex: 0 0 auto;
@@ -1452,16 +1555,14 @@ display: none !important;
   grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
   gap: 10px;
 }
-/* Every card has the same footprint whatever its state (install, update,
-   up to date): fixed-width action column, one-line title and meta, two-line
-   description. The action column takes the width of the longest action label
-   in the current language. The progress gauge has a fixed spot near the
-   card's bottom edge. */
+/* Every card has the same footprint whatever its state. The title spans the
+   details and action columns; actions only reserve width below it, beside the
+   description and metadata. */
 #pane-tools .app-catalog-card {
   --app-category-color: #64748b;
   position: relative;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 14px;
@@ -1505,8 +1606,14 @@ display: none !important;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#pane-tools .app-catalog-content { min-width: 0; }
+#pane-tools .app-catalog-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  column-gap: 12px;
+}
 #pane-tools .app-catalog-title {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -1515,24 +1622,34 @@ display: none !important;
   margin-bottom: 4px;
 }
 #pane-tools .app-catalog-title strong {
+  flex: 1 1 auto;
   overflow: hidden;
   min-width: 0;
   font-size: 13.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#pane-tools .app-catalog-badges {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+}
 #pane-tools .app-catalog-tag {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: 0 0 auto;
   padding: 2px 6px;
   border: 1px solid color-mix(in oklab, var(--app-category-color) 22%, var(--border));
   border-radius: 5px;
   color: color-mix(in oklab, var(--app-category-color) 78%, var(--text));
   background: color-mix(in oklab, var(--app-category-color) 12%, var(--surface));
   font-size: 9px;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+#pane-tools .app-catalog-size-tag {
+  --app-category-color: var(--accent);
+}
+#pane-tools .app-catalog-log-tag {
+  --app-category-color: #f59e0b;
 }
 #pane-tools .app-catalog-status {
   flex: 0 0 auto;
@@ -1543,6 +1660,9 @@ display: none !important;
   background: color-mix(in oklab, #16a34a 8%, var(--surface));
   font-size: 9px;
   font-weight: 700;
+  letter-spacing: normal;
+  line-height: normal;
+  white-space: nowrap;
 }
 /* Community apps: shared by their authors, not reviewed by F4HWN. The
    Community tab says so in its banner, the Installed list with a badge. */
@@ -1644,6 +1764,9 @@ display: none !important;
 }
 #pane-tools .app-catalog-meta a.app-catalog-author:hover { color: var(--accent); text-decoration: underline; }
 #pane-tools .app-catalog-actions {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  align-self: center;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1712,7 +1835,7 @@ display: none !important;
   display: block;
   width: 100%;
   max-width: 384px;
-  aspect-ratio: 12 / 7;
+  aspect-ratio: var(--k5-lcd-aspect, 12 / 7);
 }
 #pane-tools .app-catalog-screen.is-empty .app-catalog-screen-pixels {
   display: grid;
@@ -1916,8 +2039,8 @@ display: none !important;
   #pane-tools .app-submit-fields { grid-template-columns: 1fr; }
   #pane-tools .app-submit-send-row { display: grid; grid-auto-rows: 1fr; width: 100%; }
   #pane-tools .app-submit-send-row button { width: 100%; min-width: 0; }
-  #pane-tools .app-catalog-card { grid-template-columns: 38px minmax(0, 1fr); }
-  #pane-tools .app-catalog-actions { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; width: auto; }
+  #pane-tools .app-catalog-content { grid-template-columns: 1fr; }
+  #pane-tools .app-catalog-actions { grid-column: 1; grid-row: auto; flex-direction: row; justify-content: flex-end; width: auto; margin-top: 8px; }
   #pane-tools .app-catalog-card .app-catalog-action { flex: 0 0 auto; width: auto; }
   #pane-tools .app-catalog-action-sizer { display: none; }
 
@@ -1952,6 +2075,17 @@ display: none !important;
   }
   #pane-tools .slots-table .slot-idx { grid-area: idx; align-items: flex-start; color: var(--accent); font-weight: 700; }
   #pane-tools .slots-table .slot-name { grid-area: name; color: var(--text); font-weight: 700; }
+  /* The type closes the actions' line, under the size. */
+  #pane-tools .apps-table-wrap .slots-table tbody tr {
+    grid-template-columns: 36px minmax(0, 1fr) fit-content(55%);
+    grid-template-areas:
+      "idx name state"
+      "idx version size"
+      "idx actions type";
+  }
+  #pane-tools .apps-table-wrap .slots-table .slot-type { grid-area: type; justify-content: flex-end; }
+  #pane-tools .apps-table-wrap .slot-state { max-width: 100%; white-space: normal; }
+  #pane-tools .apps-table-wrap .slot-type:empty { display: none; }
   #pane-tools .slots-table .slot-version { grid-area: version; color: var(--text-secondary); }
   #pane-tools .slots-table .slot-size { grid-area: size; align-items: flex-end; justify-content: center; flex-direction: column; color: var(--text-muted); font-size: 11px; }
   #pane-tools .slots-table td:has(.slot-state) { grid-area: state; justify-content: flex-end; }
@@ -1960,6 +2094,7 @@ display: none !important;
   #pane-tools .slots-table .slot-actions:not(:has(button:not([hidden]))) { display: none; }
   #pane-tools .apps-table-wrap .slots-table tbody tr.app-slot-pending,
   #pane-tools .apps-table-wrap .slots-table tbody tr.app-slot-empty { display: none; }
+  #pane-tools .apps-table-wrap .slots-table tbody tr[hidden] { display: none; }
 }
 /* The Community shortcuts take the line under the search on a phone, side
    by side when both labels fit, else one under the other. */

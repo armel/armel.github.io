@@ -1,0 +1,192 @@
+<div id="gpsmap-zoom-scenarios">
+  <style>
+    #gpsmap-zoom-scenarios {
+      display: grid;
+      gap: calc(var(--font-size-base) * 1.15);
+      color: var(--foreground);
+    }
+    #gpsmap-zoom-scenarios .scenario-head {
+      display: grid;
+      gap: calc(var(--font-size-base) * 0.35);
+      padding-right: 96px;
+    }
+    #gpsmap-zoom-scenarios .scenario-panel {
+      display: grid;
+      gap: calc(var(--font-size-base) * 0.85);
+      margin-top: calc(var(--font-size-base) * 0.8);
+    }
+    #gpsmap-zoom-scenarios .scenario-panel[hidden] { display: none !important; }
+    #gpsmap-zoom-scenarios .scenario-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: calc(var(--font-size-base) * 0.7);
+    }
+    #gpsmap-zoom-scenarios .summary-value {
+      display: block;
+      margin-top: calc(var(--font-size-base) * 0.2);
+      font-weight: 500;
+    }
+    #gpsmap-zoom-scenarios .zoom-list {
+      display: grid;
+      gap: calc(var(--font-size-base) * 0.55);
+    }
+    #gpsmap-zoom-scenarios .zoom-row {
+      display: grid;
+      grid-template-columns: 58px minmax(120px, 1fr) minmax(225px, 1.25fr);
+      align-items: center;
+      gap: calc(var(--font-size-base) * 0.7);
+    }
+    #gpsmap-zoom-scenarios .zoom-level {
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    #gpsmap-zoom-scenarios .zoom-measure {
+      display: grid;
+      gap: calc(var(--font-size-base) * 0.2);
+    }
+    #gpsmap-zoom-scenarios .zoom-track {
+      height: calc(var(--font-size-base) * 0.55);
+      overflow: hidden;
+      background: color-mix(in srgb, var(--muted) 86%, transparent);
+    }
+    #gpsmap-zoom-scenarios .zoom-bar {
+      height: 100%;
+      min-width: 4px;
+      background: var(--viz-series-1);
+    }
+    #gpsmap-zoom-scenarios .zoom-role {
+      display: grid;
+      grid-template-columns: minmax(78px, auto) 1fr;
+      align-items: center;
+      gap: calc(var(--font-size-base) * 0.55);
+    }
+    #gpsmap-zoom-scenarios .scenario-decision {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    #gpsmap-zoom-scenarios .flash-meter {
+      display: grid;
+      gap: calc(var(--font-size-base) * 0.3);
+    }
+    #gpsmap-zoom-scenarios .verdicts {
+      display: grid;
+      gap: calc(var(--font-size-base) * 0.45);
+    }
+    #gpsmap-zoom-scenarios .anti-pattern {
+      color: var(--destructive);
+      font-weight: 500;
+    }
+    @media (max-width: 700px) {
+      #gpsmap-zoom-scenarios .scenario-head { padding-right: 0; }
+      #gpsmap-zoom-scenarios .scenario-summary { grid-template-columns: 1fr; }
+      #gpsmap-zoom-scenarios .zoom-row {
+        grid-template-columns: 50px 1fr;
+      }
+      #gpsmap-zoom-scenarios .zoom-role {
+        grid-column: 1 / -1;
+        grid-template-columns: minmax(78px, auto) 1fr;
+        padding-left: 50px;
+      }
+    }
+  </style>
+
+  <div class="scenario-head">
+    <h1>Une pyramide utile, pas une Flash remplie à tout prix</h1>
+    <p class="text-muted">Base de comparaison : zone demandée de 4 × 4 km, profil fidèle. La barre représente la largeur visible sur un écran 128 × 64.</p>
+  </div>
+
+  <div class="nav nav-pills" role="tablist" aria-label="Scénarios de niveaux de zoom">
+    <button class="nav-link active" id="local-tab" role="tab" aria-controls="local-panel" aria-selected="true" type="button">Local 4 km</button>
+    <button class="nav-link" id="walk-tab" role="tab" aria-controls="walk-panel" aria-selected="false" type="button">Piéton précis</button>
+    <button class="nav-link" id="fast-tab" role="tab" aria-controls="fast-panel" aria-selected="false" type="button">Essentiel rapide</button>
+    <button class="nav-link" id="rural-tab" role="tab" aria-controls="rural-panel" aria-selected="false" type="button">Rural régional</button>
+  </div>
+
+  <section id="local-panel" class="scenario-panel" role="tabpanel" aria-labelledby="local-tab">
+    <div class="scenario-summary">
+      <div class="card"><span class="text-muted">Niveaux</span><span class="summary-value tabular-nums">2 · 5 · 10 · 20 · 50 m</span></div>
+      <div class="card"><span class="text-muted">Flash estimée</span><span class="summary-value tabular-nums">30,0 % · 975 dalles</span></div>
+      <div class="card"><span class="text-muted">Étendue</span><span class="summary-value">Automatique · niveau le plus fin</span></div>
+    </div>
+    <div class="flash-meter">
+      <div class="progress" role="progressbar" aria-label="Flash utilisée par le scénario local" aria-valuenow="30" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:30%"></div></div>
+    </div>
+    <div class="zoom-list" aria-label="Rôle des niveaux du scénario local">
+      <div class="zoom-row"><span class="zoom-level tabular-nums">2 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:4%"></span></span><span class="text-small text-muted">écran 256 × 128 m · stocké 4,10 × 4,10 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Détail universel</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">5 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:10%"></span></span><span class="text-small text-muted">écran 640 × 320 m · stocké 8,32 × 8,32 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Quartier et transition</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">10 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:20%"></span></span><span class="text-small text-muted">écran 1,28 × 0,64 km · stocké 8,96 × 8,32 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Orientation locale</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">20 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:40%"></span></span><span class="text-small text-muted">écran 2,56 × 1,28 km · stocké 10,24 × 8,96 km</span></span><span class="zoom-role"><span class="viz-badge">Utile</span><span>Contexte sans perdre les axes</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">50 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:100%"></span></span><span class="text-small text-muted">écran 6,40 × 3,20 km · stocké 12,80 × 9,60 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Vue d’ensemble des 4 km</span></span></div>
+    </div>
+    <p class="scenario-decision">Préconisation par défaut pour Paris et les zones mixtes.</p>
+  </section>
+
+  <section id="walk-panel" class="scenario-panel" role="tabpanel" aria-labelledby="walk-tab" hidden>
+    <div class="scenario-summary">
+      <div class="card"><span class="text-muted">Niveaux</span><span class="summary-value tabular-nums">2 · 5 · 10 · 50 m</span></div>
+      <div class="card"><span class="text-muted">Flash estimée</span><span class="summary-value tabular-nums">16,9 % · 633 dalles</span></div>
+      <div class="card"><span class="text-muted">Étendue</span><span class="summary-value">Automatique · niveau le plus fin</span></div>
+    </div>
+    <div class="progress" role="progressbar" aria-label="Flash utilisée par le scénario piéton" aria-valuenow="16.9" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:16.9%"></div></div>
+    <div class="zoom-list" aria-label="Rôle des niveaux du scénario piéton">
+      <div class="zoom-row"><span class="zoom-level tabular-nums">2 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:4%"></span></span><span class="text-small text-muted">écran 256 × 128 m · stocké 4,10 × 4,10 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Détail piéton lisible</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">5 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:10%"></span></span><span class="text-small text-muted">écran 640 × 320 m · stocké 4,48 × 4,16 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Sortie du détail fin</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">10 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:20%"></span></span><span class="text-small text-muted">écran 1,28 × 0,64 km · stocké 5,12 × 4,48 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Orientation locale</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">50 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:100%"></span></span><span class="text-small text-muted">écran 6,40 × 3,20 km · stocké 6,40 × 6,40 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Vue générale</span></span></div>
+    </div>
+    <p class="scenario-decision">Le niveau 2 m reste le choix conseillé pour la marche ; 1 m est disponible en option lorsque le détail local maximal est réellement utile.</p>
+  </section>
+
+  <section id="fast-panel" class="scenario-panel" role="tabpanel" aria-labelledby="fast-tab" hidden>
+    <div class="scenario-summary">
+      <div class="card"><span class="text-muted">Niveaux</span><span class="summary-value tabular-nums">2 · 10 · 50 m</span></div>
+      <div class="card"><span class="text-muted">Flash estimée</span><span class="summary-value tabular-nums">19,4 % · 542 dalles</span></div>
+      <div class="card"><span class="text-muted">Étendue</span><span class="summary-value">Automatique · niveau le plus fin</span></div>
+    </div>
+    <div class="progress" role="progressbar" aria-label="Flash utilisée par le scénario rapide" aria-valuenow="19.4" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:19.4%"></div></div>
+    <div class="zoom-list" aria-label="Rôle des niveaux du scénario rapide">
+      <div class="zoom-row"><span class="zoom-level tabular-nums">2 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:4%"></span></span><span class="text-small text-muted">écran 256 × 128 m · stocké 4,10 × 4,10 km</span></span><span class="zoom-role"><span class="viz-badge">Détail</span><span>Navigation précise</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">10 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:20%"></span></span><span class="text-small text-muted">écran 1,28 × 0,64 km · stocké 5,12 × 4,48 km</span></span><span class="zoom-role"><span class="viz-badge">Milieu</span><span>Orientation</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">50 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:100%"></span></span><span class="text-small text-muted">écran 6,40 × 3,20 km · stocké 6,40 × 6,40 km</span></span><span class="zoom-role"><span class="viz-badge">Ensemble</span><span>Zone complète</span></span></div>
+    </div>
+    <p class="scenario-decision">Meilleur compromis si le temps de préparation compte davantage que les transitions de zoom.</p>
+  </section>
+
+  <section id="rural-panel" class="scenario-panel" role="tabpanel" aria-labelledby="rural-tab" hidden>
+    <div class="scenario-summary">
+      <div class="card"><span class="text-muted">Niveaux</span><span class="summary-value tabular-nums">10 · 20 · 50 · 100 · 250 m</span></div>
+      <div class="card"><span class="text-muted">Flash estimée</span><span class="summary-value tabular-nums">3,1 % · 88 dalles</span></div>
+      <div class="card"><span class="text-muted">Étendue</span><span class="summary-value">Automatique · niveau le plus fin</span></div>
+    </div>
+    <div class="progress" role="progressbar" aria-label="Flash utilisée par le scénario rural" aria-valuenow="3.1" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:3.1%"></div></div>
+    <div class="zoom-list" aria-label="Rôle des niveaux du scénario rural">
+      <div class="zoom-row"><span class="zoom-level tabular-nums">10 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:4%"></span></span><span class="text-small text-muted">écran 1,28 × 0,64 km · stocké 5,12 × 4,48 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Détail routier</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">20 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:8%"></span></span><span class="text-small text-muted">écran 2,56 × 1,28 km · stocké 10,24 × 8,96 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Réseau local</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">50 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:20%"></span></span><span class="text-small text-muted">écran 6,40 × 3,20 km · stocké 25,60 × 19,20 km</span></span><span class="zoom-role"><span class="viz-badge">Garder</span><span>Axes départementaux</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">100 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:40%"></span></span><span class="text-small text-muted">écran 12,80 × 6,40 km · stocké 25,60 × 19,20 km</span></span><span class="zoom-role"><span class="viz-badge">Rural</span><span>Bourgs et grands axes</span></span></div>
+      <div class="zoom-row"><span class="zoom-level tabular-nums">250 m</span><span class="zoom-measure"><span class="zoom-track"><span class="zoom-bar" style="display:block;width:100%"></span></span><span class="text-small text-muted">écran 32 × 16 km · stocké 32 × 32 km</span></span><span class="zoom-role"><span class="viz-badge">Régional</span><span>Orientation entre communes</span></span></div>
+    </div>
+    <p class="scenario-decision">100 et 250 m sont utiles ici, mais n’apportent presque rien sur un carré urbain de 4 km.</p>
+  </section>
+
+  <hr>
+  <div class="verdicts">
+    <h2>Verdict par niveau</h2>
+    <div class="table-responsive">
+      <table class="table table-sm">
+        <thead><tr><th>Niveau</th><th>Sur 4 km urbains</th><th>Quand le conserver</th></tr></thead>
+        <tbody>
+          <tr><td class="text-nowrap tabular-nums">2 m</td><td>Essentiel</td><td>Toujours</td></tr>
+          <tr><td class="text-nowrap tabular-nums">5 m</td><td>Très utile</td><td>Transition de quartier</td></tr>
+          <tr><td class="text-nowrap tabular-nums">10 m</td><td>Utile</td><td>Orientation locale</td></tr>
+          <tr><td class="text-nowrap tabular-nums">20 m</td><td>Utile mais supprimable</td><td>Zooms progressifs</td></tr>
+          <tr><td class="text-nowrap tabular-nums">50 m</td><td>Essentiel</td><td>Vue globale des 4 km</td></tr>
+          <tr><td class="text-nowrap tabular-nums">100 m</td><td>Redondant</td><td>Rural ou couverture &gt; 10 km</td></tr>
+          <tr><td class="text-nowrap tabular-nums">250 m</td><td>Sans intérêt</td><td>Orientation régionale seulement</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="anti-pattern">À éviter : « étendue complète + maximiser la Flash ». La demande de 4 km devient actuellement 29,44 km au niveau détaillé et jusqu’à 736 km à 250 m, avec 5 290 dalles. Le volume augmente, pas l’utilité.</p>
+</div>

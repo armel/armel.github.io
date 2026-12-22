@@ -7,6 +7,10 @@
 
     // Cloudflare Worker endpoint (GET = read total, POST = +1 on success).
     const ENDPOINT = "https://uvstudio-counter.armel-fauveau.workers.dev";
+    // A file:// page has the opaque `null` origin, which the production
+    // Worker intentionally does not allow. Keep local development quiet: the
+    // counter is optional and must never obscure serial diagnostics.
+    const CAN_REACH_ENDPOINT = location.protocol === "http:" || location.protocol === "https:";
 
     const pill = document.getElementById("flashCounter");
     const valueEl = document.getElementById("flashCounterValue");
@@ -44,6 +48,7 @@
     }
 
     function refresh() {
+        if (!CAN_REACH_ENDPOINT) return;
         fetch(ENDPOINT, { method: "GET" })
             .then(r => (r.ok ? r.json() : null))
             .then(apply)
@@ -51,6 +56,7 @@
     }
 
     function increment() {
+        if (!CAN_REACH_ENDPOINT) return;
         fetch(ENDPOINT, { method: "POST" })
             .then(r => (r.ok ? r.json() : null))
             .then(apply)
@@ -69,9 +75,11 @@
 
     // Auto-refresh so flashes from other users worldwide appear without a
     // reload. Poll only while the tab is visible, and refresh on focus.
-    const POLL_MS = 120000;
-    setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
-    document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) refresh();
-    });
+    if (CAN_REACH_ENDPOINT) {
+        const POLL_MS = 120000;
+        setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) refresh();
+        });
+    }
 })();
