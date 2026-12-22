@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Présentation animée des apps overlay du firmware F4HWN : pool de pages, slots, racine et feuilles, journal. Animated explainer of the F4HWN overlay apps.">
+  <title>Les apps overlay F4HWN</title>
+  <link rel="icon" href="../favicon-32x32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#1" data-t="brand"></a>
+    <div class="lang" role="group" aria-label="Langue / Language">
+      <button type="button" data-lang="fr" lang="fr">FR</button>
+      <button type="button" data-lang="en" lang="en">EN</button>
+    </div>
+  </header>
+
+  <main id="deck">
+
+    <section class="scene cover" id="scene-1">
+      <div class="copy">
+        <h1 tabindex="-1" data-t="s1.title"></h1>
+        <p class="lead" data-t="s1.lead"></p>
+        <button type="button" class="go" id="start" data-t="s1.start"></button>
+        <p class="hint" data-t="s1.hint"></p>
+      </div>
+      <div class="stage">
+        <div class="hero">
+          <div class="cabinet" id="hero-cabinet" aria-hidden="true"></div>
+          <div class="radio big">
+            <canvas class="lcd" id="hero-lcd" role="img"></canvas>
+            <div class="slotdesk" id="hero-desk"><span data-t="desk"></span></div>
+          </div>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p></div>
+      </div>
+    </section>
+
+    <section class="scene" id="scene-2" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s2.title"></h2>
+        <p data-t="s2.p1"></p>
+        <p data-t="s2.p2"></p>
+        <p class="note" data-t="s2.note"></p>
+      </div>
+      <div class="stage">
+        <div class="scale">
+          <div class="scale-flash">
+            <h3 data-t="s2.flash"></h3>
+            <div class="pages" id="scale-pages" aria-hidden="true"></div>
+          </div>
+          <div class="scale-ram">
+            <h3 data-t="s2.ram"></h3>
+            <div class="ramrow">
+              <div class="pages one" aria-hidden="true"><i class="t-code" id="scale-one"></i></div>
+              <p data-t="s2.same"></p>
+            </div>
+            <div class="rambar" id="rambar">
+              <span data-t="s2.fw"></span><b data-t="s2.app"></b>
+            </div>
+          </div>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p><button type="button" class="replay" data-t="replay"></button></div>
+      </div>
+    </section>
+
+    <section class="scene" id="scene-3" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s3.title"></h2>
+        <p data-t="s3.p1"></p>
+        <p data-t="s3.p2"></p>
+        <p class="note" data-t="s3.note"></p>
+      </div>
+      <div class="stage">
+        <div class="launch">
+          <div class="shelf" id="launch-shelf"></div>
+          <div class="deskwrap">
+            <h3 data-t="desk"></h3>
+            <div class="desk" id="launch-desk"></div>
+          </div>
+          <div class="radio">
+            <canvas class="lcd" id="launch-lcd" role="img"></canvas>
+            <div class="keys"><button type="button" id="launch-exit">EXIT</button></div>
+          </div>
+          <ol class="checks" id="launch-checks"></ol>
+          <label class="switch"><input type="checkbox" id="corrupt"><span data-t="s3.corrupt"></span></label>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p><button type="button" class="replay" data-t="replay"></button></div>
+      </div>
+    </section>
+
+    <section class="scene" id="scene-4" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s4.title"></h2>
+        <p data-t="s4.p1"></p>
+        <p data-t="s4.p2"></p>
+        <ul class="key">
+          <li class="t-head" data-t="k.head"></li>
+          <li class="t-code" data-t="k.code"></li>
+          <li class="t-img" data-t="k.img"></li>
+          <li class="t-log" data-t="k.log"></li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="pool">
+          <div class="poolapps" id="pool-apps"></div>
+          <div class="pages" id="pool-pages" aria-hidden="true"></div>
+          <p class="poolfree" id="pool-free"></p>
+          <div class="plan">
+            <h3 id="plan-title"></h3>
+            <ol id="plan"></ol>
+          </div>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p><button type="button" class="replay" data-t="replay"></button></div>
+      </div>
+    </section>
+
+    <section class="scene" id="scene-5" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s5.title"></h2>
+        <p data-t="s5.p1"></p>
+        <p data-t="s5.p2"></p>
+        <p class="note" data-t="s5.note"></p>
+      </div>
+      <div class="stage">
+        <div class="cut" id="cut">
+          <div class="towerwrap"><h3 data-t="s5.app"></h3><div class="tower" id="tower"></div></div>
+          <div class="cutdesk"><h3 data-t="s5.desk"></h3><div class="desk" id="cut-desk"></div>
+            <button type="button" class="act" id="cut-btn"></button></div>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p><button type="button" class="replay" data-t="replay"></button></div>
+      </div>
+    </section>
+
+    <section class="scene" id="scene-6" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s6.title"></h2>
+        <p data-t="s6.p1"></p>
+        <p data-t="s6.p2"></p>
+        <p class="note" data-t="s6.note"></p>
+      </div>
+      <div class="stage">
+        <div class="turn">
+          <div class="leaves"><h3 data-t="s6.shelf"></h3><ul id="leaves"></ul></div>
+          <div class="deskwrap"><h3 data-t="desk"></h3><div class="desk tall" id="turn-desk"></div></div>
+          <div class="radio">
+            <canvas class="lcd" id="turn-lcd" role="img"></canvas>
+            <div class="keys" id="turn-keys"></div>
+            <p class="count" id="turn-count"></p>
+          </div>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p><button type="button" class="replay" data-t="replay"></button></div>
+      </div>
+    </section>
+
+    <section class="scene" id="scene-7" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s7.title"></h2>
+        <p data-t="s7.p1"></p>
+        <p data-t="s7.p2"></p>
+        <p class="note" data-t="s7.note"></p>
+      </div>
+      <div class="stage">
+        <div class="logview">
+          <div class="queue"><h3 data-t="s7.queue"></h3><div id="queue"></div></div>
+          <div class="sectors" id="sectors"></div>
+          <div class="reader"><h3 data-t="s7.reader"></h3><ol id="reader"></ol></div>
+          <div class="acts">
+            <button type="button" class="act" id="log-rx" data-t="s7.rx"></button>
+            <button type="button" class="act" id="log-cut" data-t="s7.cut"></button>
+          </div>
+        </div>
+        <div class="saybar"><p class="say" aria-live="polite"></p><button type="button" class="replay" data-t="replay"></button></div>
+      </div>
+    </section>
+
+    <section class="scene recap" id="scene-8" hidden>
+      <div class="copy">
+        <h2 tabindex="-1" data-t="s8.title"></h2>
+        <p data-t="s8.p1"></p>
+        <dl class="figures" id="figures"></dl>
+        <p class="links"><a href="../flash-map/" data-t="s8.map"></a><a href="../uvstudio/" data-t="s8.studio"></a></p>
+      </div>
+      <div class="stage">
+        <div class="whole">
+          <h3 data-t="s8.words"></h3>
+          <dl class="words" id="words"></dl>
+          <p class="trust" data-t="s8.trust"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="nav" aria-label="Scènes / Scenes">
+    <button type="button" id="prev"><span data-t="prev"></span></button>
+    <ol id="chapters"></ol>
+    <button type="button" id="next"><span data-t="next"></span></button>
+  </nav>
+
+  <script src="screens.js"></script>
+  <script src="strings.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>
