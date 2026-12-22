@@ -1201,26 +1201,27 @@ test('adapts tool badges to the connected firmware generation', () => {
   assert.equal(context.factoryResetNavigationTag.hidden, true);
 
   // GPS Map needs a UV-K10 Pro. The K1 / K5 V3 report no model.
-  // Without a radio, or with a firmware whose version is not recognized, it
-  // stays available.
+  // Without a radio, or before it is probed, the page waits for one.
   const k10 = { id: 'k10pro' };
   const gpsMap = (name, connected, profile) => {
     context.applyPolicy(name, connected, profile);
     context.applyCapabilities(connected ? { apps: true, externalFlash: true } : null);
     const { dataset, 'data-i18n-title': title } = context.gpsMapNavigationItem;
     assert.equal(context.gpsMapNavigationTag.hidden, false);
-    return [dataset.capabilityDisabled, context.gpsMapNavigationTag['data-i18n'], title];
+    return [dataset.capabilityKnown, dataset.capabilityDisabled,
+      context.gpsMapNavigationTag['data-i18n'], title];
   };
-  const available = [undefined, 'gps_map_poc', undefined];
-  for (const name of ['F4HWN v8.0.0', 'F4HWN v10.0.0', 'unknown', ''])
+  const available = ['true', undefined, 'gps_map_poc', undefined];
+  const waiting = ['false', undefined, 'gps_map_poc', undefined];
+  for (const name of ['F4HWN v8.0.0', 'F4HWN v10.0.0'])
     assert.deepEqual(gpsMap(name, true, k10), available, name);
-  for (const name of ['F4HWN v50', 'F4HWN v6.3.0', 'F4HWN v7.0.0', 'F4HWN v8.0.0'])
+  for (const name of ['F4HWN v50', 'F4HWN v6.3.0', 'F4HWN v7.0.0', 'F4HWN v8.0.0', 'unknown'])
     for (const profile of [null, { id: 'k1k5v3' }])
       assert.deepEqual(gpsMap(name, true, profile),
-        ['true', 'studio_nav_k10_required', 'gps_map_install_k10_only'], name);
-  assert.deepEqual(gpsMap('unknown', true, null), available);
+        ['true', 'true', 'studio_nav_k10_required', 'gps_map_install_k10_only'], name);
   gpsMap('F4HWN v8.0.0', true, null);
-  assert.deepEqual(gpsMap('', false), available);
+  assert.deepEqual(gpsMap('', false), waiting);
+  assert.match(studioSource, /editionSensitiveRoutes = new Set\(\["apps", "external-flash", "gps-map", "factory-reset"\]\)/);
 
   assert.match(flashSource, /await requestDeviceInfo\(\{ timeoutMs: 1500 \}\)/);
   assert.match(flashSource, /const name = logDeviceInfo\(resp\.data\);[\s\S]*fromRuntimeDeviceInfo\(resp\.data\)[\s\S]*applyFirmwareNavigationPolicy\(name, undefined, runtimeProfile\)/);
@@ -1285,7 +1286,7 @@ test('keeps edition-mismatched navigation disabled across serial state changes',
     items: [unavailable, current, other],
     currentItem: current,
     lastSerialSnapshot: { state: 'disconnected', operation: null },
-    editionSensitiveRoutes: new Set(['apps', 'external-flash', 'factory-reset']),
+    editionSensitiveRoutes: new Set(['apps', 'external-flash', 'gps-map', 'factory-reset']),
     renderEditionContentState() {}
   };
   vm.runInNewContext(
@@ -1355,7 +1356,7 @@ test('replaces stale edition-sensitive content with an inline connection state',
     currentItem,
     operationItem: null,
     lastSerialSnapshot: { state: 'connected' },
-    editionSensitiveRoutes: new Set(['apps', 'external-flash', 'factory-reset']),
+    editionSensitiveRoutes: new Set(['apps', 'external-flash', 'gps-map', 'factory-reset']),
     activateToolAction() {},
     translate(key) { return key; }
   };

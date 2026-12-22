@@ -33,7 +33,7 @@
     const version = window.UVSTUDIO_VERSION || "dev";
     const serialController = window.UVStudioSerial;
     const preferences = window.UVStudioPreferences;
-    const editionSensitiveRoutes = new Set(["apps", "external-flash", "factory-reset"]);
+    const editionSensitiveRoutes = new Set(["apps", "external-flash", "gps-map", "factory-reset"]);
     let currentItem = null;
     let communitySubnavExpanded = false;
     // The page an operation runs on stays on screen through it, whatever the

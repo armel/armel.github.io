@@ -412,11 +412,11 @@ function firmwareMajorVersion(deviceInfoName) {
 }
 
 // The GPS Map app is for the UV-K10 Pro only. F4HWN on the K10 always reports
-// its model, on the UV-K1 / UV-K5 V3 never. The page also works without a
-// radio: only a connected firmware we recognize makes it unavailable.
-function radioLacksGpsMap() {
-  return firmwareNavigationConnected && connectedRadioProfileId !== 'k10pro' &&
-    firmwareMajorVersion(connectedFirmwareName) > 0;
+// its model, on the UV-K1 / UV-K5 V3 never. Undefined until a radio is probed:
+// the page then waits for one, like the other sections of this kind.
+function radioSupportsGpsMap() {
+  return firmwareNavigationConnected && navigationCapabilities
+    ? connectedRadioProfileId === 'k10pro' : undefined;
 }
 
 function updateNavigationTag(element, key, hidden) {
@@ -428,7 +428,7 @@ function updateNavigationTag(element, key, hidden) {
 
 function renderFirmwareNavigationTags() {
   updateNavigationTag(gpsMapNavigationTag,
-    radioLacksGpsMap() ? 'studio_nav_k10_required' : 'gps_map_poc', false);
+    radioSupportsGpsMap() === false ? 'studio_nav_k10_required' : 'gps_map_poc', false);
   if (!firmwareNavigationConnected) {
     updateNavigationTag(appsNavigationTag, 'studio_nav_fusion_only', true);
     updateNavigationTag(externalFlashNavigationTag, 'studio_nav_fusion_only', true);
@@ -514,8 +514,7 @@ function applyNavigationCapabilities(capabilities) {
   updateNavigationCapability(appsNavigationItem, resolvedCapabilities?.apps);
   updateNavigationCapability(externalFlashNavigationItem, resolvedCapabilities?.externalFlash);
   updateNavigationCapability(factoryResetNavigationItem, resolvedCapabilities?.externalFlash);
-  updateNavigationCapability(gpsMapNavigationItem,
-    radioLacksGpsMap() ? false : undefined, 'gps_map_install_k10_only');
+  updateNavigationCapability(gpsMapNavigationItem, radioSupportsGpsMap(), 'gps_map_install_k10_only');
   renderFirmwareNavigationTags();
   window.dispatchEvent(new CustomEvent('uvstudio:navigationcapabilitieschange'));
 }
