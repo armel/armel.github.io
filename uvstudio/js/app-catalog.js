@@ -1,5 +1,5 @@
 // Overlay-app catalog: discovers versioned .app archives from
-// archive/apps/v<firmware-version>/ on the main firmware repository.
+// archive/apps/v<firmware-version>/ on the connected radio's firmware repository.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -22,8 +22,19 @@
     ? globalThis.UVStudioPreferences.catalogBranch()
     : 'main';
   const APPS_PATH = 'archive/apps';
-  const API_ROOT = `https://api.github.com/repos/${REPO}/contents`;
+  // Each radio reads the official apps of its own firmware repository; the
+  // K1's until a radio is detected. The development branch is the K1's: the
+  // K10 repository is always read from main.
+  const K1_SOURCE = Object.freeze({ repo: REPO, branch: BRANCH });
+  const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: 'main' });
+
+  function catalogSourceFor(profileId) {
+    return profileId === 'k10pro' ? K10_SOURCE : K1_SOURCE;
+  }
+
   const RAW_ROOT = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
+  // Embedded listing of the K1 repository, shown to every radio when its live
+  // catalog cannot be read.
   const FALLBACK_VERSION = {
     version: '7.0.0',
     directory: 'v7.0.0',
@@ -125,30 +136,28 @@
   };
   // Each app's manual: a page of the firmware Wiki, or the author's own README
   // for the apps the Wiki does not cover yet. An app without one gets no link.
-  const WIKI_ROOT = `https://github.com/${REPO}/wiki`;
   const APP_MANUALS = {
     acarsrx: 'App-ACARS-RX', afscope: 'App-AF-Scope', afspectro: 'App-AF-Spectro', aircopy: 'AirCopy', aisrx: 'App-AIS-RX',
-    aprsdigi: 'App-APRS-DIGI', aprsedit: 'App-APRS-Edit', aprsrx: 'App-APRS-RX', aprstx: 'App-APRS-TX',
-    atisdscrx: 'App-ATIS-DSC-RX', atisrx: 'App-ATIS-RX', beacon: 'Beacon', beam: 'App-Beam',
-    breakout: 'App-Breakout', broadcastfm: 'FM-broadcast-radio-receiver', cwdecode: 'App-CW-Decode',
-    cwkeyer: 'App-CW-Keyer', cwtrainer: 'App-CW-Trainer', cwusb: 'App-CW-USB', cube3d: 'App-Cube3D',
-    epirb406: 'App-EPIRB-406', flashmap: 'App-Flash-Map', foxhunt: 'Fox-Hunt', geonav: 'App-GeoNav',
+    aprs: 'App-APRS', atisdscrx: 'App-ATIS-DSC-RX', atisrx: 'App-ATIS-RX', badapple: 'App-Bad-Apple',
+    beacon: 'Beacon', beam: 'App-Beam', breakout: 'App-Breakout', broadcastfm: 'FM-broadcast-radio-receiver',
+    broadcastradio: 'App-Broadcast-Radio', channelbook: 'App-ChannelBook', cwdecode: 'App-CW-Decode',
+    cwkeyer: 'App-CW-Keyer', cwmem: 'App-CW-Mem', cwmemedit: 'App-CW-Mem-Edit',
+    cwqsoauto: 'App-CW-QSO-Auto', cwtrainer: 'App-CW-Trainer', cwusb: 'App-CW-USB', cube3d: 'App-Cube3D',
+    debug: 'App-Debug', epirb406: 'App-EPIRB-406', flashmap: 'App-Flash-Map', foxhunt: 'Fox-Hunt',
+    geonav: 'App-GeoNav', gpsinfo: 'App-GPS-Info', gpsmap: 'App-GPS-Map',
     hellmaze: 'App-Hell-Maze', kisstnc: 'App-KISS-TNC', minesweeper: 'App-Minesweeper', plasma: 'App-Plasma',
     pocsagrx: 'App-POCSAG-RX', qrmap: 'App-QR-Map', rapidroll: 'App-Rapid-Roll', resistor: 'App-Resistor',
-    sigfinder: 'App-Sig-Finder', snake: 'App-Snake', sokoban: 'App-Sokoban', sondem10: 'App-Sonde-M10',
+    rflog: 'App-RF-Log', scan406: 'App-Scan-406', sigfinder: 'App-Sig-Finder', snake: 'App-Snake',
+    sokoban: 'App-Sokoban', sonde: 'App-Sonde', sondem10: 'App-Sonde-M10',
     sondem20: 'App-Sonde-M20', sondemrz: 'App-Sonde-MRZ', sonders41: 'App-Sonde-RS41',
-    spaceimpact: 'App-Space-Impact', spectrum3d: 'App-Spectrum3D', sstv: 'App-SSTV',
-    systeminfo: 'App-SystemInfo', tetris: 'App-Tetris', tonecall: 'App-ToneCall',
-    cwmem: 'https://github.com/jdenoy/uv-k1-k5v3-firmware-custom/blob/feature/cw-mem/App/apps/cwmem/README.md',
-    cwmemedit: 'https://github.com/jdenoy/uv-k1-k5v3-firmware-custom/blob/feature/cw-mem/App/apps/cwmemedit/README.md',
-    cwqsoauto: 'https://github.com/lemiller-dev/uv-k1-k5v3-firmware-custom/blob/stable/cw-qso-auto-v1.0/App/apps/cwqsoauto/README-UVSTUDIO.md',
-    scan406: 'https://github.com/jdenoy/uv-k1-k5v3-firmware-custom/blob/feature/scan406/App/apps/scan406/README.md'
+    spaceimpact: 'App-Space-Impact', spectrum: 'Spectrum-analyzer', spectrum3d: 'App-Spectrum3D',
+    sstv: 'App-SSTV', systeminfo: 'App-SystemInfo', tetris: 'App-Tetris', tonecall: 'App-ToneCall'
   };
 
-  function appManualURL(id) {
+  function appManualURL(id, repo = REPO) {
     const page = APP_MANUALS[id];
     if (!page) return '';
-    return /^https:/.test(page) ? page : `${WIKI_ROOT}/${page}`;
+    return /^https:/.test(page) ? page : `https://github.com/${repo}/wiki/${page}`;
   }
 
   const APP_ACTION_ICONS = {
@@ -567,9 +576,9 @@
     };
   }
 
-  function contentsURL(path) {
+  function contentsURL(path, source = K1_SOURCE) {
     const encodedPath = String(path).split('/').map(encodeURIComponent).join('/');
-    return `${API_ROOT}/${encodedPath}?ref=${encodeURIComponent(BRANCH)}`;
+    return `https://api.github.com/repos/${source.repo}/contents/${encodedPath}?ref=${encodeURIComponent(source.branch)}`;
   }
 
   function fallbackApps(versionEntry = FALLBACK_VERSION) {
@@ -741,6 +750,7 @@
     const communityBodyEl = document.getElementById('appCommunityBody');
     if (!section || !versionSelect || !appSelect) return;
 
+    let catalogSource = catalogSourceFor(window.UVStudioRadioProfiles?.active()?.id);
     let versions = [];
     let loaded = false;
     let loading = false;
@@ -1493,7 +1503,7 @@
           }
           meta.appendChild(author);
         }
-        const manualURL = app.community ? app.source : appManualURL(app.id);
+        const manualURL = app.community ? app.source : appManualURL(app.id, catalogSource.repo);
         if (manualURL) {
           const manual = document.createElement('a');
           manual.className = 'app-catalog-source';
@@ -1657,7 +1667,7 @@
     async function fetchApps(versionEntry, allowEmbeddedFallback = true) {
       if (versionEntry.local) return listApps(localItems);
       try {
-        const response = await fetch(contentsURL(versionEntry.path), { cache: 'no-cache' });
+        const response = await fetch(contentsURL(versionEntry.path, catalogSource), { cache: 'no-cache' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return listApps(await response.json());
       } catch (error) {
@@ -1755,22 +1765,29 @@
     async function load(force = false) {
       if (loading || (loaded && !force)) return;
       loading = true;
+      const source = catalogSource;
       if (retryButton) retryButton.disabled = true;
       try {
-        let latestApps;
+        let initial;
+        let initialApps;
         let usingFallback = false;
         try {
-          const response = await fetch(contentsURL(APPS_PATH), { cache: 'no-cache' });
+          const response = await fetch(contentsURL(APPS_PATH, source), { cache: 'no-cache' });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           versions = listVersions(await response.json());
           if (!versions.length) throw new Error('No app versions');
-          latestApps = await fetchApps(versions[0], false);
+          // The version of the radio already read, else the latest.
+          initial = versions.find(entry => entry.version === requestedFirmwareVersion) || versions[0];
+          initialApps = await fetchApps(initial, false);
         } catch (error) {
           console.warn('The live app catalog is unavailable; using the embedded fallback.', error);
           usingFallback = true;
           versions = [{ ...FALLBACK_VERSION }];
-          latestApps = fallbackApps(versions[0]);
+          initial = versions[0];
+          initialApps = fallbackApps(initial);
         }
+        // Another radio was detected meanwhile: its catalog is read below.
+        if (source !== catalogSource) return;
 
         resetSelect(versionSelect, 'app_catalog_version_placeholder');
         versions.forEach(entry => {
@@ -1779,13 +1796,15 @@
           option.textContent = entry.version;
           versionSelect.appendChild(option);
         });
-        versionSelect.value = versions[0].directory;
-        await loadApps(versions[0], latestApps);
+        // Changing radio must not take the developer away from the local build.
+        const keepLocal = currentVersionEntry?.local === true;
+        versionSelect.value = keepLocal ? '' : initial.directory;
+        if (!keepLocal) await loadApps(initial, initialApps);
         fallbackActive = usingFallback;
         updateFallbackNotice();
         showCatalog();
         loaded = true;
-        void publishLatestAppVersions(versions[0], latestApps);
+        if (!keepLocal) void publishLatestAppVersions(initial, initialApps);
         void publishCompatibleAppVersions();
       } catch (error) {
         fallbackActive = false;
@@ -1794,7 +1813,24 @@
       } finally {
         loading = false;
         if (retryButton) retryButton.disabled = false;
+        if (source !== catalogSource) void load(true);
       }
+    }
+
+    // The radio detected decides the repository. A catalog already on screen
+    // is replaced; otherwise the right one is read when the Apps view opens.
+    function followRadio(profileId) {
+      const source = catalogSourceFor(profileId);
+      if (!profileId || source === catalogSource) return;
+      catalogSource = source;
+      metadataCache.clear();
+      ++metadataLoadSeq;        // drop what the other repository still has to answer
+      ++compatibilityLoadSeq;
+      ++appLoadSeq;
+      if (!loaded) return;      // a load in progress starts again by itself
+      loaded = false;
+      if (!currentVersionEntry?.local) window.UVStudioFlash?.clearAppFromCatalog?.();
+      void load(true);
     }
 
     // Read (again) every .app of the chosen folder; File objects are snapshots,
@@ -1966,6 +2002,10 @@
       renderCatalogCards();
     });
 
+    window.addEventListener('uvstudio:radioprofiledetected', event => {
+      followRadio(event.detail?.profile?.id);
+    });
+
     window.addEventListener('uvstudio:appfirmwareversion', event => {
       requestedFirmwareVersion = String(event.detail?.firmwareVersion || '');
       if (loaded) {
@@ -2035,6 +2075,7 @@
     catalogAppState,
     compareAppVersions,
     compareVersionsDesc,
+    catalogSourceFor,
     contentsURL,
     displayAppName,
     formatAppLabel,

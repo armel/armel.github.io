@@ -145,3 +145,15 @@ test('formats compact, human option labels', () => {
   const fusion = { group: 'fusion', model: '', version: '5.7.0', size: 59542 };
   assert.match(formatOptionLabel(fusion), /^v5\.7\.0 · \d+ KB$/);
 });
+
+test('reads each radio from its own repository, without the K1 images the K10 one inherited', () => {
+  const k10 = catalog.sourceFor('k10pro');
+  assert.equal(catalog.archiveURL(k10),
+    'https://api.github.com/repos/armel/uv-k10pro-firmware-custom/contents/archive?ref=main');
+  for (const id of ['k1k5v3', undefined]) {
+    assert.equal(catalog.archiveURL(catalog.sourceFor(id)),
+      'https://api.github.com/repos/armel/uv-k1-k5v3-firmware-custom/contents/archive?ref=main');
+  }
+  const files = ['7.0.0', '8.0.0'].map(v => ({ name: `f4hwn.fusion.v${v}.bin`, download_url: 'https://x' }));
+  assert.deepEqual(categorize(files, k10).get('fusion').map(e => e.version), ['8.0.0']);
+});

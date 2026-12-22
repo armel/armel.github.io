@@ -754,7 +754,7 @@ function setFirmwareBuffer(buf, name = 'firmware.bin') {
 // f4hwn.fusion.chirp.v<version>.py (one driver covers Fusion, FieldOps, Transfer,
 // Service, UV-K1 and UV-K5 V3). After a successful flash, resolve the driver
 // for the flashed version and offer it.
-const CHIRP_DRIVER_REPO = 'armel/uv-k1-k5v3-firmware-custom';
+// The K10 has its own, in its own repository.
 
 function hideChirpDriverOffer() {
   chirpDriverVersion = null;
@@ -780,8 +780,9 @@ async function maybeOfferChirpDriver(fname) {
     if (!hasSharedDriver || !hasSharedDriver(info)) return;
 
     const tag = `v${info.version}`;
+    const { repo } = window.UVStudioFlashCatalog.sourceFor(radioProfileRegistry.active()?.id);
     const apiUrl =
-      `https://api.github.com/repos/${CHIRP_DRIVER_REPO}/releases/tags/${encodeURIComponent(tag)}`;
+      `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
     const res = await fetch(apiUrl, { cache: 'no-cache', mode: 'cors' });
     if (!res.ok) return; // no release for this version → nothing to offer
 
@@ -1687,18 +1688,23 @@ flashBtn.addEventListener('click', async () => {
   }
 });
 
+// Before any write, to the main firmware or to a multiboot slot: an image
+// linked for the other radio (UV-K1 on a UV-K10 Pro, or the reverse) would
+// leave it in the bootloader. An image matching neither radio goes on as
+// before, the K10 flash path checking its vectors.
+function refuseOtherRadioFirmware(fw, radioProfile) {
+  const linkedFor = bootloaderProtocol.firmwareProfileFor(fw);
+  if (linkedFor && linkedFor.id !== radioProfile.id) {
+    throw new Error(t('fwWrongRadio', linkedFor.label, radioProfile.label));
+  }
+}
+
 // Detect the hardware family before selecting any model-specific operation.
 // The established K1/K5 path below remains unchanged; K10 uses its own path.
 async function flashFirmware(fw, options = {}) {
   const radioProfile = await detectBootloaderRadioProfile();
   radioProfileRegistry.activate(radioProfile, 'bootloader');
-  // Before any write: an image linked for the other radio (UV-K1 on a UV-K10
-  // Pro, or the reverse) would leave it in the bootloader. An image matching
-  // neither radio goes on as before, the K10 path checking its vectors.
-  const linkedFor = bootloaderProtocol.firmwareProfileFor(fw);
-  if (linkedFor && linkedFor.id !== radioProfile.id) {
-    throw new Error(t('fwWrongRadio', linkedFor.label, radioProfile.label));
-  }
+  refuseOtherRadioFirmware(fw, radioProfile);
   if (radioProfile.id === 'k10pro') {
     await flashFirmwareK10(fw, options, radioProfile);
   } else {
@@ -4750,6 +4756,8 @@ async function slotWriteFlow() {
     const ts = dev.timestamp;
     const image = slotImage;
     const assets = slotAssets;
+    // Old K1/K5 firmware reports no model; Fusion on the K10 always does.
+    refuseOtherRadioFirmware(image, dev.runtimeProfile || radioProfileRegistry.profiles.k1k5v3);
     const crc = crc32Bytes(image);
     if (assets && !await slotCanWriteAssets(slot)) {
       const text = slotNeedsV7Text(dev.name);

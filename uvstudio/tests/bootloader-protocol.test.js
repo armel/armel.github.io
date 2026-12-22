@@ -365,9 +365,49 @@ test('tells the radio of each factory firmware UV Studio restores', () => {
 test('refuses before any write a firmware linked for the other radio', () => {
   const flash = fs.readFileSync(path.join(root, 'flash.js'), 'utf8');
   const body = flash.slice(flash.indexOf('async function flashFirmware('), flash.indexOf('async function detectBootloaderRadioProfile('));
-  const check = body.indexOf('firmwareProfileFor(fw)');
+  const check = body.indexOf('refuseOtherRadioFirmware(fw, radioProfile)');
   assert.ok(check > 0);
   assert.ok(check < body.indexOf('flashFirmwareK10('), 'checked before the K10 write');
   assert.ok(check < body.indexOf('flashFirmwareK1('), 'checked before the K1 write');
-  assert.match(body, /throw new Error\(t\('fwWrongRadio', linkedFor\.label, radioProfile\.label\)\)/);
+});
+
+test('refuses before the erase a multiboot slot image linked for the other radio', async () => {
+  const { profiles, protocol } = loadModules();
+  const { k1k5v3, k10pro } = profiles.profiles;
+  const flash = fs.readFileSync(path.join(root, 'flash.js'), 'utf8');
+  const source = name => {
+    const start = flash.search(new RegExp(`(async )?function ${name}\\(`));
+    return flash.slice(start, flash.indexOf('\n}\n', start) + 3);
+  };
+  // Runs the real flow up to the erase, which the stub reports then stops.
+  const write = async (image, runtimeProfile) => {
+    const events = [];
+    const scope = {
+      bootloaderProtocol: protocol, radioProfileRegistry: profiles, slotImage: image,
+      slotAssets: null, slotMeta: { name: 'X' }, slotTargetSelect: null, slotNameInput: null,
+      SLOT_FIRST: 1, SLOT_END: 5, SLOT_IMG_MAX: 0x20000, progressContainer: null, port: {},
+      readBuffer: [], slotNormalizeName: name => name, beginToolsOperation: () => ({}),
+      updateProgress() {}, sleep: async () => {}, crc32Bytes: () => 0,
+      requestDeviceInfo: async () => ({ timestamp: 1, name: '', runtimeProfile }),
+      slotErase: async () => { events.push('erase'); throw new Error('stop'); },
+      slotStatusText: String, finishSlotOperation: async () => {},
+      t: (key, ...values) => [key, ...values].join('|'),
+      log: (text, level) => { if (level === 'error') events.push(text); }
+    };
+    await new Function(...Object.keys(scope),
+      `${source('refuseOtherRadioFirmware')}\n${source('slotWriteFlow')}\nreturn slotWriteFlow();`
+    )(...Object.values(scope));
+    return events;
+  };
+  const k1Image = linkedImage(0x08002800);
+  const k10Image = linkedImage(0x08002000);
+  const refused = (image, radio) =>
+    [`slotsError|fwWrongRadio|${image.label}|${radio.label}`];
+  const erased = ['erase', 'slotsError|stop'];
+  assert.deepEqual(await write(k1Image, k10pro), refused(k1k5v3, k10pro));
+  assert.deepEqual(await write(k10Image, k1k5v3), refused(k10pro, k1k5v3));
+  assert.deepEqual(await write(k10Image, null), refused(k10pro, k1k5v3)); // old K1 firmware
+  assert.deepEqual(await write(k1Image, k1k5v3), erased);
+  assert.deepEqual(await write(k1Image, null), erased);
+  assert.deepEqual(await write(k10Image, k10pro), erased);
 });

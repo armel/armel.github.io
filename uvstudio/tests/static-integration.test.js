@@ -799,7 +799,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=93/);
-  assert.match(html, /js\/flash\.js\?v=150/);
+  assert.match(html, /js\/flash\.js\?v=152/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -2371,7 +2371,7 @@ test('gives the community apps their own tab, with a banner, one warning and a c
   assert.match(html, /<p class="app-community-notice" id="appCommunityNotice" role="status" hidden><\/p>/);
   assert.match(appCatalogSource, /fetch\(COMMUNITY_MANIFEST_URL, \{ cache: 'no-cache' \}\)/);
   assert.match(appCatalogSource, /const views = \[officialView, communityView\];/);
-  assert.match(appCatalogSource, /const manualURL = app\.community \? app\.source : appManualURL\(app\.id\);/);
+  assert.match(appCatalogSource, /const manualURL = app\.community \? app\.source : appManualURL\(app\.id, catalogSource\.repo\);/);
   assert.match(appCatalogSource, /manual\.rel = 'noopener noreferrer';/);
   // The Installed list marks a community app and offers its updates.
   assert.match(appCatalogSource, /new CustomEvent\('uvstudio:appcommunity'/);

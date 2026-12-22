@@ -39,7 +39,13 @@ test('lists app files alphabetically and ignores unrelated archive entries', () 
 test('points every official app to its manual', () => {
   assert.equal(catalog.appManualURL('cwdecode'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/App-CW-Decode');
   assert.equal(catalog.appManualURL('broadcastfm'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/FM-broadcast-radio-receiver');
-  assert.match(catalog.appManualURL('scan406'), /^https:\/\/github\.com\/jdenoy\/.*\/scan406\/README\.md$/);
+  assert.equal(catalog.appManualURL('aprs'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/App-APRS');
+  assert.equal(catalog.appManualURL('scan406'), 'https://github.com/armel/uv-k1-k5v3-firmware-custom/wiki/App-Scan-406');
+  assert.equal(
+    catalog.appManualURL('badapple', 'armel/uv-k10pro-firmware-custom'),
+    'https://github.com/armel/uv-k10pro-firmware-custom/wiki/App-Bad-Apple'
+  );
+  assert.equal(catalog.appManualURL('aprsdigi'), '');
   assert.equal(catalog.appManualURL('futureapp'), '');
 });
 
@@ -277,6 +283,14 @@ test('targets the stable versioned apps archive on GitHub', () => {
     catalog.contentsURL('archive/apps/v6.0.0'),
     'https://api.github.com/repos/armel/uv-k1-k5v3-firmware-custom/contents/archive/apps/v6.0.0?ref=main'
   );
+});
+
+test('reads the apps of the UV-K10 Pro from its own firmware repository', () => {
+  const url = id => catalog.contentsURL('archive/apps', catalog.catalogSourceFor(id));
+  const k1 = 'https://api.github.com/repos/armel/uv-k1-k5v3-firmware-custom/contents/archive/apps?ref=main';
+  assert.equal(url('k10pro'), 'https://api.github.com/repos/armel/uv-k10pro-firmware-custom/contents/archive/apps?ref=main');
+  assert.equal(url('k1k5v3'), k1);
+  assert.equal(url(undefined), k1);
 });
 
 test('keeps the current app catalog available when the GitHub API is unavailable', () => {
