@@ -1,5 +1,10 @@
 # UVTools2
 
+> **Paused.** <https://armel.github.io/uvtools2/> now redirects to
+> [UV Studio](https://armel.github.io/uvstudio/). UVTools2 cannot write the
+> firmware assets required since Fusion v7.0.0, which leaves the radio with a
+> blank screen. To bring it back, restore the previous `index.html` from Git.
+
 UVTools2 is a browser-based firmware flasher and maintenance tool for the
 Quansheng UV-K5 V3 and UV-K1. It communicates directly with the radio through
 the Web Serial API at 38,400 baud.
