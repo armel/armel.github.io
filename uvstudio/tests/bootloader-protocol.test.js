@@ -90,6 +90,30 @@ test('auto-detects UV-K1 and UV-K5 V3 beacons', () => {
   assert.equal(buffer.length, 0);
 });
 
+test('auto-detects UV-K1 and UV-K5 V3 beacons without a CRC, over USB-C and the cable', () => {
+  const { profiles, protocol } = loadModules();
+  const profile = profiles.profiles.k1k5v3;
+  const packet = protocol.encodePacket(
+    profile,
+    commandPayload(profile.bootloader.commands.beacon, beaconData('7.02.02'))
+  );
+  assert.equal(packet.length, 44);
+  // Bootloader 7.02.02: 0xffff obfuscated over USB-C, as is over the UART.
+  const footers = { usb: [0xff ^ 0x2e, 0xff ^ 0x91], uart: [0xff, 0xff] };
+  for (const [link, footer] of Object.entries(footers)) {
+    const frame = Array.from(packet);
+    frame.splice(40, 2, ...footer);
+    const message = protocol.consumePacket(frame);
+    assert.equal(message?.profile.id, 'k1k5v3', link);
+    assert.equal(message.placeholderCrc, true, link);
+    assert.equal(protocol.parseBeacon(message).version, '7.02.02', link);
+  }
+  // Any other CRC is still refused.
+  const damaged = Array.from(packet);
+  damaged.splice(40, 2, 0x12, 0x34);
+  assert.equal(protocol.consumePacket(damaged), null);
+});
+
 test('auto-detects UV-K10 Pro beacons', () => {
   const { profiles, protocol } = loadModules();
   const profile = profiles.profiles.k10pro;
