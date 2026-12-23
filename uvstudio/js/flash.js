@@ -2014,6 +2014,7 @@ async function flashFirmwareK10(fw, options, radioProfile) {
   if (options.count !== false) {
     try { window.UVStudioFlashCounter?.increment(); } catch (e) {}
   }
+  if (options.offerChirpDriver !== false) maybeOfferChirpDriver(firmwareFileName);
   if (!report) hideProgressSoon();
 }
 

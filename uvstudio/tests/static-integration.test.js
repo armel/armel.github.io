@@ -193,6 +193,12 @@ test('selects a dedicated K10 flash path without replacing the K1 implementation
   assert.match(flashSource, /async function flashFirmware\(fw, options = \{\}\)[\s\S]*detectBootloaderRadioProfile\(\)[\s\S]*radioProfile\.id === 'k10pro'[\s\S]*flashFirmwareK10[\s\S]*flashFirmwareK1/);
   assert.match(flashSource, /async function flashFirmwareK1[\s\S]*await waitForDeviceInfo\(\)[\s\S]*await performHandshake\(devInfo\.blVersion\)[\s\S]*await programFirmware\(fw/);
   assert.match(flashSource, /async function flashFirmwareK10[\s\S]*waitForK10DeviceInfo[\s\S]*prepareFirmware[\s\S]*performK10Handshake[\s\S]*programK10Firmware/);
+  // Both radios offer their CHIRP driver once flashed, not the factory restore.
+  for (const name of ['flashFirmwareK1', 'flashFirmwareK10']) {
+    const start = flashSource.indexOf(`async function ${name}(`);
+    const body = flashSource.slice(start, flashSource.indexOf('\n}\n', start));
+    assert.match(body, /hideChirpDriverOffer\(\);[\s\S]+if \(options\.offerChirpDriver !== false\) maybeOfferChirpDriver\(firmwareFileName\);/, name);
+  }
   assert.match(flashSource, /matchesBootloaderVersion\(beacon\.profile, beacon\.version\)/);
 });
 
@@ -799,7 +805,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=94/);
-  assert.match(html, /js\/flash\.js\?v=154/);
+  assert.match(html, /js\/flash\.js\?v=155/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
