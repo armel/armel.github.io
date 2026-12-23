@@ -119,7 +119,11 @@
 
         const receivedCrc = viewOf(clearBody).getUint16(payloadLength, true);
         const calculatedCrc = calculateCrc(selected, payload);
-        const placeholderCrc = receivedCrc === 0xffff;
+        // The bootloaders send 0xffff instead of a CRC. The UV-K1 / UV-K5 V3 one
+        // obfuscates it over USB-C, but not over the programming cable (UART),
+        // where it is FF FF on the wire.
+        const placeholderCrc = receivedCrc === 0xffff ||
+            (bytes[bytes.length - 4] === 0xff && bytes[bytes.length - 3] === 0xff);
         if (!placeholderCrc && receivedCrc !== calculatedCrc) return null;
 
         const dataLength = payloadView.getUint16(2, true);
