@@ -6,213 +6,22 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <title>UVTools2 by F4HWN</title>
+  <title>UVTools2 is now UV Studio</title>
+  <link rel="canonical" href="https://armel.github.io/uvstudio/" />
   <link rel="icon" type="image/svg+xml" href="img/uvtools2-favicon-color-v2.svg">
-  <link rel="stylesheet" href="css/theme.css?v=1.0" />
-  <link rel="stylesheet" href="css/style.css?v=2.5" />
+  <!-- UVTools2 is paused: it cannot write the firmware assets that Fusion needs
+       since v7.0.0, which leaves the radio with a blank screen. UV Studio takes
+       the same parameters (?firmwareURL=, ?fw=, ?mode=), so old links go on. -->
+  <script>
+    (function () {
+      var search = window.location.search;
+      var hash = /[?&]mode=/.test(search) ? '' : '#flash';
+      window.location.replace('../uvstudio/index.html' + search + hash);
+    })();
+  </script>
+  <noscript><meta http-equiv="refresh" content="0; url=../uvstudio/index.html" /></noscript>
 </head>
-<body data-theme="light">
-  <main class="container">
-    <header class="header" role="banner">
-      <div class="brand">
-        <h1 class="brand_h1">
-          <span id="title">UVTools2</span>
-          <span class="brand-author">by F4HWN</span>
-        </h1>
-      </div>
-      <div class="header-controls">
-        <div class="flash-counter" id="flashCounter" role="status" aria-live="polite" hidden>
-          <span class="flash-counter-icon" aria-hidden="true">🔥</span>
-          <span class="flash-counter-value" id="flashCounterValue">—</span>
-          <span class="flash-counter-unit" id="flashCounterUnit">firmwares flashed</span>
-        </div>
-        <button class="btn" id="themeToggle" type="button" aria-label="Toggle theme">◐</button>
-        <label for="languageSelect" class="sr-only">Language</label>
-        <select id="languageSelect" aria-label="Language">
-          <option value="en">🇬🇧 English</option>
-          <option value="fr">🇫🇷 Français</option>
-          <option value="it">🇮🇹 Italiano</option>
-          <option value="es">🇪🇸 Español</option>
-          <option value="de">🇩🇪 Deutsch</option>
-          <option value="pt">🇵🇹 Português</option>
-          <option value="ru">🇷🇺 Русский</option>
-          <option value="pl">🇵🇱 Polski</option>
-          <option value="zh">🇨🇳 中文</option>
-          <option value="nl">🇳🇱 Nederlands</option>
-        </select>
-      </div>
-    </header>
-
-    <p class="subtitle" id="subtitle">Firmware flasher and calibration manager via Web Serial API</p>
-
-    <!-- TABS -->
-    <div class="tabs" role="tablist">
-      <button class="tab btn active" role="tab" aria-selected="true" data-tab="flash" id="tabFlash">Flash Firmware</button>
-      <button class="tab btn" role="tab" aria-selected="false" data-tab="dump" id="tabDump">Dump Calib</button>
-      <button class="tab btn" role="tab" aria-selected="false" data-tab="restore" id="tabRestore">Restore Calib</button>
-      <button class="tab btn" role="tab" aria-selected="false" data-tab="logo-upload" id="tabLogoUpload">Upload Logo</button>
-      <button class="tab btn" role="tab" aria-selected="false" data-tab="logo-dump" id="tabLogoDump">Download Logo</button>
-      <button class="tab btn" role="tab" aria-selected="false" data-tab="rf-log" id="tabRfLog">Export RF Log</button>
-    </div>
-
-    <!-- FLASH FIRMWARE TAB -->
-    <div class="tab-content active" id="flash-content" role="tabpanel">
-
-      <section class="section" aria-labelledby="labelFirmwareFile">
-        <label id="labelFirmwareFile">Firmware File (.bin)</label>
-        <div class="file-input-wrapper">
-          <input type="file" id="firmwareFile" accept=".bin" />
-          <div class="file-input-label" id="fileLabel">
-            <span class="file-name" id="fileName">No file selected</span>
-            <span class="file-button" id="fileButton">Choose file</span>
-          </div>
-        </div>
-      </section>
-
-      <button id="flashBtn" disabled aria-live="polite">Flash firmware</button>
-    </div>
-
-    <!-- DUMP CALIBRATION TAB -->
-    <div class="tab-content" id="dump-content" role="tabpanel">
-      <section class="section">
-        <p class="tab-description" id="dumpDescription">
-          Extract calibration data from your UV-K5 V3 or UV-K1 device.
-        </p>
-        <button id="dumpBtn">Dump Calibration Data</button>
-      </section>
-
-      <div class="download-link" id="dumpDownload">
-        <a href="#" id="dumpLink" download="calibration.dat"><svg class="dl-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span id="downloadText">Download calibration.dat</span></a>
-      </div>
-    </div>
-
-    <!-- RESTORE CALIBRATION TAB -->
-    <div class="tab-content" id="restore-content" role="tabpanel">
-      <section class="section" aria-labelledby="labelCalibFile">
-        <label id="labelCalibFile">Calibration Dump File (.dat)</label>
-        <div class="file-input-wrapper">
-          <input type="file" id="calibFile" accept=".dat" />
-          <div class="file-input-label" id="calibFileLabel">
-            <span class="file-name" id="calibFileName">No file selected</span>
-            <span class="file-button" id="calibFileButton">Choose file</span>
-          </div>
-        </div>
-      </section>
-
-      <button id="restoreBtn" disabled aria-live="polite">Restore Calibration Data</button>
-    </div>
-
-    <!-- EXPORT RF LOG TAB -->
-    <div class="tab-content" id="rf-log-content" role="tabpanel">
-      <section class="section">
-        <p class="tab-description" id="rfLogDescription">
-          Read the RF activity history from your radio and export it as CSV.
-        </p>
-        <button id="rfLogExportBtn">Export RF Log</button>
-      </section>
-
-      <div class="download-link" id="rfLogDownload">
-        <a href="#" id="rfLogLink" download="rf-log.csv"><svg class="dl-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span id="rfLogDownloadText">Download rf-log.csv</span></a>
-      </div>
-    </div>
-
-    <!-- UPLOAD LOGO TAB -->
-    <div class="tab-content" id="logo-upload-content" role="tabpanel">
-      <section class="section">
-        <p class="tab-description" id="logoUploadDescription">
-          Upload a custom 128x64 boot logo to your device. Any image format is accepted (PNG, JPG, BMP, etc.).
-        </p>
-      </section>
-
-      <section class="section" aria-labelledby="labelLogoFile">
-        <label id="labelLogoFile">Image File</label>
-        <div class="file-input-wrapper">
-          <input type="file" id="logoFile" accept="image/*" />
-          <div class="file-input-label" id="logoFileLabel">
-            <span class="file-name" id="logoFileName">No file selected</span>
-            <span class="file-button" id="logoFileButton">Choose file</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="section logo-controls" id="logoControls" hidden>
-        <label for="logoThreshold">
-          <span id="labelLogoThreshold">Threshold</span>:
-          <span id="logoThresholdValue">128</span>
-        </label>
-        <input type="range" id="logoThreshold" min="0" max="255" value="128" />
-
-        <label class="logo-checkbox-label">
-          <input type="checkbox" id="logoInvert" />
-          <span id="labelLogoInvert">Invert colors</span>
-        </label>
-
-        <div class="logo-preview-wrapper">
-          <span id="labelLogoPreview" class="logo-preview-label">Preview (128x64):</span>
-          <canvas id="logoPreviewCanvas" width="128" height="64" class="logo-canvas"></canvas>
-        </div>
-      </section>
-
-      <button id="logoUploadBtn" disabled aria-live="polite">Upload Logo to Radio</button>
-    </div>
-
-    <!-- DUMP LOGO TAB -->
-    <div class="tab-content" id="logo-dump-content" role="tabpanel">
-      <section class="section">
-        <p class="tab-description" id="logoDumpDescription">
-          Read the current boot logo from your device and download it as a PNG.
-        </p>
-        <button id="logoDumpBtn">Download Logo from Radio</button>
-      </section>
-
-      <section class="section logo-dump-result" id="logoDumpResult" hidden>
-        <div class="logo-preview-wrapper">
-          <span class="logo-preview-label" id="logoDumpedLabel">Downloaded logo (128x64):</span>
-          <canvas id="logoDumpedCanvas" width="128" height="64" class="logo-canvas"></canvas>
-        </div>
-        <div class="download-link" id="logoDumpDownload" style="display:block;">
-          <a href="#" id="logoDumpLink" download="logo.png"><svg class="dl-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span id="logoDumpDownloadText">Download logo.png</span></a>
-        </div>
-      </section>
-    </div>
-
-    <!-- PROGRESS BAR -->
-    <section class="progress-container" id="progressContainer" aria-live="polite">
-      <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="progress-fill" id="progressFill"></div>
-        <div class="progress-label" id="progressLabel">0%</div>
-      </div>
-    </section>
-
-    <!-- CONSOLE LOG -->
-    <section class="log-container" aria-labelledby="logTitle">
-      <div class="log-header">
-        <button class="log-toggle" id="logToggle" type="button" aria-expanded="false">Show Console</button>
-      </div>
-      <div class="log" id="log" aria-live="polite"></div>
-    </section>
-
-    <aside class="info-box" id="infoBox">
-      <strong>Note:</strong> This application requires Chrome/Edge/Opera or Firefox 151+ on desktop.
-    </aside>
-
-  </main>
-
-  <script src="js/theme-toggle.js?v=2.0"></script>
-  <script src="locales/version.js?v=2.5"></script>
-  <script src="locales/en.js?v=2.5"></script>
-  <script src="locales/fr.js?v=2.5"></script>
-  <script src="locales/it.js?v=2.5"></script>
-  <script src="locales/es.js?v=2.5"></script>
-  <script src="locales/de.js?v=2.5"></script>
-  <script src="locales/pt.js?v=2.5"></script>
-  <script src="locales/ru.js?v=2.5"></script>
-  <script src="locales/pl.js?v=2.5"></script>
-  <script src="locales/zh.js?v=2.5"></script>
-  <script src="locales/nl.js?v=2.5"></script>
-  <script src="js/i18n.js?v=3.5"></script>
-  <script src="js/rf-log.js?v=2.5"></script>
-  <script src="js/flash.js?v=2.5"></script>
-  <script src="js/flash-counter.js?v=2.6"></script>
+<body>
+  <p>UVTools2 has been replaced by <a href="../uvstudio/index.html#flash">UV Studio</a>.</p>
 </body>
 </html>
