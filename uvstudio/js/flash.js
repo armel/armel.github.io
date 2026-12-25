@@ -234,6 +234,8 @@ let firmwareLoadSeq = 0;
 let firmwareLoadAbort = null;
 // Version of the CHIRP driver currently offered for download, or null when none.
 let chirpDriverVersion = null;
+// Firmware flashed without its assets yet: its driver is offered once they are.
+let chirpDriverPendingName = null;
 let calibData = null;
 let flashRestoreData = null;       // Uint8Array of the .bin image to restore
 let flashRestoreLoadSeq = 0;
@@ -775,12 +777,14 @@ function setFirmwareBuffer(buf, name = 'firmware.bin') {
 // ---------- CHIRP driver offer ----------
 // All stable F4HWN editions share the matching CHIRP driver release asset named
 // f4hwn.fusion.chirp.v<version>.py (one driver covers Fusion, FieldOps, Transfer,
-// Service, UV-K1 and UV-K5 V3). After a successful flash, resolve the driver
-// for the flashed version and offer it.
+// Service, UV-K1 and UV-K5 V3). Resolve the driver for the flashed version and
+// offer it only once the whole flash is over, assets included: a link showing up
+// between two steps gets clicked, and leaving the page then breaks the flash.
 // The K10 has its own, in its own repository.
 
 function hideChirpDriverOffer() {
   chirpDriverVersion = null;
+  chirpDriverPendingName = null;
   if (chirpDriverDownload) chirpDriverDownload.style.display = 'none';
 }
 
@@ -1007,6 +1011,7 @@ if (flashAssetsBtn) {
     if (!assets) return;
     const operation = beginToolsOperation('flash-assets', true);
     if (!operation) return;
+    let installed = false;
     try {
       if (!port) await connect({ reuse: true, remember: true });
       readBuffer = [];
@@ -1024,6 +1029,7 @@ if (flashAssetsBtn) {
       setFlashStep('assets', 'done', 'flash_step_done');
       setFlashStepsComplete(true);
       pendingFirmwareAssets = null;
+      installed = true;
     } catch (e) {
       failActiveFlashStep();
       log(t('fwAssetsError', e?.message ?? String(e)), 'error');
@@ -1031,6 +1037,10 @@ if (flashAssetsBtn) {
       hideProgressSoon();
       if (port) await disconnect();
       endToolsOperation(operation);
+    }
+    if (installed && chirpDriverPendingName) {
+      maybeOfferChirpDriver(chirpDriverPendingName);
+      chirpDriverPendingName = null;
     }
   });
 }
@@ -1688,8 +1698,10 @@ flashBtn.addEventListener('click', async () => {
   // Snapshot the buffer so a download finishing mid-flash cannot swap it out.
   const fw = firmwareData;
   const assets = firmwareAssets;
+  const name = firmwareFileName;
   const operation = beginToolsOperation('flash-firmware', true);
   if (!operation) return;
+  let flashed = false;
   try {
     if (!port) await connect({ reuse: false, remember: false });
     pendingFirmwareAssets = null;
@@ -1704,6 +1716,7 @@ flashBtn.addEventListener('click', async () => {
       setFlashStep('image', 'done', 'flash_step_done');
       await installAssetsAfterFlash(assets);
     }
+    flashed = true;
   } catch (e) {
     failActiveFlashStep();
     log(t('flashError', e?.message ?? String(e)), 'error');
@@ -1714,6 +1727,10 @@ flashBtn.addEventListener('click', async () => {
     if (port || toolsSerial.isOwner()) await disconnect();
     endToolsOperation(operation);
   }
+  if (!flashed) return;
+  // Assets left to write: the driver waits for the "Install assets" button.
+  if (pendingFirmwareAssets) chirpDriverPendingName = name;
+  else maybeOfferChirpDriver(name);
 });
 
 // Before any write, to the main firmware or to a multiboot slot: an image
@@ -1812,9 +1829,6 @@ async function flashFirmwareK1(fw, options = {}) {
   if (options.count !== false) {
     try { window.UVStudioFlashCounter?.increment(); } catch (e) {}
   }
-
-  // Offer the matching CHIRP driver for download. Best-effort, never blocks.
-  if (options.offerChirpDriver !== false) maybeOfferChirpDriver(firmwareFileName);
 
   if (!report) hideProgressSoon();
 }
@@ -2014,7 +2028,6 @@ async function flashFirmwareK10(fw, options, radioProfile) {
   if (options.count !== false) {
     try { window.UVStudioFlashCounter?.increment(); } catch (e) {}
   }
-  if (options.offerChirpDriver !== false) maybeOfferChirpDriver(firmwareFileName);
   if (!report) hideProgressSoon();
 }
 
@@ -3250,7 +3263,7 @@ async function runFactoryReset(targetKey) {
     updateProgress(0);
     log(t('factoryResetWaitingDfu', target.label), 'info');
     await connect({ reuse: false, remember: false });
-    await flashFirmware(stockFirmware, { count: false, offerChirpDriver: false });
+    await flashFirmware(stockFirmware, { count: false });
     log(t('factoryResetComplete', target.label), 'success');
   } catch (e) {
     log(t('factoryResetError', e?.message ?? String(e)), 'error');
