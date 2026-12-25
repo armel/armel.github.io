@@ -193,11 +193,12 @@ test('selects a dedicated K10 flash path without replacing the K1 implementation
   assert.match(flashSource, /async function flashFirmware\(fw, options = \{\}\)[\s\S]*detectBootloaderRadioProfile\(\)[\s\S]*radioProfile\.id === 'k10pro'[\s\S]*flashFirmwareK10[\s\S]*flashFirmwareK1/);
   assert.match(flashSource, /async function flashFirmwareK1[\s\S]*await waitForDeviceInfo\(\)[\s\S]*await performHandshake\(devInfo\.blVersion\)[\s\S]*await programFirmware\(fw/);
   assert.match(flashSource, /async function flashFirmwareK10[\s\S]*waitForK10DeviceInfo[\s\S]*prepareFirmware[\s\S]*performK10Handshake[\s\S]*programK10Firmware/);
-  // Both radios offer their CHIRP driver once flashed, not the factory restore.
+  // Both hide the previous CHIRP driver; the Flash button offers the new one.
   for (const name of ['flashFirmwareK1', 'flashFirmwareK10']) {
     const start = flashSource.indexOf(`async function ${name}(`);
     const body = flashSource.slice(start, flashSource.indexOf('\n}\n', start));
-    assert.match(body, /hideChirpDriverOffer\(\);[\s\S]+if \(options\.offerChirpDriver !== false\) maybeOfferChirpDriver\(firmwareFileName\);/, name);
+    assert.match(body, /hideChirpDriverOffer\(\);/, name);
+    assert.doesNotMatch(body, /maybeOfferChirpDriver/, name);
   }
   assert.match(flashSource, /matchesBootloaderVersion\(beacon\.profile, beacon\.version\)/);
 });
@@ -805,7 +806,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=94/);
-  assert.match(html, /js\/flash\.js\?v=155/);
+  assert.match(html, /js\/flash\.js\?v=156/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -1513,7 +1514,7 @@ test('provides verified two-stage factory restore workflows for K1, K5 V3 and K1
   assert.match(flashSource, /fetchVerifiedBinary\(target\.flashUrl, target\.flashSize, target\.flashSha256\)/);
   assert.match(flashSource, /fetchVerifiedBinary\(target\.firmwareUrl, target\.firmwareSize, target\.firmwareSha256\)/);
   assert.match(flashSource, /await showFactoryResetModal\('dfu'\)/);
-  assert.match(flashSource, /await flashFirmware\(stockFirmware, \{ count: false, offerChirpDriver: false \}\)/);
+  assert.match(flashSource, /await flashFirmware\(stockFirmware, \{ count: false \}\)/);
   const factoryWorkflow = flashSource.slice(
     flashSource.indexOf('// ========== GUIDED FACTORY SOFTWARE RESTORE'),
     flashSource.indexOf('// ========== DUMP FULL EXTERNAL FLASH')
@@ -2325,6 +2326,82 @@ test('releases the serial link after a flash even when the wait closed its port'
   );
   assert.match(handler, /await installAssetsAfterFlash\(assets\);/);
   assert.match(handler, /\} finally \{[\s\S]*if \(port \|\| toolsSerial\.isOwner\(\)\) await disconnect\(\);\s*endToolsOperation\(operation\);/);
+});
+
+// Runs the Flash and "Install assets" click handlers against stubs, and lists
+// what they did in order.
+function loadFlashHandlers({ assets = null, flashFails = false, installFails = false } = {}) {
+  const calls = [];
+  const handlers = {};
+  const button = id => ({ addEventListener: (type, handler) => { handlers[id] = handler; } });
+  const context = {
+    calls,
+    flashBtn: button('flash'),
+    flashAssetsBtn: button('assets'),
+    firmwareData: new Uint8Array(4),
+    firmwareAssets: assets,
+    firmwareFileName: 'f4hwn.fusion.v7.0.0.bin',
+    pendingFirmwareAssets: null,
+    chirpDriverPendingName: null,
+    port: {},
+    readBuffer: [],
+    progressContainer: null,
+    ASSET_RUNNING_SLOT: 0,
+    toolsSerial: { isOwner: () => false },
+    beginToolsOperation: () => ({}),
+    endToolsOperation: () => calls.push('end'),
+    connect: async () => {},
+    disconnect: async () => {},
+    sleep: async () => {},
+    requestDeviceInfo: async () => ({ timestamp: 1 }),
+    flashFirmware: async () => {
+      if (flashFails) throw new Error('flash');
+      calls.push('image');
+    },
+    installAssetsAfterFlash: async pack => {
+      calls.push('assets');
+      if (installFails) context.pendingFirmwareAssets = pack;
+    },
+    writeFirmwareAssets: async () => { calls.push('assets'); },
+    maybeOfferChirpDriver: name => calls.push(`driver ${name}`),
+    resetFlashSteps() {}, setFlashStep() {}, setFlashStepProgress() {}, setFlashStepsComplete() {},
+    failActiveFlashStep() {}, hideProgressSoon() {}, updateProgress() {}, log() {}, t: key => key
+  };
+  const slice = (from, to) => {
+    const start = flashSource.indexOf(from);
+    const end = flashSource.indexOf(to, start);
+    assert.ok(start >= 0 && end > start, from);
+    return flashSource.slice(start, end);
+  };
+  vm.runInNewContext([
+    slice("flashAssetsBtn.addEventListener('click'", '\n}\n'),
+    slice("flashBtn.addEventListener('click'", '\n\n// Before any write')
+  ].join('\n'), context);
+  return { calls, flash: handlers.flash, installAssets: handlers.assets };
+}
+
+test('offers the CHIRP driver only once the whole flash is over', async () => {
+  const driver = 'driver f4hwn.fusion.v7.0.0.bin';
+  const pack = new Uint8Array(4);
+
+  const plain = loadFlashHandlers();
+  await plain.flash();
+  assert.deepEqual(plain.calls, ['image', 'end', driver]);
+
+  const withAssets = loadFlashHandlers({ assets: pack });
+  await withAssets.flash();
+  assert.deepEqual(withAssets.calls, ['image', 'assets', 'end', driver]);
+
+  const failed = loadFlashHandlers({ flashFails: true });
+  await failed.flash();
+  assert.deepEqual(failed.calls, ['end']);
+
+  // Assets missed: the driver waits until the button has written them.
+  const retried = loadFlashHandlers({ assets: pack, installFails: true });
+  await retried.flash();
+  assert.deepEqual(retried.calls, ['image', 'assets', 'end']);
+  await retried.installAssets();
+  assert.deepEqual(retried.calls, ['image', 'assets', 'end', 'assets', 'end', driver]);
 });
 
 test('logs the USB identity of each opened port', () => {
