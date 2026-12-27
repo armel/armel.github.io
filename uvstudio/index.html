@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<meta name="uvstudio-community-intake" content="https://uvstudio-community.armel-fauveau.workers.dev">
 <title>UV Studio by F4HWN</title>
     <script src="js/studio-version.js?v=4.0.0"></script>
 <link rel="icon" type="image/svg+xml" href="assets/uv-studio-radio.svg">
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
-<link href="css/tools.css?v=94" rel="stylesheet">
+<link href="css/tools.css?v=95" rel="stylesheet">
 <link href="css/studio.css?v=41" rel="stylesheet">
 <link href="css/gps-map.css?v=23" rel="stylesheet">
 </head>
@@ -337,11 +336,6 @@
         <!-- ── Maintenance (uvtools2) ── -->
         <section class="pane" id="pane-tools">
           <div class="container">
-            <section class="section" id="appSubmitTransfer" hidden>
-                <p class="slot-meta app-submit-status" id="appSubmitTransferStatus" aria-live="polite"></p>
-                <span id="appSubmitRetryRow" hidden><button type="button" class="btn" id="appSubmitRetry" data-i18n="appSubmitCloudRetry">Retry</button></span>
-                <a id="appSubmitIssueLink" target="_blank" rel="noopener noreferrer" data-i18n="appSubmitCloudIssue" hidden>View issue</a>
-            </section>
             <div class="tool-view edition-state" id="edition-state-content" role="status" aria-live="polite" hidden>
                 <span class="edition-state-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24">
@@ -971,7 +965,6 @@
                                 </div>
                                 <p class="slot-meta app-submit-status" id="appSubmitStatus" aria-live="polite"></p>
                             </div>
-                            <textarea class="app-submit-paste" id="appSubmitPaste" readonly hidden data-i18n-aria-label="appSubmitTitle" aria-label="Propose an app to the community"></textarea>
                         </form>
                     </details>
                 </section>
@@ -1510,16 +1503,16 @@
 </div>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=141"></script>
-<script src="locales/fr.js?v=141"></script>
-<script src="locales/it.js?v=141"></script>
-<script src="locales/es.js?v=141"></script>
-<script src="locales/de.js?v=141"></script>
-<script src="locales/pt.js?v=141"></script>
-<script src="locales/ru.js?v=141"></script>
-<script src="locales/pl.js?v=141"></script>
-<script src="locales/zh.js?v=141"></script>
-<script src="locales/nl.js?v=141"></script>
+<script src="locales/en.js?v=142"></script>
+<script src="locales/fr.js?v=142"></script>
+<script src="locales/it.js?v=142"></script>
+<script src="locales/es.js?v=142"></script>
+<script src="locales/de.js?v=142"></script>
+<script src="locales/pt.js?v=142"></script>
+<script src="locales/ru.js?v=142"></script>
+<script src="locales/pl.js?v=142"></script>
+<script src="locales/zh.js?v=142"></script>
+<script src="locales/nl.js?v=142"></script>
 <script src="js/studio-preferences.js?v=4"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1535,7 +1528,7 @@
 <script src="js/flash-catalog.js?v=25"></script>
 <script src="js/app-screens.js?v=20"></script>
 <script src="js/app-catalog.js?v=60"></script>
-<script src="js/app-submit.js?v=9"></script>
+<script src="js/app-submit.js?v=10"></script>
 <script src="js/gps-map-plan.js?v=20"></script>
 <script src="js/gps-map-package.js?v=18"></script>
 <script src="js/gps-map-region.js?v=1"></script>
