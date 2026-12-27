@@ -2,8 +2,9 @@
 // does, captures its screen from the radio while it runs, shows the card
 // as the catalog will draw it, then opens a GitHub issue of the community
 // repository already written: the author only clicks Create there. The issue
-// is the one the repository's submission form makes, with the app and the
-// screen inline, so its submission check reads both alike.
+// is the one the repository's submission form makes, with the screen inline.
+// The app itself, too large for a link, is uploaded to the Community Worker
+// (worker/ of that repository); the issue names it by its SHA-256.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -21,15 +22,13 @@
 
   const SUBMIT_REPO = 'armel/fusion-community';
   const NEW_ISSUE_URL = `https://github.com/${SUBMIT_REPO}/issues/new`;
-  // GitHub answers 414 above about 8 KiB of URL. Keep room for its sign-in
-  // redirect, which carries the whole URL along.
-  const URL_LIMIT = 7800;
+  const UPLOAD_URL = 'https://uvstudio-community.armel-fauveau.workers.dev/apps';
   // What the firmwares accept, per app header version. tools/firmware.json of
   // the community repository holds the same limits for its submission check.
   // Header version 1: the fixed app slots of the firmwares up to v7.0.0, on
   // every firmware (converted for the app pool). Header version 2: the app
   // pool only, where a community app takes poolPagesMax pages of 4 KiB at most
-  // (32 KiB: its header page, code, assets past the header page, record log).
+  // (260 KiB: its header page, code, assets past the header page, record log).
   const FIRMWARE = {
     abiMajor: 1,
     linkVma: 0x20000280,
@@ -39,7 +38,7 @@
     caps: { FM: 0x01, SYSINFO: 0x08, BEAM2: 0x10, CFG_PROXY: 0x20, SERIAL: 0x40 },
     headers: {
       1: { apiLevel: 4, codeMax: 4096, assetMax: 3840 },
-      2: { apiLevel: 5, poolPagesMax: 8 }
+      2: { apiLevel: 5, poolPagesMax: 65 }
     }
   };
   const APP_MAGIC = 0x31504146; // "FAP1"
@@ -208,7 +207,7 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
-  // The inline form of a file in the issue: "uvstudio-app:1:<base64url>".
+  // The inline form of a file in the issue: "uvstudio-screen:1:<base64url>".
   async function encodePayload(kind, bytes, deflate = deflateRaw) {
     return `uvstudio-${kind}:1:${base64url(await deflate(bytes))}`;
   }
@@ -219,7 +218,7 @@
 
   // The issue the submission form would make. Its text stays in English: the
   // community repository is read by everyone.
-  function buildIssue(fields, app, appPayload, screenPayload) {
+  function buildIssue(fields, app, appId, screenPayload) {
     const section = (label, value) => `### ${label}\n\n${value}`;
     const body = [
       section('App name', app.name),
@@ -229,7 +228,7 @@
       section('Firmware tested', oneLine(fields.firmware).slice(0, 40) || '_No response_'),
       section('Source code', oneLine(fields.source) || '_No response_'),
       section('Screenshot', '```text\n' + screenPayload + '\n```'),
-      section('App binary', '```text\n' + appPayload + '\n```'),
+      section('App binary', '```text\nuvstudio-upload:1:' + appId + '\n```'),
       section('Checks', [
         '- [x] I tested this app on my radio.',
         '- [x] I may distribute this app and agree to its redistribution through UV Studio.',
@@ -239,14 +238,19 @@
     return { title: `[App] ${app.name} ${app.version}`, body: `${body}\n` };
   }
 
-  // The GitHub page opening the issue: all of it in the link when it fits,
-  // otherwise the title and a line asking for the body, pasted by the author.
-  // The check reads only the '### ' sections: the line may stay above them.
-  const PASTE_HINT = 'Paste here the submission UV Studio copied (Cmd+V or Ctrl+V), then click Create.\n\n';
-  function issueLink(issue) {
-    const full = `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: issue.body })}`;
-    if (full.length <= URL_LIMIT) return { url: full, paste: null };
-    return { url: `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: PASTE_HINT })}`, paste: issue.body };
+  // The GitHub page opening the issue, all of it in the link: about 5 KiB at
+  // most, where GitHub takes 8.
+  function issueURL(issue) {
+    return `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: issue.body })}`;
+  }
+
+  // Uploads the .app; its SHA-256, by which the community check reads it back.
+  // Sending the same app again is harmless: it is the same file.
+  async function uploadApp(bytes) {
+    const response = await fetch(UPLOAD_URL, { method: 'POST', body: bytes, signal: AbortSignal.timeout(60000) });
+    const { id, error } = await response.json().catch(() => ({}));
+    if (!/^[0-9a-f]{64}$/.test(id)) throw new Error(error || `HTTP ${response.status}`);
+    return id;
   }
 
   function boot() {
@@ -268,13 +272,13 @@
     const previewSection = $('appSubmitPreviewSection');
     const preview = $('appSubmitPreview');
     const status = $('appSubmitStatus');
-    const paste = $('appSubmitPaste');
+    const send = $('appSubmitSend');
     const preferences = window.UVStudioPreferences;
     const catalog = window.UVStudioAppCatalog;
 
     // Messages are kept as [key, ...values] to follow a language change.
     const state = {
-      app: null, appMessage: null, appPayload: '', appSeq: 0,
+      app: null, appMessage: null, appBytes: null, appSeq: 0,
       frame: null, screenMessage: null, screenPayload: '', screenSeq: 0,
       message: null
     };
@@ -385,16 +389,27 @@
       say(appStatus, state.appMessage, state.app ? 'ok' : 'error');
       say(screenStatus, state.screenMessage || ['appSubmitScreenHint'],
         state.frame ? 'ok' : (state.screenMessage ? 'error' : 'hint'));
-      say(status, state.message, state.message && /^appSubmitNeed/.test(state.message[0]) ? 'error' : 'ok');
+      say(status, state.message, state.message && !/^appSubmit(Opened|Uploading)$/.test(state.message[0]) ? 'error' : 'ok');
       descriptionCount.textContent = `${oneLine(description.value).length}/${DESCRIPTION_MAX}`;
       renderPreview();
+    }
+
+    // The community app of that name: the community check takes a newer version
+    // only. Null without one, or when the catalog cannot be read: the check
+    // has the last word.
+    async function publishedApp(id) {
+      try {
+        const response = await fetch(catalog.COMMUNITY_MANIFEST_URL, { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
+        return (await response.json()).apps.find(entry => entry.id === id) || null;
+      } catch (error) {
+        return null;
+      }
     }
 
     fileInput.addEventListener('change', async () => {
       const seq = ++state.appSeq;
       const file = fileInput.files && fileInput.files[0];
-      Object.assign(state, { app: null, appMessage: null, appPayload: '', message: null });
-      paste.hidden = true;
+      Object.assign(state, { app: null, appMessage: null, appBytes: null, message: null });
       setFileName(fileName, fileLabel, file, 'fileNoFile');
       if (file) {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -403,11 +418,15 @@
           error = ['appSubmitTaken', app.name];
           app = null;
         }
-        const payload = app ? await encodePayload('app', bytes) : '';
+        const published = app ? await publishedApp(app.id) : null;
+        if (published && !(catalog.compareAppVersions(app.version, published.version) > 0)) {
+          error = ['appSubmitNotNewer', app.version, published.version];
+          app = null;
+        }
         if (seq !== state.appSeq) return;
         Object.assign(state, {
           app,
-          appPayload: payload,
+          appBytes: app ? bytes : null,
           // A header version 2 app is for the firmwares with the app pool only.
           appMessage: error || (app.hdr >= 2
             ? ['appSubmitAppOkPool', app.name, app.version, app.api, app.pages * 4]
@@ -458,48 +477,51 @@
     });
     [category, description].forEach(input => input.addEventListener('input', refresh));
 
-    // Copy while the click still counts as the author's gesture; the text
-    // also stays on screen, selected, in case the browser refused.
-    function copy(text) {
-      paste.value = text;
-      paste.hidden = false;
-      paste.focus();
-      paste.select();
-      let copied = false;
-      try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
-      if (!copied && navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-    }
-
-    // Native validation has checked the fields. Copy, then open the window,
-    // in the same gesture and before any await, or the browser refuses.
-    form.addEventListener('submit', event => {
+    // Native validation has checked the fields. The tab opens in the click
+    // itself, or the browser refuses it, and goes to GitHub after the upload.
+    form.addEventListener('submit', async event => {
       event.preventDefault();
-      paste.hidden = true;
-      if (!state.app || !state.appPayload) {
+      const { app, appBytes, frame, screenPayload } = state;
+      if (!app || !appBytes) {
         state.message = ['appSubmitNeedApp'];
         refresh();
         fileInput.focus();
         return;
       }
-      if (!state.frame || !state.screenPayload) {
+      if (!frame || !screenPayload) {
         state.message = ['appSubmitNeedScreen'];
         refresh();
         captureButton.focus();
         return;
       }
+      const tab = window.open('', '_blank');
+      if (!tab) {
+        state.message = ['appSubmitPopupBlocked'];
+        refresh();
+        return;
+      }
+      tab.opener = null;
+      tab.document.body.textContent = t('appSubmitUploading');
       // The firmware is the one UV Studio read from the radio, if any.
       const flash = window.UVStudioFlash;
-      const issue = buildIssue({
+      const fields = {
         author: author.value,
         category: category.value,
         description: description.value,
         firmware: flash && flash.radioFirmwareName ? flash.radioFirmwareName() : '',
         source: source.value
-      }, state.app, state.appPayload, state.screenPayload);
-      const link = issueLink(issue);
-      if (link.paste) copy(link.paste);
-      window.open(link.url, '_blank', 'noopener');
-      state.message = [link.paste ? 'appSubmitCopied' : 'appSubmitOpened'];
+      };
+      send.disabled = true;
+      state.message = ['appSubmitUploading'];
+      refresh();
+      try {
+        tab.location.replace(issueURL(buildIssue(fields, app, await uploadApp(appBytes), screenPayload)));
+        state.message = ['appSubmitOpened'];
+      } catch (error) {
+        tab.close();
+        state.message = ['appSubmitUploadFailed', error.message];
+      }
+      send.disabled = false;
       refresh();
     });
 
@@ -514,9 +536,9 @@
     checkApp,
     crc32,
     encodePayload,
-    issueLink,
+    issueURL,
     FIRMWARE,
     poolPages,
-    URL_LIMIT
+    uploadApp
   };
 });

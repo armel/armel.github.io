@@ -2022,19 +2022,6 @@ display: none !important;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#pane-tools .app-submit-paste {
-  width: 100%;
-  height: 120px;
-  margin-top: 10px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
-  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-  resize: vertical;
-}
-
 @media (max-width: 900px) {
   #pane-tools .app-capacity { grid-template-columns: auto 120px; }
   #pane-tools .app-capacity-track { width: 120px; }
