@@ -32,6 +32,12 @@
     const AVAILABLE_RESOLUTIONS = Object.freeze([1, 2, 5, 10, 20, 50, 100, 250]);
     const DEFAULT_RESOLUTIONS = Object.freeze([10, 20, 50, 100, 250]);
     const PYRAMID_RESOLUTIONS = DEFAULT_RESOLUTIONS;
+    // On a map with buildings (finest level of 1 or 2 m), the 5 m level only
+    // covers this part of its natural width: the Flash it gives back goes to
+    // the detail level. The coarser levels are cheap and keep the full reach.
+    const DETAIL_MAX_RESOLUTION = 2;
+    const REDUCED_RESOLUTION = 5;
+    const REDUCED_REACH = 0.6;
     const EARTH_RADIUS = 6378137;
     const EARTH_CIRCUMFERENCE = 2 * Math.PI * EARTH_RADIUS;
     const MAX_LATITUDE = 85.05112878;
@@ -120,6 +126,12 @@
         return Number.isFinite(spread) && spread >= 1 ? spread : Infinity;
     }
 
+    function naturalReach(metersPerPixel, detailResolution) {
+        const scale = metersPerPixel / detailResolution;
+        return detailResolution <= DETAIL_MAX_RESOLUTION && metersPerPixel === REDUCED_RESOLUTION ?
+            scale * REDUCED_REACH : scale;
+    }
+
     function calculatePyramid(options) {
         const resolutions = normalizeResolutions(options?.resolutions);
         const detailWidthKm = clamp(Number(options?.widthKm) || 1, 0.1, 1000);
@@ -129,7 +141,7 @@
         const detail = calculatePlan({ ...options, widthKm: detailWidthKm,
             heightKm: detailHeightKm, metersPerPixel: detailResolution });
         const levels = resolutions.map(metersPerPixel => {
-            const coverageScale = Math.min(metersPerPixel / detailResolution, spread);
+            const coverageScale = Math.min(naturalReach(metersPerPixel, detailResolution), spread);
             // A capped overview measures from the stored (tile-rounded) detail
             // area, so zooming out never shows a blank strip around it.
             const capped = coverageScale < metersPerPixel / detailResolution;

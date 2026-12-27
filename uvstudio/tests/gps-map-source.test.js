@@ -14,8 +14,8 @@ const css = fs.readFileSync(path.join(root, 'css', 'gps-map.css'), 'utf8');
 
 test('reserves the final 640 KiB of the first 2 MiB for offline maps', () => {
   assert.match(html, /0x160000–0x1FFFFF · 640 KiB/);
-  assert.match(html, /gps-map-plan\.js\?v=20/);
-  assert.match(html, /gps-map-package\.js\?v=18/);
+  assert.match(html, /gps-map-plan\.js\?v=21/);
+  assert.match(html, /gps-map-package\.js\?v=19/);
   assert.doesNotMatch(html, /1,384 KiB/);
 });
 
@@ -25,7 +25,7 @@ test('starts the GPS-map selector in central Poitiers', () => {
 });
 
 test('uses a taller physical ratio and a thin black frame for the radio preview', () => {
-  assert.match(html, /css\/gps-map\.css\?v=23/);
+  assert.match(html, /css\/gps-map\.css\?v=24/);
   assert.match(css, /aspect-ratio:\s*3 \/ 2/);
   assert.match(css, /border:\s*4px solid #111/);
   assert.doesNotMatch(css, /\.gps-radio-preview\s*\{[^}]*height:\s*192px/s);
@@ -64,6 +64,15 @@ test('previews every selected stored zoom level', () => {
   assert.match(source, /document\.createElement\("option"\)/);
   assert.match(source, /elements\.previewLevel\.addEventListener\("change"/);
   assert.match(source, /function previewLevels\(\)/);
+  // The radio also shows some levels at twice their scale.
+  assert.match(source, /shapesApi\.magnifies\(resolutions, index\)/);
+  assert.match(html, /data-i18n="gps_map_zoom_hint"/);
+  assert.match(html, /data-i18n="gps_map_preview_zoom"/);
+  for (const locale of ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh']) {
+    const text = fs.readFileSync(path.join(root, 'locales', `${locale}.js`), 'utf8');
+    for (const key of ['gps_map_zoom_hint', 'gps_map_preview_zoom'])
+      assert.match(text, new RegExp(`"${key}": "`));
+  }
   assert.match(source, /actualWidthMeters: stored\.columns \* planApi\.TILE_WIDTH/);
   assert.match(source, /actualHeightMeters: stored\.rows \* planApi\.TILE_HEIGHT/);
 });
@@ -126,8 +135,9 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /way\["waterway"~"\$\{profile\.waterways\}"\]/);
   assert.match(source, /class VectorPreview/);
   assert.doesNotMatch(source, /luminance|crossOrigin/);
-  assert.match(source, /forceOneBit/);
-  assert.match(source, /FONT_3X5/);
+  // The preview goes through the renderer of the radio, never the canvas text.
+  assert.match(source, /shapesApi\.renderScreen\(\[\{\n\s+commands,/);
+  assert.doesNotMatch(source, /fillText|strokeText|createPattern/);
   assert.match(source, /placeLabels/);
   assert.match(source, /rectanglesOverlap/);
   assert.match(source, /node\["place"/);
@@ -136,10 +146,10 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   for (const resolution of [1, 2, 5, 10, 20, 50, 100, 250]) {
     assert.match(source, new RegExp(`\\n\\s*${resolution}: \\{`));
   }
-  assert.match(source, /labelBytes: 84/);
+  assert.match(source, /labelBytes: 78/);
   assert.match(source, /simplify: 2, maxLabels: 2/);
   assert.match(source, /minorMode: "named-service"/);
-  assert.match(source, /pathMode: "important"/);
+  assert.match(source, /pathMode: "tracks"/);
   assert.match(source, /preferRef: true/);
   assert.match(source, /villageFallback: true/);
   assert.match(source, /reserve\(candidate => candidate\.kind === "label", labelBudget\)/);
@@ -147,7 +157,7 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /reserve\(candidate => candidate\.kind === "polyline", geometryBudget\)/);
   assert.match(source, /packageApi\.stitchPolylines\(pieces\)/);
   assert.match(source, /chainedSize < pieceSize \? chains : pieces/);
-  assert.match(source, /VECTOR_OPCODE_POLYLINE_BASE/);
+  assert.match(source, /packageApi\.stitchPolylines/);
   assert.match(source, /VECTOR_POLYLINE_ESCAPE/);
   assert.match(source, /VECTOR_LABEL_ROAD_BASE/);
   assert.match(source, /VECTOR_LABEL_PLACE_BASE/);
@@ -157,18 +167,18 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /addRoads\(groups\.minorRoads, profile\.roadLabels\[2\]\)/);
   assert.match(source, /relevantFeatures/);
   assert.match(source, /roadLabel\(tags, profile\)/);
-  assert.match(source, /buildings: "all", tileBytes: 480, queryChunkMeters: 3000/);
+  assert.match(source, /buildings: "all", tileBytes: 546, queryChunkMeters: 3000/);
   assert.equal((source.match(/queryChunkMeters: /g) || []).length, 8);
   assert.match(source, /tileBytes: 273, queryChunkMeters: 4000/);
   assert.match(source, /tileBytes: 420, queryChunkMeters: 16000/);
-  assert.match(source, /buildingSimplify: 0\.9/);
-  assert.match(source, /buildingBytes: 160/);
+  assert.match(source, /buildingSimplify: 1\.6/);
+  assert.match(source, /buildingBytes: 220/);
   assert.match(source, /const tileBudget = Math\.min/);
   assert.match(source, /way\["building"\]\(\$\{bbox\}\)/);
   assert.match(source, /chunkBounds\(bounds, maximumMeters\)/);
   assert.match(source, /async loadFeaturesForArea\(bounds, key, metersPerPixel, onStatus = null\)/);
   assert.match(source, /new Map\(\)/);
-  assert.match(source, /return request\(1\)/);
+  assert.match(source, /return request\(busyRetries \+ 1, garbledRetries\)/);
   assert.match(source, /if \(parsed\?\.remark\)/);
   assert.match(source, /const MAX_INITIAL_QUERY_CHUNKS_PER_AXIS = 4;/);
   assert.match(source, /initialQueryChunkMeters\(bounds, minimumMeters\)/);
@@ -181,18 +191,24 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /maximumMeters \/ 2, depth \+ 1/);
   assert.match(source, /depth >= 4/);
   assert.match(source, /profile\.minorMode === "named"/);
-  assert.match(source, /namedHighway\("\^\(path\|footway\)\$"\)/);
+  assert.match(source, /namedHighway\("\^\(path\|footway\|cycleway\)\$"\)/);
+  assert.match(source, /\["footway"!~"\$\{shapesApi\.CLUTTER_FOOTWAYS\}"\]/);
   assert.match(source, /Overpass returned an invalid response/);
   assert.match(source, /invalid\.code = "UVSTUDIO_OVERPASS_DENSE"/);
   assert.match(source, /setTimeout\(resolve, 200\)/);
-  assert.match(source, /profile\.limits\[5\], false/);
-  assert.match(source, /profile\.buildingSimplify \|\| profile\.simplify/);
-  assert.match(source, /addPolygon\(points, priority, kind = "building"\)/);
+  // No street of a continuous network is cut because its tile has too many.
+  assert.equal((source.match(/continuous: true, (?:prune: true, )?simplify/g) || []).length, 4);
+  assert.match(source, /this\.prepareFeatures\(/);
+  assert.match(source, /shapesApi\.pruneNetwork\(roads/);
+  assert.match(source, /tolerance: profile\.buildingSimplify \* metersPerPixel/);
+  assert.match(source, /addBlock\(block, priority\)/);
+  assert.match(source, /addWaterPolygon\(points, priority\)/);
   assert.match(source, /clipPolygon\(points\)/);
   assert.match(source, /VECTOR_OPCODE_BUILDING/);
-  assert.match(source, /fillBuildings\(visibleLandmarks/);
-  assert.match(source, /drawHatchedPolygon\(points\)/);
-  assert.match(source, /\(\(x \+ y\) & 3\) === 0/);
+  assert.match(source, /shapesApi\.mergeBuildings\(/);
+  // Without their members, the buildings with a courtyard have no shape.
+  assert.match(source, /relation\["building"\]\["type"="multipolygon"\]\(\$\{bbox\}\);out body geom;/);
+  assert.match(source, /\);out tags geom;\$\{courtyards\}`;/);
   assert.match(source, /kind: "building"/);
   assert.match(source, /const HIGHWAYS_REGIONAL_LOCAL/);
   assert.match(source, /50: \{ highways: HIGHWAYS_REGIONAL_LOCAL/);
@@ -206,7 +222,6 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /visibleSegmentLength\(start, end\)/);
   assert.match(source, /reserveNetwork\(geometryBudget\)/);
   assert.match(source, /loadFeaturesForArea\(bounds, key, metersPerPixel\)/);
-  assert.match(source, /Thin four-part reticle/);
   assert.match(source, /const bucketColumns = 4;/);
   assert.match(source, /const bucketRows = 2;/);
   assert.match(source, /while \(selected\.length < limit && order\.some\(bucket => bucket\.length\)\)/);
@@ -216,9 +231,10 @@ test('draws the ST7565 preview from selected vector features instead of threshol
   assert.match(source, /enableHighAccuracy: true, timeout: 15000, maximumAge: 0/);
   assert.match(source, /simplify\(/);
   assert.match(html, /gps-map-region\.js\?v=1/);
-  assert.match(html, /gps-map-plan\.js\?v=20/);
-  assert.match(html, /gps-map-poc\.js\?v=63/);
-  assert.match(html, /gps-map-package\.js\?v=18/);
+  assert.match(html, /gps-map-plan\.js\?v=21/);
+  assert.match(html, /gps-map-poc\.js\?v=67/);
+  assert.match(html, /gps-map-shapes\.js\?v=1\"><\/script>\n<script src=\"js\/gps-map-poc\.js/);
+  assert.match(html, /gps-map-package\.js\?v=19/);
   assert.match(html, /id="gpsMapQuality"/);
   assert.doesNotMatch(html, /id="gpsMapPreviewBuildings"/);
   assert.doesNotMatch(html, /id="gpsMapPreviewNetwork"/);
@@ -242,11 +258,11 @@ test('installs the generated native preview through the external-flash service',
   assert.match(source, /VECTOR_TILE_MAX/);
   assert.match(source, /drawVectorCommands/);
   assert.match(source, /drawVectorPreview/);
+  assert.match(source, /mergedBuildings: true/);
   assert.match(source, /installGpsMap/);
   assert.match(source, /ensureReady/);
   assert.match(source, /buildVectorTileGrid/);
   assert.match(source, /createPyramid/);
-  assert.match(source, /plan\.metersPerPixel,\s*false/);
   assert.match(flash, /beginToolsOperation\('gps-map-install', true\)/);
   assert.match(flash, /profile\?\.id !== 'k10pro'/);
   assert.match(flash, /MSG_GPS_MAP_INFO = 0x0762/);
@@ -278,8 +294,8 @@ test('selects the serial port from the install click before generating map tiles
   const ensure = source.slice(source.indexOf('async function ensurePackage'),
     source.indexOf('function showProgress'));
   // A package generated in this visit for the same selection is reused.
-  assert.match(ensure, /if \(packageActive\(\)\) return currentPackage;/);
-  assert.match(ensure, /currentPackage = \{ image: fitted\.image, signature \};/);
+  assert.match(ensure, /if \(packageActive\(\) && !currentPackage\.stopped\) return currentPackage;/);
+  assert.match(ensure, /currentPackage = \{ image: fitted\.image, signature, stopped: fitted\.stopped \};/);
   assert.match(ensure, /await generateFittedMap\(currentPlan, currentMaximumPlan,/);
   assert.match(source, /maximumLevels: currentMaximumPlan\.levels\.map/);
 });
@@ -358,7 +374,7 @@ test('gives every place name a tile and places village names before streets', ()
   assert.match(source, /point\.x < 0 \|\| point\.x >= this\.canvas\.width \|\|\n\s+point\.y < 0 \|\| point\.y >= this\.canvas\.height\) continue;/);
   assert.doesNotMatch(source, /point\.x < 2 \|\| point\.x > this\.canvas\.width - 2/);
   // Stored tiles keep no free box for the position cross.
-  assert.match(source, /const occupied = this\.vectorWriter \? \[\]\n\s+: \[\{ x: this\.canvas\.width \/ 2 - 6/);
+  assert.match(source, /const occupied = \[\];/);
   // Place names that outrank every road name come before the road quota.
   const placeFirst = source.indexOf('const topRoad = Math.max(0, ...profile.roadLabels);');
   assert.ok(placeFirst > 0 && placeFirst < source.indexOf('const roadCandidates = candidates.filter'));
@@ -419,16 +435,10 @@ test('never closes an open coastline into a false water band', () => {
 });
 
 test('does not outline artificial polygon edges along tile boundaries', () => {
-  const sandbox = {
-    window: {},
-    document: { getElementById: () => null }
-  };
-  vm.runInNewContext(source, sandbox);
-  const { isTileBoundaryEdge } = sandbox.window.UVStudioGPSMapGeometry;
+  const { isTileBoundaryEdge } = require('../js/gps-map-shapes.js');
   assert.equal(isTileBoundaryEdge({ x: 0, y: 8 }, { x: 0, y: 42 }), true);
   assert.equal(isTileBoundaryEdge({ x: 12, y: 63 }, { x: 90, y: 63 }), true);
   assert.equal(isTileBoundaryEdge({ x: 0, y: 8 }, { x: 20, y: 42 }), false);
-  assert.match(source, /strokeMapPolygonOutline\(context, points\)/);
 });
 
 test('exports and imports a validated GPS-map Flash backup', () => {
@@ -469,6 +479,26 @@ test('applies the quality factor to the tile budget of every level', () => {
   assert.match(profiles, /100: \{[^\n]*tileBytes: 480,/);
   assert.match(profiles, /250: \{[^\n]*tileBytes: 420,/);
   assert.equal(Math.round(273 * 0.88), 240);
+});
+
+test('lets a countryside map grow until the Flash is full by default', () => {
+  // At 25 x 15 km, 2 m/px of open country stopped at 177 KiB.
+  assert.match(html, /id="gpsMapWidth"[^>]*value="100"/);
+  assert.match(html, /id="gpsMapHeight"[^>]*value="60"/);
+  // Looking closer at the page's map must not lower that limit.
+  assert.doesNotMatch(source, /elements\.(width|height)\.value = /);
+});
+
+test('waits for a busy map server and says when the map could be larger', () => {
+  assert.match(source, /const BUSY_RETRY_DELAYS_MS = Object\.freeze\(\[1000, 5000, 15000, 30000\]\);/);
+  assert.match(source, /busyRetries < BUSY_RETRY_DELAYS_MS\.length &&\s+\[429, 502, 503\]\.includes\(response\.status\)/);
+  assert.match(source, /stopped = true;\s+break;/);
+  assert.match(source, /return \{ \.\.\.fitted, stopped \};/);
+  assert.match(source, /mapPackage\.stopped \? ` \$\{translate\("gps_map_growth_stopped"\)\}`/);
+  for (const locale of ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh']) {
+    const text = fs.readFileSync(path.join(root, 'locales', `${locale}.js`), 'utf8');
+    assert.match(text, /"gps_map_growth_stopped": "[^"]+"/);
+  }
 });
 
 test('grows an under-filled map up to the requested density-aware ceiling', () => {

@@ -38,6 +38,18 @@ test('packs a committed vector tile into deterministic flash sectors', () => {
   assert.equal(parsed.rows, 1);
 });
 
+test('marks the maps whose buildings are merged blocks', () => {
+  const level = { metersPerPixel: 2, columns: 1, rows: 1,
+    bounds: { north: 1, south: 0.99, west: 0, east: 0.01 },
+    tiles: [Uint8Array.from([6, 0, 0, 127, 63, 0])] };
+  const parse = options => format.parse(format.createPyramid({
+    levels: [level], latitude: 0.995, longitude: 0.005, ...options
+  }).headerSector);
+  assert.equal(parse({ mergedBuildings: true }).valid, true);
+  assert.equal(parse({ mergedBuildings: true }).mergedBuildings, true);
+  assert.equal(parse({}).mergedBuildings, false);
+});
+
 test('round-trips a compact validated GPS-map backup', () => {
   const image = format.create({
     tile: Uint8Array.from([6, 0, 0, 127, 63, 0]),

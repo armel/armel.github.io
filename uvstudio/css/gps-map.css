@@ -451,6 +451,13 @@
 .gps-map-zoom input { width: 12px; height: 12px; margin: 0 2px 0 0; accent-color: var(--accent); }
 .gps-map-zoom strong { font-size: 11px; }
 .gps-map-zoom small { color: var(--text-muted); font-size: 9px; font-weight: 700; }
+.gps-map-zoom-hint {
+    margin: 7px 0 0;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
 .gps-map-quality-block { padding-bottom: 12px; }
 .gps-map-quality-block select { width: calc(100% - 30px); margin: 0 15px; }
 
