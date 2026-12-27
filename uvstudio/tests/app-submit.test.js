@@ -1,94 +1,15 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
 
+const catalog = require('../js/app-catalog.js');
 const submit = require('../js/app-submit.js');
-
-test('resumes a saved submission without a radio or navigation of the Studio tab', async () => {
-  const draft = { id: '12345678-aaaa-4aaa-8aaa-aaaaaaaaaaaa', binary: 'AAA' };
-  const storage = new Map([['uvstudio.community.draft', JSON.stringify(draft)]]);
-  function element() {
-    return {
-      value: '', dataset: {}, hidden: true, textContent: '', handlers: {},
-      querySelector: element,
-      addEventListener(name, callback) { this.handlers[name] = callback; },
-      appendChild({ textContent }) { this.textContent += textContent; },
-      append(text) { this.textContent += text; },
-      remove() {}
-    };
-  }
-  const elements = new Map();
-  const getElementById = id => {
-    if (!elements.has(id)) elements.set(id, element());
-    return elements.get(id);
-  };
-  const document = {
-    readyState: 'complete',
-    getElementById,
-    querySelector: () => ({ content: 'https://worker.example' }),
-    createTextNode: textContent => ({ textContent })
-  };
-  let channel;
-  let popupUrl;
-  let replyStatus = 502;
-  let submissions = 0;
-  const window = {
-    location: { protocol: 'https:', hash: '#apps' },
-    sessionStorage: {
-      getItem: key => storage.get(key),
-      setItem: (key, value) => storage.set(key, value),
-      removeItem: key => storage.delete(key)
-    },
-    BroadcastChannel: class {
-      constructor(name) {
-        assert.equal(name, 'uvstudio.community.login.' + draft.id);
-        channel = this;
-      }
-      close() {}
-    },
-    open: () => ({ location: { replace: url => { popupUrl = new URL(url); } }, close() {} }),
-    addEventListener() {},
-    setTimeout: () => 1,
-    clearTimeout() {}
-  };
-  const fetch = async (url, options) => {
-    assert.equal(url, 'https://worker.example/submissions');
-    assert.equal(options.headers.Authorization, 'Bearer signed-session');
-    assert.deepEqual(JSON.parse(options.body), draft);
-    submissions++;
-    const body = replyStatus === 502
-      ? { error: 'github_error' }
-      : { issue: 'https://github.com/armel/fusion-community/issues/42' };
-    return Response.json(body, { status: replyStatus });
-  };
-  const source = fs.readFileSync(path.join(__dirname, '../js/app-submit.js'), 'utf8');
-  vm.runInNewContext(source, { window, document, URL, URLSearchParams, fetch });
-  const retry = getElementById('appSubmitRetry');
-  const status = getElementById('appSubmitTransferStatus');
-  assert.equal(getElementById('appSubmitTransfer').hidden, false);
-  assert.equal(status.textContent, 'appSubmitCloudPending');
-  retry.handlers.click();
-  assert.equal(popupUrl.searchParams.get('popup'), '1');
-  assert.equal(submissions, 0);
-  channel.onmessage({ data: { id: draft.id, session: 'signed-session' } });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(status.textContent, 'appSubmitCloudFailed (github_error)');
-  assert.equal(getElementById('appSubmitRetryRow').hidden, false);
-  assert.ok(storage.has('uvstudio.community.draft'));
-  replyStatus = 201;
-  retry.handlers.click();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(status.textContent, 'appSubmitCloudSent');
-  assert.equal(getElementById('appSubmitIssueLink').href, 'https://github.com/armel/fusion-community/issues/42');
-  assert.equal(getElementById('appSubmitRetryRow').hidden, true);
-  assert.equal(storage.has('uvstudio.community.draft'), false);
-  assert.equal(window.location.hash, '#apps');
-});
 
 function makeApp({
   name = 'Sky Watch', version = '1.0', code = Buffer.alloc(1200, 0xbf), assets = Buffer.from('asset'.repeat(20)),
@@ -186,16 +107,13 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
   });
 });
 
-test('accepts apps up to the app pool map size and retains the legacy submission limit', () => {
+test('accepts the apps of the app pool (header version 2) within 260 KiB', () => {
   let { app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(5000, 7) }));
   assert.equal(error, null);
   assert.deepEqual([app.hdr, app.pages], [2, 3]);
   ({ app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1021 })));
   assert.equal(error, null);
   assert.equal(app.pages, 5);
-  const large = makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(48 * 1024) });
-  assert.equal(submit.checkApp(large).app.pages, 14);
-  assert.deepEqual(submit.checkApp(large, submit.LEGACY_FIRMWARE).error, ['appSubmitTooBig', 56, 32]);
   const maxCode = pagedCode({
     root: Buffer.alloc(2), leaves: Array.from({ length: 64 }, () => Buffer.alloc(4080)), winOff: 4, winSize: 4092
   });
@@ -215,27 +133,6 @@ test('accepts apps up to the app pool map size and retains the legacy submission
   cases.forEach(([bytes, expected]) => {
     assert.deepEqual(submit.checkApp(bytes), { app: null, error: expected }, expected.join(' '));
   });
-});
-
-test('fits the largest legacy inline app in one GitHub issue', async () => {
-  // 8 pages: the header page (64-byte header, 3840 bytes of assets), 7 of code.
-  const code = pagedCode({ leaves: Array.from({ length: 6 }, (_, n) => Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 131 + n * 17) & 0xFF))) });
-  const big = makeApp({ hdr: 2, api: 5, code: Buffer.concat([code, Buffer.alloc(7 * 4096 - code.length, 0x5a)]),
-    assets: Buffer.alloc(3840, 0xa5), flags: 0x1001 });
-  const { app, error } = submit.checkApp(big, submit.LEGACY_FIRMWARE);
-  assert.equal(error, null);
-  assert.equal(app.pages, 8);
-  const issue = submit.buildIssue({ author: 'F4XYZ'.repeat(5), category: 'Tools', description: 'x'.repeat(140),
-    firmware: 'F4HWN v7.1.0', source: 'https://github.com/' + 'x'.repeat(180) }, app,
-  await submit.encodePayload('app', big, async bytes => bytes), await submit.encodePayload('screen', sampleFrame(), async bytes => bytes));
-  assert.ok(issue.body.length < 65536, String(issue.body.length));   // GitHub's limit for an issue
-});
-
-test('the Community service accepts an HTTPS origin without credentials or URL parameters', () => {
-  const origin = 'https://uvstudio-community.example.workers.dev';
-  assert.equal(submit.workerOrigin(origin), origin);
-  for (const invalid of ['', 'http://example.test', origin + '/path', origin + '?key=1', origin + '#x',
-    'https://user@example.test']) assert.equal(submit.workerOrigin(invalid), '');
 });
 
 test('takes the Live Viewer screen in the catalog LCD layout', () => {
@@ -294,8 +191,8 @@ test('rebuilds the radio screen from the K5Viewer frames of the tools connection
 
 test('writes files inline as raw deflate in base64url, as the community check reads them', async () => {
   const bytes = makeApp();
-  const payload = await submit.encodePayload('app', bytes, deflate);
-  const match = payload.match(/^uvstudio-app:1:([A-Za-z0-9_-]+)$/);
+  const payload = await submit.encodePayload('screen', bytes, deflate);
+  const match = payload.match(/^uvstudio-screen:1:([A-Za-z0-9_-]+)$/);
   assert.ok(match, payload.slice(0, 40));
   const packed = Buffer.from(match[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64');
   assert.deepEqual(new Uint8Array(zlib.inflateRawSync(packed)), bytes);
@@ -305,7 +202,7 @@ test('writes the issue the submission form makes', async () => {
   const { app } = submit.checkApp(makeApp());
   const issue = submit.buildIssue(
     { author: '  F4XYZ ', category: 'Tools', description: 'Track satellite\npasses and show the next one.', firmware: 'v7.0.0 Fusion', source: '' },
-    app, 'uvstudio-app:1:AAAA', 'uvstudio-screen:1:BBBB'
+    app, 'ab'.repeat(32), 'uvstudio-screen:1:BBBB'
   );
   assert.equal(issue.title, '[App] Sky Watch 1.0');
   const labels = [...issue.body.matchAll(/^### (.+)$/gm)].map(match => match[1]);
@@ -318,30 +215,121 @@ test('writes the issue the submission form makes', async () => {
   assert.match(issue.body, /### Source code\n\n_No response_\n/);
   // No radio read: the firmware stays unanswered, as an empty form field.
   const offline = submit.buildIssue({ author: 'F4XYZ', category: 'Tools', description: 'Some app.', firmware: '', source: '' },
-    app, 'uvstudio-app:1:AAAA', 'uvstudio-screen:1:BBBB');
+    app, 'ab'.repeat(32), 'uvstudio-screen:1:BBBB');
   assert.match(offline.body, /### Firmware tested\n\n_No response_\n/);
-  assert.match(issue.body, /### App binary\n\n```text\nuvstudio-app:1:AAAA\n```/);
+  assert.match(issue.body, /### App binary\n\n```text\nuvstudio-upload:1:(ab){32}\n```/);
   assert.equal(issue.body.match(/^- \[x\] /gm).length, 3);
 });
 
-test('puts the whole issue in the link when it fits, otherwise asks to paste it', async () => {
+test('puts the whole issue in the link, whatever the size of the app', async () => {
   const { app } = submit.checkApp(makeApp());
-  const fields = { author: 'F4XYZ', category: 'Games', description: 'A compact puzzle game for the radio.', firmware: 'v7.0.0', source: '' };
-  const small = submit.issueLink(submit.buildIssue(fields, app, 'uvstudio-app:1:' + 'A'.repeat(5000), 'uvstudio-screen:1:BBBB'));
-  assert.equal(small.paste, null);
-  assert.ok(small.url.length <= submit.URL_LIMIT);
-  const url = new URL(small.url);
-  assert.equal(url.origin + url.pathname, 'https://github.com/armel/fusion-community/issues/new');
-  assert.match(url.searchParams.get('body'), /uvstudio-app:1:A{5000}/);
-  const large = submit.issueLink(submit.buildIssue(fields, app, 'uvstudio-app:1:' + 'A'.repeat(9000), 'uvstudio-screen:1:BBBB'));
-  assert.match(large.paste, /uvstudio-app:1:A{9000}/);
-  assert.match(new URL(large.url).searchParams.get('body'), /^Paste here the submission UV Studio copied/);
-  assert.ok(large.url.length <= submit.URL_LIMIT);
-  assert.equal(new URL(large.url).searchParams.get('title'), '[App] Sky Watch 1.0');
+  // The longest answers, in letters that take the most room in a link, and a
+  // screen that does not compress: GitHub answers 414 above about 8 KiB.
+  const noise = Buffer.concat(Array.from({ length: 32 }, (_, n) => createHash('sha256').update(String(n)).digest()));
+  const screen = await submit.encodePayload('screen', noise, deflate);
+  assert.ok(screen.length > 1370, String(screen.length));
+  const url = submit.issueURL(submit.buildIssue({ author: '电'.repeat(24), category: 'Radio', description: '电'.repeat(140),
+    firmware: 'F4HWN v8.0.0 '.repeat(3), source: 'https://example.com/' + 'a/'.repeat(94) },
+  app, 'ab'.repeat(32), screen));
+  assert.ok(url.length < 7000, String(url.length));
+  const link = new URL(url);
+  assert.equal(link.origin + link.pathname, 'https://github.com/armel/fusion-community/issues/new');
+  assert.equal(link.searchParams.get('title'), '[App] Sky Watch 1.0');
+  assert.match(link.searchParams.get('body'), /uvstudio-upload:1:(ab){32}/);
+});
+
+// The form in a page reduced to what it uses, filled in and ready to send.
+async function filledForm({ published = [], upload, blocked = false }) {
+  function element() {
+    return {
+      value: '', dataset: {}, hidden: false, textContent: '', handlers: {}, style: {},
+      classList: { add() {}, toggle() {} },
+      addEventListener(name, callback) { this.handlers[name] = callback; },
+      appendChild(child) { this.textContent += child.textContent; return child; },
+      append() {}, setAttribute() {}, removeAttribute() {}, focus() {}
+    };
+  }
+  const elements = new Map();
+  const $ = id => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  const page = { $, tab: null, uploads: [] };
+  const window = {
+    UVStudioAppCatalog: { ...catalog, paintAppScreen: null },   // no canvas here
+    UVStudioFlash: { radioConnected: () => true, captureScreen: async () => ({ frame: sampleFrame() }) },
+    addEventListener() {},
+    open() {
+      if (blocked) return null;
+      page.tab = { opener: window, closed: false, url: null, document: { body: {} },
+        location: { replace: url => { page.tab.url = new URL(url); } }, close() { this.closed = true; } };
+      return page.tab;
+    }
+  };
+  const document = { readyState: 'complete', documentElement: {}, getElementById: $, createElement: element,
+    createTextNode: textContent => ({ textContent }) };
+  const fetch = async (url, options) => {
+    if (url === catalog.COMMUNITY_MANIFEST_URL) return Response.json({ format: 1, apps: published });
+    assert.equal(url, 'https://uvstudio-community.armel-fauveau.workers.dev/apps');
+    assert.equal(options.method, 'POST');
+    // Neither headers nor credentials: the browser sends it without a preflight.
+    assert.equal(options.headers, undefined);
+    page.uploads.push(Buffer.from(options.body));
+    return upload(options.body);
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'app-submit.js'), 'utf8'), {
+    window, document, URL, URLSearchParams, fetch, btoa, Uint8Array, AbortSignal, Blob, Response, CompressionStream,
+    getComputedStyle: () => ({ getPropertyValue: () => '' }) });
+  $('appSubmitFile').files = [{ name: 'SkyWatch.app', arrayBuffer: async () => makeApp().buffer }];
+  await $('appSubmitFile').handlers.change();
+  await $('appSubmitCapture').handlers.click();
+  page.send = () => $('appSubmitForm').handlers.submit({ preventDefault() {} });
+  return page;
+}
+
+test('uploads the app, then opens the issue already written', async () => {
+  const id = 'cd'.repeat(32);
+  const page = await filledForm({ upload: () => Response.json({ id }, { status: 201 }) });
+  const sending = page.send();
+  // The tab opens in the click itself: later, the browser would refuse it.
+  assert.ok(page.tab);
+  assert.equal(page.tab.opener, null);
+  assert.equal(page.$('appSubmitSend').disabled, true);
+  await sending;
+  assert.deepEqual(page.uploads, [Buffer.from(makeApp())]);
+  assert.match(page.tab.url.searchParams.get('body'), /uvstudio-upload:1:(cd){32}/);
+  assert.equal(page.$('appSubmitStatus').textContent, 'appSubmitOpened');
+  assert.equal(page.$('appSubmitSend').disabled, false);
+});
+
+test('says why an app was not sent, and lets the author try again', async () => {
+  for (const upload of [() => Response.json({ error: 'rate_limited' }, { status: 429 }),
+    () => new Response('<html>', { status: 503 }), () => { throw new TypeError('Failed to fetch'); }]) {
+    const page = await filledForm({ upload });
+    await page.send();
+    assert.equal(page.tab.closed, true);
+    assert.equal(page.tab.url, null);
+    assert.equal(page.$('appSubmitStatus').textContent, 'appSubmitUploadFailed');
+    assert.equal(page.$('appSubmitStatus').dataset.kind, 'error');
+    assert.equal(page.$('appSubmitSend').disabled, false);
+  }
+  const page = await filledForm({ blocked: true });
+  await page.send();
+  assert.equal(page.$('appSubmitStatus').textContent, 'appSubmitPopupBlocked');
+  assert.equal(page.uploads.length, 0);
+});
+
+test('refuses a version that is not newer than the published one', async () => {
+  const status = async version => {
+    const page = await filledForm({ published: [{ id: 'skywatch', version }] });
+    return page.$('appSubmitAppStatus').textContent;
+  };
+  assert.equal(await status('1.0'), 'appSubmitNotNewer');
+  assert.equal(await status('1.0.1'), 'appSubmitNotNewer');
+  assert.equal(await status('0.9'), 'appSubmitAppOk');
 });
 
 test('gives DSC RX the catalog id of the official ATIS DSC RX', () => {
-  const catalog = require('../js/app-catalog.js');
   const { app } = submit.checkApp(makeApp({ name: 'DSC RX' }));
   assert.equal(app.id, 'atisdscrx');
   assert.ok(catalog.isOfficialApp(app.id));   // refused as taken by the form

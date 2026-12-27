@@ -155,8 +155,7 @@ test('exposes the third-party project page through the shell router', () => {
   assert.match(html, /<h3>ApeXLabs<\/h3>/);
   assert.doesNotMatch(html, /<h3>ApeX · ApeXLabs<\/h3>/);
   assert.doesNotMatch(html, /community-feature-scope/);
-  const projectPane = html.slice(html.indexOf('<section class="pane" id="pane-community">'));
-  assert.equal((projectPane.match(/rel="noopener noreferrer"/g) || []).length, 19);
+  assert.equal((html.match(/rel="noopener noreferrer"/g) || []).length, 19);
 });
 
 test('reconnects every runtime tool and refreshes device inventories', () => {
@@ -806,7 +805,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=94/);
+  assert.match(html, /css\/tools\.css\?v=95/);
   assert.match(html, /js\/flash\.js\?v=156/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
@@ -2522,8 +2521,7 @@ test('lets a developer propose an app from the Community tab', () => {
   assert.match(html, /<details class="app-local-install app-submit" id="appSubmit">/);
   assert.match(html, /<form class="app-local-install-body app-submit-body" id="appSubmitForm">/);
   ['appSubmitFile', 'appSubmitCapture', 'appSubmitAuthor', 'appSubmitCategory',
-    'appSubmitDescription', 'appSubmitSource', 'appSubmitPreview', 'appSubmitSend', 'appSubmitSignIn',
-    'appSubmitPaste'].forEach(id => assert.match(html, new RegExp(`id="${id}"`), id));
+    'appSubmitDescription', 'appSubmitSource', 'appSubmitPreview', 'appSubmitSend', 'appSubmitSignIn'].forEach(id => assert.match(html, new RegExp(`id="${id}"`), id));
   // The step to follow after opening GitHub is set in bold (say() reads **...**).
   assert.match(submitSource, /split\(\/\\\*\\\*\(\.\+\?\)\\\*\\\*\/\)/);
   ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh'].forEach(lang => {
@@ -2547,11 +2545,6 @@ test('lets a developer propose an app from the Community tab', () => {
   // The Live Viewer hands over its last screen in the catalog's LCD layout.
   assert.match(viewerSource, /window\.UVStudioViewer = \{\s*connected: \(\) => isConnected,\s*lastFrame\(\)/);
   assert.match(viewerSource, /function updateFPS\(\) \{\s*frameCount\+\+;\s*viewerFrameReceived = true;/);
-  // The window opens in the click itself, without waiting for anything.
-  assert.match(submitSource, /if \(link\.paste\) copy\(link\.paste\);\s*window\.open\(link\.url, '_blank', 'noopener'\);/);
-  assert.match(submitSource, /const URL_LIMIT = 7800;/);
-  assert.match(submitSource, /fetch\(service \+ '\/submissions'/);
-  assert.match(html, /<meta name="uvstudio-community-intake" content="[^"]*">/);
   // Every message key of the module and the panel (element ids aside) is translated.
   const keys = [...submitSource.matchAll(/(?<!\$\(|getElementById\()'(appSubmit\w+)'/g)].map(match => match[1])
     .concat([...html.matchAll(/data-i18n(?:-placeholder|-aria-label)?="(appSubmit\w+)"/g)].map(match => match[1]));
