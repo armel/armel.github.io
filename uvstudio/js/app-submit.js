@@ -29,7 +29,7 @@
   // Header version 1: the fixed app slots of the firmwares up to v7.0.0, on
   // every firmware (converted for the app pool). Header version 2: the app
   // pool only, where a community app takes poolPagesMax pages of 4 KiB at most
-  // (32 KiB: its header page, code, assets past the header page, record log).
+  // (260 KiB: its header page plus 64 pages for code, assets and log).
   const FIRMWARE = {
     abiMajor: 1,
     linkVma: 0x20000280,
@@ -39,10 +39,14 @@
     caps: { FM: 0x01, SYSINFO: 0x08, BEAM2: 0x10, CFG_PROXY: 0x20, SERIAL: 0x40 },
     headers: {
       1: { apiLevel: 4, codeMax: 4096, assetMax: 3840 },
-      2: { apiLevel: 5, poolPagesMax: 8 }
+      2: { apiLevel: 5, poolPagesMax: 65 }
     }
   };
   const APP_MAGIC = 0x31504146; // "FAP1"
+  // The legacy issue path embeds the binary in the issue body.
+  const LEGACY_FIRMWARE = { ...FIRMWARE, headers: { ...FIRMWARE.headers, 2: { apiLevel: 5, poolPagesMax: 8 } } };
+  const DRAFT_KEY = 'uvstudio.community.draft';
+  const SESSION_KEY = 'uvstudio.community.session';
   const APP_HDR_SIZE = 64;
   // The app format (App/apps/app_overlay.h), the same on every radio.
   const SECTOR = 0x1000;
@@ -249,6 +253,25 @@
     return { url: `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: PASTE_HINT })}`, paste: issue.body };
   }
 
+  function workerOrigin(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && url.href === url.origin + '/' ? url.origin : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function takeLoginReturn() {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const id = fragment.get('community_draft');
+    if (!id) return null;
+    window.history.replaceState(null, '', '#apps');
+    return { id, session: fragment.get('community_session') };
+  }
+
+  const loginReturn = typeof window !== 'undefined' ? takeLoginReturn() : null;
+
   function boot() {
     const form = document.getElementById('appSubmitForm');
     if (!form || form.dataset.ready) return;
@@ -269,6 +292,11 @@
     const preview = $('appSubmitPreview');
     const status = $('appSubmitStatus');
     const paste = $('appSubmitPaste');
+    const retry = $('appSubmitRetry');
+    const retryRow = $('appSubmitRetryRow');
+    const send = $('appSubmitSend');
+    const service = window.location.protocol === 'https:'
+      ? workerOrigin(document.querySelector('meta[name="uvstudio-community-intake"]')?.content) : '';
     const preferences = window.UVStudioPreferences;
     const catalog = window.UVStudioAppCatalog;
 
@@ -276,7 +304,7 @@
     const state = {
       app: null, appMessage: null, appPayload: '', appSeq: 0,
       frame: null, screenMessage: null, screenPayload: '', screenSeq: 0,
-      message: null
+      message: null, busy: false
     };
 
     function t(key, ...values) {
@@ -385,7 +413,7 @@
       say(appStatus, state.appMessage, state.app ? 'ok' : 'error');
       say(screenStatus, state.screenMessage || ['appSubmitScreenHint'],
         state.frame ? 'ok' : (state.screenMessage ? 'error' : 'hint'));
-      say(status, state.message, state.message && /^appSubmitNeed/.test(state.message[0]) ? 'error' : 'ok');
+      say(status, state.message, state.message && /^appSubmit(Need|CloudFailed)/.test(state.message[0]) ? 'error' : 'ok');
       descriptionCount.textContent = `${oneLine(description.value).length}/${DESCRIPTION_MAX}`;
       renderPreview();
     }
@@ -398,12 +426,12 @@
       setFileName(fileName, fileLabel, file, 'fileNoFile');
       if (file) {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        let { app, error } = checkApp(bytes);
+        let { app, error } = checkApp(bytes, service ? FIRMWARE : LEGACY_FIRMWARE);
         if (app && catalog && catalog.isOfficialApp && catalog.isOfficialApp(app.id)) {
           error = ['appSubmitTaken', app.name];
           app = null;
         }
-        const payload = app ? await encodePayload('app', bytes) : '';
+        const payload = app ? (service ? base64url(bytes) : await encodePayload('app', bytes)) : '';
         if (seq !== state.appSeq) return;
         Object.assign(state, {
           app,
@@ -470,6 +498,61 @@
       if (!copied && navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
     }
 
+    function savedDraft() {
+      try {
+        return JSON.parse(window.sessionStorage.getItem(DRAFT_KEY));
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function sendDraft(draft, allowLogin) {
+      if (!draft || state.busy) return;
+      state.busy = true;
+      send.disabled = true;
+      retryRow.hidden = true;
+      state.message = ['appSubmitCloudSending'];
+      refresh();
+      try {
+        window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        const session = window.sessionStorage.getItem(SESSION_KEY);
+        if (session) {
+          const response = await fetch(service + '/submissions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
+            body: JSON.stringify(draft)
+          });
+          if (response.ok) {
+            const issue = new URL((await response.json()).issue);
+            if (issue.origin !== 'https://github.com' || !/^\/armel\/fusion-community\/issues\/[1-9]\d*$/.test(issue.pathname)) {
+              throw new Error('Invalid issue URL');
+            }
+            window.sessionStorage.removeItem(DRAFT_KEY);
+            window.location.assign(issue.href);
+            return;
+          }
+          if (response.status !== 401) throw new Error('Submission failed');
+          window.sessionStorage.removeItem(SESSION_KEY);
+        }
+        if (!allowLogin) throw new Error('GitHub sign-in did not complete');
+        window.location.assign(service + '/login?' + new URLSearchParams({ draft: draft.id }));
+      } catch (error) {
+        state.busy = false;
+        send.disabled = false;
+        state.message = ['appSubmitCloudFailed'];
+        retryRow.hidden = !savedDraft();
+        refresh();
+      }
+    }
+
+    if (service) {
+      const label = send.querySelector('[data-i18n]');
+      label.dataset.i18n = 'appSubmitCloudSend';
+      label.textContent = t('appSubmitCloudSend');
+      $('appSubmitSignIn').remove();
+      retry.addEventListener('click', () => { void sendDraft(savedDraft(), true); });
+    }
+
     // Native validation has checked the fields. Copy, then open the window,
     // in the same gesture and before any await, or the browser refuses.
     form.addEventListener('submit', event => {
@@ -489,13 +572,24 @@
       }
       // The firmware is the one UV Studio read from the radio, if any.
       const flash = window.UVStudioFlash;
-      const issue = buildIssue({
+      const fields = {
         author: author.value,
         category: category.value,
         description: description.value,
         firmware: flash && flash.radioFirmwareName ? flash.radioFirmwareName() : '',
         source: source.value
-      }, state.app, state.appPayload, state.screenPayload);
+      };
+      if (service) {
+        const previous = savedDraft();
+        const submission = {
+          binary: state.appPayload, screen: state.screenPayload,
+          fields: { ...fields, firmware: oneLine(fields.firmware).slice(0, 40) }, consent: true
+        };
+        const same = previous && Object.keys(submission).every(key => JSON.stringify(submission[key]) === JSON.stringify(previous[key]));
+        void sendDraft({ ...submission, id: same ? previous.id : window.crypto.randomUUID() }, true);
+        return;
+      }
+      const issue = buildIssue(fields, state.app, state.appPayload, state.screenPayload);
       const link = issueLink(issue);
       if (link.paste) copy(link.paste);
       window.open(link.url, '_blank', 'noopener');
@@ -506,6 +600,24 @@
     window.addEventListener('uvstudio:lcdcolors', renderPreview);
     window.addEventListener('uvstudio:languagechange', refresh);
     refresh();
+
+    if (service && loginReturn) {
+      const draft = savedDraft();
+      if (draft && draft.id === loginReturn.id) {
+        window.requestAnimationFrame(() => {
+          $('appCommunityTab').click();
+          $('appCommunitySubmitBtn').click();
+        });
+        if (loginReturn.session) {
+          window.sessionStorage.setItem(SESSION_KEY, loginReturn.session);
+          void sendDraft(draft, false);
+        } else {
+          state.message = ['appSubmitCloudFailed'];
+          retryRow.hidden = false;
+          refresh();
+        }
+      }
+    }
   }
 
   return {
@@ -515,7 +627,9 @@
     crc32,
     encodePayload,
     issueLink,
+    workerOrigin,
     FIRMWARE,
+    LEGACY_FIRMWARE,
     poolPages,
     URL_LIMIT
   };

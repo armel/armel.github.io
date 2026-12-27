@@ -105,15 +105,22 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
   });
 });
 
-test('accepts the apps of the app pool (header version 2) within 32 KiB', () => {
+test('accepts apps up to the app pool map size and retains the legacy submission limit', () => {
   let { app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(5000, 7) }));
   assert.equal(error, null);
   assert.deepEqual([app.hdr, app.pages], [2, 3]);
   ({ app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1021 })));
   assert.equal(error, null);
   assert.equal(app.pages, 5);
+  const large = makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(48 * 1024) });
+  assert.equal(submit.checkApp(large).app.pages, 14);
+  assert.deepEqual(submit.checkApp(large, submit.LEGACY_FIRMWARE).error, ['appSubmitTooBig', 56, 32]);
+  const maxCode = pagedCode({
+    root: Buffer.alloc(2), leaves: Array.from({ length: 64 }, () => Buffer.alloc(4080)), winOff: 4, winSize: 4092
+  });
+  assert.equal(submit.checkApp(makeApp({ hdr: 2, api: 5, code: maxCode, flags: 0x1001 })).app.pages, 65);
   const cases = [
-    [makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1061 }), ['appSubmitTooBig', 36, 32]],
+    [makeApp({ hdr: 2, api: 5, code: maxCode, flags: 0x1001, assets: Buffer.alloc(3841) }), ['appSubmitTooBig', 264, 260]],
     [makeApp({ hdr: 2, api: 6 }), ['appSubmitTooNew', 6, 5]],
     [makeApp({ hdr: 2, flags: 0x4001 }), ['appSubmitSilentService']],
     [makeApp({ hdr: 2, code: Buffer.alloc(4098) }), ['appSubmitDamaged', 'code size']],
@@ -129,18 +136,25 @@ test('accepts the apps of the app pool (header version 2) within 32 KiB', () => 
   });
 });
 
-test('fits the largest app in one GitHub issue, even when it does not compress', async () => {
+test('fits the largest legacy inline app in one GitHub issue', async () => {
   // 8 pages: the header page (64-byte header, 3840 bytes of assets), 7 of code.
   const code = pagedCode({ leaves: Array.from({ length: 6 }, (_, n) => Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 131 + n * 17) & 0xFF))) });
   const big = makeApp({ hdr: 2, api: 5, code: Buffer.concat([code, Buffer.alloc(7 * 4096 - code.length, 0x5a)]),
     assets: Buffer.alloc(3840, 0xa5), flags: 0x1001 });
-  const { app, error } = submit.checkApp(big);
+  const { app, error } = submit.checkApp(big, submit.LEGACY_FIRMWARE);
   assert.equal(error, null);
   assert.equal(app.pages, 8);
   const issue = submit.buildIssue({ author: 'F4XYZ'.repeat(5), category: 'Tools', description: 'x'.repeat(140),
     firmware: 'F4HWN v7.1.0', source: 'https://github.com/' + 'x'.repeat(180) }, app,
   await submit.encodePayload('app', big, async bytes => bytes), await submit.encodePayload('screen', sampleFrame(), async bytes => bytes));
   assert.ok(issue.body.length < 65536, String(issue.body.length));   // GitHub's limit for an issue
+});
+
+test('the Community service accepts an HTTPS origin without credentials or URL parameters', () => {
+  const origin = 'https://uvstudio-community.example.workers.dev';
+  assert.equal(submit.workerOrigin(origin), origin);
+  for (const invalid of ['', 'http://example.test', origin + '/path', origin + '?key=1', origin + '#x',
+    'https://user@example.test']) assert.equal(submit.workerOrigin(invalid), '');
 });
 
 test('takes the Live Viewer screen in the catalog LCD layout', () => {

@@ -2549,7 +2549,8 @@ test('lets a developer propose an app from the Community tab', () => {
   // The window opens in the click itself, without waiting for anything.
   assert.match(submitSource, /if \(link\.paste\) copy\(link\.paste\);\s*window\.open\(link\.url, '_blank', 'noopener'\);/);
   assert.match(submitSource, /const URL_LIMIT = 7800;/);
-  assert.doesNotMatch(submitSource, /fetch\(/);
+  assert.match(submitSource, /fetch\(service \+ '\/submissions'/);
+  assert.match(html, /<meta name="uvstudio-community-intake" content="[^"]*">/);
   // Every message key of the module and the panel (element ids aside) is translated.
   const keys = [...submitSource.matchAll(/(?<!\$\(|getElementById\()'(appSubmit\w+)'/g)].map(match => match[1])
     .concat([...html.matchAll(/data-i18n(?:-placeholder|-aria-label)?="(appSubmit\w+)"/g)].map(match => match[1]));
