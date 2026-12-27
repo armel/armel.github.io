@@ -1,9 +1,7 @@
 // "Propose an app to the community": checks a .app the way the radio's loader
 // does, captures its screen from the radio while it runs, shows the card
-// as the catalog will draw it, then opens a GitHub issue of the community
-// repository already written: the author only clicks Create there. The issue
-// is the one the repository's submission form makes, with the app and the
-// screen inline, so its submission check reads both alike.
+// as the catalog will draw it, then submits it through the Community Worker
+// or opens the repository's inline issue form on sites without a Worker.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -47,6 +45,7 @@
   const LEGACY_FIRMWARE = { ...FIRMWARE, headers: { ...FIRMWARE.headers, 2: { apiLevel: 5, poolPagesMax: 8 } } };
   const DRAFT_KEY = 'uvstudio.community.draft';
   const SESSION_KEY = 'uvstudio.community.session';
+  const LOGIN_TIMEOUT = 10 * 60 * 1000;
   const APP_HDR_SIZE = 64;
   // The app format (App/apps/app_overlay.h), the same on every radio.
   const SECTOR = 0x1000;
@@ -267,7 +266,16 @@
     const id = fragment.get('community_draft');
     if (!id) return null;
     window.history.replaceState(null, '', '#apps');
-    return { id, session: fragment.get('community_session') };
+    return {
+      id,
+      session: fragment.get('community_session'),
+      error: fragment.get('community_error'),
+      popup: fragment.get('community_popup') === '1'
+    };
+  }
+
+  function loginChannel(id) {
+    return new window.BroadcastChannel('uvstudio.community.login.' + id);
   }
 
   const loginReturn = typeof window !== 'undefined' ? takeLoginReturn() : null;
@@ -291,6 +299,9 @@
     const previewSection = $('appSubmitPreviewSection');
     const preview = $('appSubmitPreview');
     const status = $('appSubmitStatus');
+    const transfer = $('appSubmitTransfer');
+    const transferStatus = $('appSubmitTransferStatus');
+    const issueLinkEl = $('appSubmitIssueLink');
     const paste = $('appSubmitPaste');
     const retry = $('appSubmitRetry');
     const retryRow = $('appSubmitRetryRow');
@@ -304,8 +315,12 @@
     const state = {
       app: null, appMessage: null, appPayload: '', appSeq: 0,
       frame: null, screenMessage: null, screenPayload: '', screenSeq: 0,
-      message: null, busy: false
+      message: null, transferMessage: null, transferError: '', canRetry: false, busy: false
     };
+    let activeDraft = null;
+    let sentDraft;
+    let signIn;
+    let session;
 
     function t(key, ...values) {
       return window.uvStudioI18n ? window.uvStudioI18n.t(key, ...values) : key;
@@ -413,7 +428,11 @@
       say(appStatus, state.appMessage, state.app ? 'ok' : 'error');
       say(screenStatus, state.screenMessage || ['appSubmitScreenHint'],
         state.frame ? 'ok' : (state.screenMessage ? 'error' : 'hint'));
-      say(status, state.message, state.message && /^appSubmit(Need|CloudFailed)/.test(state.message[0]) ? 'error' : 'ok');
+      say(status, state.message, state.message && /^appSubmitNeed/.test(state.message[0]) ? 'error' : 'ok');
+      transfer.hidden = !state.transferMessage;
+      say(transferStatus, state.transferMessage, state.transferError ? 'error' : 'ok');
+      if (state.transferError) transferStatus.append(' (' + state.transferError + ')');
+      retryRow.hidden = !state.canRetry;
       descriptionCount.textContent = `${oneLine(description.value).length}/${DESCRIPTION_MAX}`;
       renderPreview();
     }
@@ -499,6 +518,7 @@
     }
 
     function savedDraft() {
+      if (activeDraft) return activeDraft;
       try {
         return JSON.parse(window.sessionStorage.getItem(DRAFT_KEY));
       } catch (error) {
@@ -506,42 +526,111 @@
       }
     }
 
+    function store(key, value) {
+      try {
+        if (value) window.sessionStorage.setItem(key, value);
+        else window.sessionStorage.removeItem(key);
+      } catch (error) {
+        // The current tab can still complete the submission with its in-memory copy.
+      }
+    }
+
+    function transferMessage(key, error = '', canRetry = false) {
+      state.transferMessage = [key];
+      state.transferError = /^[a-z0-9_]{1,48}$/.test(error) ? error : '';
+      state.canRetry = canRetry;
+      refresh();
+    }
+
+    function endSend() {
+      state.busy = false;
+      send.disabled = false;
+    }
+
+    function failSend(error) {
+      endSend();
+      transferMessage('appSubmitCloudFailed', error, Boolean(savedDraft()));
+    }
+
+    function openLogin(draft) {
+      const channel = loginChannel(draft.id);
+      const popup = window.open('about:blank', '_blank', 'popup');
+      if (!popup) {
+        channel.close();
+        endSend();
+        transferMessage('appSubmitCloudPopupBlocked', '', true);
+        return;
+      }
+      popup.opener = null;
+      const cleanup = () => {
+        channel.close();
+        window.clearTimeout(timeout);
+        popup.close();
+        signIn = null;
+      };
+      const timeout = window.setTimeout(() => {
+        cleanup();
+        failSend('login_timeout');
+      }, LOGIN_TIMEOUT);
+      signIn = cleanup;
+      channel.onmessage = ({ data }) => {
+        if (data?.id !== draft.id) return;
+        cleanup();
+        endSend();
+        if (!data.session) {
+          failSend(data.error || 'login_failed');
+          return;
+        }
+        session = data.session;
+        store(SESSION_KEY, session);
+        void sendDraft(draft, false);
+      };
+      transferMessage('appSubmitCloudSignIn', '', true);
+      popup.location.replace(service + '/login?' + new URLSearchParams({ draft: draft.id, popup: '1' }));
+    }
+
     async function sendDraft(draft, allowLogin) {
       if (!draft || state.busy) return;
       state.busy = true;
       send.disabled = true;
-      retryRow.hidden = true;
-      state.message = ['appSubmitCloudSending'];
-      refresh();
+      issueLinkEl.hidden = true;
+      activeDraft = draft;
+      store(DRAFT_KEY, JSON.stringify(draft));
       try {
-        window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-        const session = window.sessionStorage.getItem(SESSION_KEY);
-        if (session) {
-          const response = await fetch(service + '/submissions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
-            body: JSON.stringify(draft)
-          });
-          if (response.ok) {
-            const issue = new URL((await response.json()).issue);
-            if (issue.origin !== 'https://github.com' || !/^\/armel\/fusion-community\/issues\/[1-9]\d*$/.test(issue.pathname)) {
-              throw new Error('Invalid issue URL');
-            }
-            window.sessionStorage.removeItem(DRAFT_KEY);
-            window.location.assign(issue.href);
-            return;
-          }
-          if (response.status !== 401) throw new Error('Submission failed');
-          window.sessionStorage.removeItem(SESSION_KEY);
+        if (!session) {
+          if (allowLogin) openLogin(draft);
+          else failSend('login_required');
+          return;
         }
-        if (!allowLogin) throw new Error('GitHub sign-in did not complete');
-        window.location.assign(service + '/login?' + new URLSearchParams({ draft: draft.id }));
+        transferMessage('appSubmitCloudSending');
+        const response = await fetch(service + '/submissions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
+          body: JSON.stringify(draft)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (response.status === 401) {
+            session = null;
+            store(SESSION_KEY, null);
+          }
+          failSend(result.error || 'http_' + response.status);
+          return;
+        }
+        const issue = new URL(result.issue);
+        if (issue.origin !== 'https://github.com' || !/^\/armel\/fusion-community\/issues\/[1-9]\d*$/.test(issue.pathname)) {
+          throw new Error('Invalid issue URL');
+        }
+        activeDraft = null;
+        sentDraft = draft;
+        store(DRAFT_KEY, null);
+        issueLinkEl.href = issue.href;
+        issueLinkEl.hidden = false;
+        endSend();
+        transferMessage('appSubmitCloudSent');
       } catch (error) {
-        state.busy = false;
-        send.disabled = false;
-        state.message = ['appSubmitCloudFailed'];
-        retryRow.hidden = !savedDraft();
-        refresh();
+        if (signIn) signIn();
+        failSend('service_error');
       }
     }
 
@@ -549,8 +638,18 @@
       const label = send.querySelector('[data-i18n]');
       label.dataset.i18n = 'appSubmitCloudSend';
       label.textContent = t('appSubmitCloudSend');
+      const intro = form.querySelector('[data-i18n="appSubmitIntro"]');
+      intro.dataset.i18n = 'appSubmitCloudIntro';
+      intro.textContent = t('appSubmitCloudIntro');
       $('appSubmitSignIn').remove();
-      retry.addEventListener('click', () => { void sendDraft(savedDraft(), true); });
+      retry.addEventListener('click', () => {
+        if (signIn) {
+          signIn();
+          endSend();
+        }
+        void sendDraft(savedDraft(), true);
+      });
+      try { session = window.sessionStorage.getItem(SESSION_KEY); } catch (error) { session = null; }
     }
 
     // Native validation has checked the fields. Copy, then open the window,
@@ -585,6 +684,10 @@
           binary: state.appPayload, screen: state.screenPayload,
           fields: { ...fields, firmware: oneLine(fields.firmware).slice(0, 40) }, consent: true
         };
+        if (sentDraft && Object.keys(submission).every(key => JSON.stringify(submission[key]) === JSON.stringify(sentDraft[key]))) {
+          transfer.scrollIntoView({ block: 'nearest' });
+          return;
+        }
         const same = previous && Object.keys(submission).every(key => JSON.stringify(submission[key]) === JSON.stringify(previous[key]));
         void sendDraft({ ...submission, id: same ? previous.id : window.crypto.randomUUID() }, true);
         return;
@@ -601,21 +704,24 @@
     window.addEventListener('uvstudio:languagechange', refresh);
     refresh();
 
-    if (service && loginReturn) {
+    if (service && loginReturn?.popup) {
+      const channel = loginChannel(loginReturn.id);
+      channel.postMessage(loginReturn);
+      transferMessage(loginReturn.session ? 'appSubmitCloudReturn' : 'appSubmitCloudFailed', loginReturn.error || '');
+      channel.close();
+      window.close();
+    } else if (service) {
       const draft = savedDraft();
-      if (draft && draft.id === loginReturn.id) {
-        window.requestAnimationFrame(() => {
-          $('appCommunityTab').click();
-          $('appCommunitySubmitBtn').click();
-        });
+      if (draft && draft.id === loginReturn?.id) {
         if (loginReturn.session) {
-          window.sessionStorage.setItem(SESSION_KEY, loginReturn.session);
+          session = loginReturn.session;
+          store(SESSION_KEY, session);
           void sendDraft(draft, false);
         } else {
-          state.message = ['appSubmitCloudFailed'];
-          retryRow.hidden = false;
-          refresh();
+          failSend(loginReturn.error || 'login_failed');
         }
+      } else if (draft) {
+        transferMessage('appSubmitCloudPending', '', true);
       }
     }
   }

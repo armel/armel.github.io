@@ -155,7 +155,8 @@ test('exposes the third-party project page through the shell router', () => {
   assert.match(html, /<h3>ApeXLabs<\/h3>/);
   assert.doesNotMatch(html, /<h3>ApeX · ApeXLabs<\/h3>/);
   assert.doesNotMatch(html, /community-feature-scope/);
-  assert.equal((html.match(/rel="noopener noreferrer"/g) || []).length, 19);
+  const projectPane = html.slice(html.indexOf('<section class="pane" id="pane-community">'));
+  assert.equal((projectPane.match(/rel="noopener noreferrer"/g) || []).length, 19);
 });
 
 test('reconnects every runtime tool and refreshes device inventories', () => {

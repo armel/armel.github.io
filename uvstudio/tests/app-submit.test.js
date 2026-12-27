@@ -9,6 +9,87 @@ const zlib = require('node:zlib');
 
 const submit = require('../js/app-submit.js');
 
+test('resumes a saved submission without a radio or navigation of the Studio tab', async () => {
+  const draft = { id: '12345678-aaaa-4aaa-8aaa-aaaaaaaaaaaa', binary: 'AAA' };
+  const storage = new Map([['uvstudio.community.draft', JSON.stringify(draft)]]);
+  function element() {
+    return {
+      value: '', dataset: {}, hidden: true, textContent: '', handlers: {},
+      querySelector: element,
+      addEventListener(name, callback) { this.handlers[name] = callback; },
+      appendChild({ textContent }) { this.textContent += textContent; },
+      append(text) { this.textContent += text; },
+      remove() {}
+    };
+  }
+  const elements = new Map();
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  const document = {
+    readyState: 'complete',
+    getElementById,
+    querySelector: () => ({ content: 'https://worker.example' }),
+    createTextNode: textContent => ({ textContent })
+  };
+  let channel;
+  let popupUrl;
+  let replyStatus = 502;
+  let submissions = 0;
+  const window = {
+    location: { protocol: 'https:', hash: '#apps' },
+    sessionStorage: {
+      getItem: key => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key)
+    },
+    BroadcastChannel: class {
+      constructor(name) {
+        assert.equal(name, 'uvstudio.community.login.' + draft.id);
+        channel = this;
+      }
+      close() {}
+    },
+    open: () => ({ location: { replace: url => { popupUrl = new URL(url); } }, close() {} }),
+    addEventListener() {},
+    setTimeout: () => 1,
+    clearTimeout() {}
+  };
+  const fetch = async (url, options) => {
+    assert.equal(url, 'https://worker.example/submissions');
+    assert.equal(options.headers.Authorization, 'Bearer signed-session');
+    assert.deepEqual(JSON.parse(options.body), draft);
+    submissions++;
+    const body = replyStatus === 502
+      ? { error: 'github_error' }
+      : { issue: 'https://github.com/armel/fusion-community/issues/42' };
+    return Response.json(body, { status: replyStatus });
+  };
+  const source = fs.readFileSync(path.join(__dirname, '../js/app-submit.js'), 'utf8');
+  vm.runInNewContext(source, { window, document, URL, URLSearchParams, fetch });
+  const retry = getElementById('appSubmitRetry');
+  const status = getElementById('appSubmitTransferStatus');
+  assert.equal(getElementById('appSubmitTransfer').hidden, false);
+  assert.equal(status.textContent, 'appSubmitCloudPending');
+  retry.handlers.click();
+  assert.equal(popupUrl.searchParams.get('popup'), '1');
+  assert.equal(submissions, 0);
+  channel.onmessage({ data: { id: draft.id, session: 'signed-session' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(status.textContent, 'appSubmitCloudFailed (github_error)');
+  assert.equal(getElementById('appSubmitRetryRow').hidden, false);
+  assert.ok(storage.has('uvstudio.community.draft'));
+  replyStatus = 201;
+  retry.handlers.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(status.textContent, 'appSubmitCloudSent');
+  assert.equal(getElementById('appSubmitIssueLink').href, 'https://github.com/armel/fusion-community/issues/42');
+  assert.equal(getElementById('appSubmitRetryRow').hidden, true);
+  assert.equal(storage.has('uvstudio.community.draft'), false);
+  assert.equal(window.location.hash, '#apps');
+});
+
 function makeApp({
   name = 'Sky Watch', version = '1.0', code = Buffer.alloc(1200, 0xbf), assets = Buffer.from('asset'.repeat(20)),
   abi = 1, api = 3, caps = 0, entry = 0, vma = 0x20000280, codeCrc = null, hdr = 1, flags = 1
