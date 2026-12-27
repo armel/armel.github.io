@@ -2,8 +2,8 @@
 // does, captures its screen from the radio while it runs, shows the card
 // as the catalog will draw it, then opens a GitHub issue of the community
 // repository already written: the author only clicks Create there. The issue
-// is the one the repository's submission form makes, with the app and the
-// screen inline, so its submission check reads both alike.
+// uses the repository's submission form. Small apps travel inline; otherwise
+// the author attaches the ZIP generated from the checked binary.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -24,12 +24,13 @@
   // GitHub answers 414 above about 8 KiB of URL. Keep room for its sign-in
   // redirect, which carries the whole URL along.
   const URL_LIMIT = 7800;
+  const MAP_MAX = 64;                  // pool pages past the header page
   // What the firmwares accept, per app header version. tools/firmware.json of
   // the community repository holds the same limits for its submission check.
   // Header version 1: the fixed app slots of the firmwares up to v7.0.0, on
   // every firmware (converted for the app pool). Header version 2: the app
   // pool only, where a community app takes poolPagesMax pages of 4 KiB at most
-  // (32 KiB: its header page, code, assets past the header page, record log).
+  // (260 KiB: its header page and up to 64 pages for code, assets and log).
   const FIRMWARE = {
     abiMajor: 1,
     linkVma: 0x20000280,
@@ -39,7 +40,7 @@
     caps: { FM: 0x01, SYSINFO: 0x08, BEAM2: 0x10, CFG_PROXY: 0x20, SERIAL: 0x40 },
     headers: {
       1: { apiLevel: 4, codeMax: 4096, assetMax: 3840 },
-      2: { apiLevel: 5, poolPagesMax: 8 }
+      2: { apiLevel: 5, poolPagesMax: 1 + MAP_MAX }
     }
   };
   const APP_MAGIC = 0x31504146; // "FAP1"
@@ -48,7 +49,6 @@
   const SECTOR = 0x1000;
   const OVERLAY_MAX = 0x1000;          // code copied into the overlay RAM
   const HEADER_ASSET_MAX = 0xF00;      // assets kept in the header page
-  const MAP_MAX = 64;                  // pool pages past the header page
   const FLAG_COMMITTED = 0x0001;
   const FLAG_SAVE_SCREEN = 0x0008;
   const FLAG_LOG_MASK = 0x00F0;        // record log sectors (header version 2)
@@ -213,13 +213,54 @@
     return `uvstudio-${kind}:1:${base64url(await deflate(bytes))}`;
   }
 
+  // A single stored ZIP entry is enough for the bot's attachment reader.
+  function zipApp(filename, bytes) {
+    const name = new TextEncoder().encode(filename);
+    const localSize = 30 + name.length;
+    const directoryStart = localSize + bytes.length;
+    const directorySize = 46 + name.length;
+    const archive = new Uint8Array(directoryStart + directorySize + 22);
+    const view = new DataView(archive.buffer);
+    const word = (offset, value) => view.setUint16(offset, value, true);
+    const dword = (offset, value) => view.setUint32(offset, value, true);
+    const crc = crc32(bytes);
+
+    // Both headers carry the same entry metadata, using ZIP's store method.
+    function entry(offset) {
+      word(offset, 20);             // version needed to extract
+      word(offset + 8, 0x0021);     // DOS date: 1980-01-01
+      dword(offset + 10, crc);
+      dword(offset + 14, bytes.length);
+      dword(offset + 18, bytes.length);
+      word(offset + 22, name.length);
+    }
+
+    dword(0, 0x04034b50);
+    entry(4);
+    archive.set(name, 30);
+    archive.set(bytes, localSize);
+
+    dword(directoryStart, 0x02014b50);
+    word(directoryStart + 4, 20);
+    entry(directoryStart + 6);
+    archive.set(name, directoryStart + 46);
+
+    const end = directoryStart + directorySize;
+    dword(end, 0x06054b50);
+    word(end + 8, 1);
+    word(end + 10, 1);
+    dword(end + 12, directorySize);
+    dword(end + 16, directoryStart);
+    return archive;
+  }
+
   function oneLine(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
   }
 
   // The issue the submission form would make. Its text stays in English: the
   // community repository is read by everyone.
-  function buildIssue(fields, app, appPayload, screenPayload) {
+  function buildIssue(fields, app, appPayload, screenPayload, zipName = '') {
     const section = (label, value) => `### ${label}\n\n${value}`;
     const body = [
       section('App name', app.name),
@@ -229,7 +270,9 @@
       section('Firmware tested', oneLine(fields.firmware).slice(0, 40) || '_No response_'),
       section('Source code', oneLine(fields.source) || '_No response_'),
       section('Screenshot', '```text\n' + screenPayload + '\n```'),
-      section('App binary', '```text\n' + appPayload + '\n```'),
+      section('App binary', zipName
+        ? `Drop **${zipName}** here, then click **Create**.`
+        : '```text\n' + appPayload + '\n```'),
       section('Checks', [
         '- [x] I tested this app on my radio.',
         '- [x] I may distribute this app and agree to its redistribution through UV Studio.',
@@ -247,6 +290,51 @@
     const full = `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: issue.body })}`;
     if (full.length <= URL_LIMIT) return { url: full, paste: null };
     return { url: `${NEW_ISSUE_URL}?${new URLSearchParams({ title: issue.title, body: PASTE_HINT })}`, paste: issue.body };
+  }
+
+  function submissionLink(fields, app, appPayload, screenPayload) {
+    if (appPayload) {
+      const link = issueLink(buildIssue(fields, app, appPayload, screenPayload));
+      if (!link.paste) return link;
+    }
+    const zipName = `${app.id}-${app.version.trim()}.zip`;
+    const issue = buildIssue(fields, app, '', screenPayload, zipName);
+    return { ...issueLink(issue), issue, zipName };
+  }
+
+  function intakeEndpoint(value, page) {
+    if (!value || !['https:', 'http:'].includes(page.protocol)) return '';
+    try {
+      const url = new URL(value);
+      if (url.username || url.password || url.search || url.hash || url.pathname !== '/submit') return '';
+      if (url.protocol === 'https:') return url.href;
+      if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && page.hostname === '127.0.0.1') {
+        return url.href;
+      }
+    } catch (error) {
+      return '';
+    }
+    return '';
+  }
+
+  function postIntake(endpoint, link, archive) {
+    // A real navigation keeps GitHub sign-in in the new tab and needs no CORS.
+    const form = document.createElement('form');
+    form.action = endpoint;
+    form.method = 'post';
+    form.target = '_blank';
+    form.rel = 'noopener';
+    const fields = { title: link.issue.title, body: link.issue.body, filename: link.zipName, zip: base64url(archive) };
+    for (const [name, value] of Object.entries(fields)) {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = name;
+      field.value = value;
+      form.appendChild(field);
+    }
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
   }
 
   function boot() {
@@ -269,12 +357,15 @@
     const preview = $('appSubmitPreview');
     const status = $('appSubmitStatus');
     const paste = $('appSubmitPaste');
+    const download = $('appSubmitZipDownload');
+    const github = $('appSubmitGitHubLink');
+    const intake = intakeEndpoint(document.querySelector('meta[name="uvstudio-community-intake"]')?.content, window.location);
     const preferences = window.UVStudioPreferences;
     const catalog = window.UVStudioAppCatalog;
 
     // Messages are kept as [key, ...values] to follow a language change.
     const state = {
-      app: null, appMessage: null, appPayload: '', appSeq: 0,
+      app: null, appBytes: null, appMessage: null, appPayload: '', appSeq: 0,
       frame: null, screenMessage: null, screenPayload: '', screenSeq: 0,
       message: null
     };
@@ -390,11 +481,20 @@
       renderPreview();
     }
 
+    function clearLinks() {
+      if (download.href) URL.revokeObjectURL(download.href);
+      download.removeAttribute('href');
+      download.hidden = true;
+      github.removeAttribute('href');
+      github.hidden = true;
+      paste.hidden = true;
+    }
+
     fileInput.addEventListener('change', async () => {
       const seq = ++state.appSeq;
       const file = fileInput.files && fileInput.files[0];
-      Object.assign(state, { app: null, appMessage: null, appPayload: '', message: null });
-      paste.hidden = true;
+      Object.assign(state, { app: null, appBytes: null, appMessage: null, appPayload: '', message: null });
+      clearLinks();
       setFileName(fileName, fileLabel, file, 'fileNoFile');
       if (file) {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -403,10 +503,11 @@
           error = ['appSubmitTaken', app.name];
           app = null;
         }
-        const payload = app ? await encodePayload('app', bytes) : '';
+        const payload = app ? await encodePayload('app', bytes).catch(() => '') : '';
         if (seq !== state.appSeq) return;
         Object.assign(state, {
           app,
+          appBytes: app ? bytes : null,
           appPayload: payload,
           // A header version 2 app is for the firmwares with the app pool only.
           appMessage: error || (app.hdr >= 2
@@ -421,6 +522,7 @@
       const seq = ++state.screenSeq;
       const payload = frame ? await encodePayload('screen', frame) : '';
       if (seq !== state.screenSeq) return;
+      clearLinks();
       Object.assign(state, { frame, screenPayload: payload, screenMessage: message, message: null });
       refresh();
     }
@@ -457,6 +559,12 @@
       renderPreview();
     });
     [category, description].forEach(input => input.addEventListener('input', refresh));
+    form.addEventListener('input', () => {
+      if (!state.message) return;
+      state.message = null;
+      clearLinks();
+      say(status, null, '');
+    });
 
     // Copy while the click still counts as the author's gesture; the text
     // also stays on screen, selected, in case the browser refused.
@@ -474,8 +582,8 @@
     // in the same gesture and before any await, or the browser refuses.
     form.addEventListener('submit', event => {
       event.preventDefault();
-      paste.hidden = true;
-      if (!state.app || !state.appPayload) {
+      clearLinks();
+      if (!state.app) {
         state.message = ['appSubmitNeedApp'];
         refresh();
         fileInput.focus();
@@ -489,17 +597,34 @@
       }
       // The firmware is the one UV Studio read from the radio, if any.
       const flash = window.UVStudioFlash;
-      const issue = buildIssue({
+      const link = submissionLink({
         author: author.value,
         category: category.value,
         description: description.value,
         firmware: flash && flash.radioFirmwareName ? flash.radioFirmwareName() : '',
         source: source.value
       }, state.app, state.appPayload, state.screenPayload);
-      const link = issueLink(issue);
+      github.href = link.url;
+      github.hidden = false;
+      if (link.zipName) {
+        const binaryName = link.zipName.replace(/\.zip$/, '.app');
+        const archive = zipApp(binaryName, state.appBytes);
+        download.href = URL.createObjectURL(new Blob([archive], { type: 'application/zip' }));
+        download.download = link.zipName;
+        download.hidden = false;
+        if (intake) {
+          if (link.paste) copy(link.paste);
+          postIntake(intake, link, archive);
+          state.message = ['appSubmitIntakeOpened'];
+          refresh();
+          return;
+        }
+        download.click();
+      }
       if (link.paste) copy(link.paste);
       window.open(link.url, '_blank', 'noopener');
-      state.message = [link.paste ? 'appSubmitCopied' : 'appSubmitOpened'];
+      state.message = link.zipName ? ['appSubmitZipReady', link.zipName]
+        : [link.paste ? 'appSubmitCopied' : 'appSubmitOpened'];
       refresh();
     });
 
@@ -514,7 +639,10 @@
     checkApp,
     crc32,
     encodePayload,
+    intakeEndpoint,
     issueLink,
+    submissionLink,
+    zipApp,
     FIRMWARE,
     poolPages,
     URL_LIMIT

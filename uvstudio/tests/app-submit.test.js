@@ -105,15 +105,24 @@ test('refuses an app the radio would refuse, with a translatable reason', () => 
   });
 });
 
-test('accepts the apps of the app pool (header version 2) within 32 KiB', () => {
+test('accepts header version 2 apps within the firmware page map', () => {
   let { app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(5000, 7) }));
   assert.equal(error, null);
   assert.deepEqual([app.hdr, app.pages], [2, 3]);
   ({ app, error } = submit.checkApp(makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1021 })));
   assert.equal(error, null);
   assert.equal(app.pages, 5);
+  const fullMapCode = pagedCode({
+    root: Buffer.alloc(2),
+    leaves: Array.from({ length: 64 }, () => Buffer.alloc(4080)),
+    winOff: 4,
+    winSize: 4092
+  });
+  const fullMap = makeApp({ hdr: 2, api: 5, code: fullMapCode, assets: Buffer.alloc(3840), flags: 0x1001 });
+  assert.equal(submit.checkApp(fullMap).app.pages, 65);
   const cases = [
-    [makeApp({ hdr: 2, api: 5, code: pagedCode(), flags: 0x1061 }), ['appSubmitTooBig', 36, 32]],
+    [makeApp({ hdr: 2, api: 5, code: fullMapCode, assets: Buffer.alloc(3841), flags: 0x1001 }),
+      ['appSubmitTooBig', 264, 260]],
     [makeApp({ hdr: 2, api: 6 }), ['appSubmitTooNew', 6, 5]],
     [makeApp({ hdr: 2, flags: 0x4001 }), ['appSubmitSilentService']],
     [makeApp({ hdr: 2, code: Buffer.alloc(4098) }), ['appSubmitDamaged', 'code size']],
@@ -129,7 +138,7 @@ test('accepts the apps of the app pool (header version 2) within 32 KiB', () => 
   });
 });
 
-test('fits the largest app in one GitHub issue, even when it does not compress', async () => {
+test('the previous 32 KiB format fits in the body of an issue', async () => {
   // 8 pages: the header page (64-byte header, 3840 bytes of assets), 7 of code.
   const code = pagedCode({ leaves: Array.from({ length: 6 }, (_, n) => Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 131 + n * 17) & 0xFF))) });
   const big = makeApp({ hdr: 2, api: 5, code: Buffer.concat([code, Buffer.alloc(7 * 4096 - code.length, 0x5a)]),
@@ -243,6 +252,61 @@ test('puts the whole issue in the link when it fits, otherwise asks to paste it'
   assert.match(new URL(large.url).searchParams.get('body'), /^Paste here the submission UV Studio copied/);
   assert.ok(large.url.length <= submit.URL_LIMIT);
   assert.equal(new URL(large.url).searchParams.get('title'), '[App] Sky Watch 1.0');
+});
+
+test('keeps small apps inline and opens a ZIP submission when the binary does not fit', async () => {
+  const bytes = makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(48 * 1024, 17) });
+  const { app } = submit.checkApp(bytes);
+  const fields = { author: 'F4XYZ', category: 'Tools', description: 'Track satellites on the radio.' };
+  const screen = 'uvstudio-screen:1:AAAA';
+  const small = submit.submissionLink(fields, app, 'uvstudio-app:1:BBBB', screen);
+  assert.match(new URL(small.url).searchParams.get('body'), /uvstudio-app:1:BBBB/);
+  assert.equal(small.zipName, undefined);
+
+  const big = await submit.encodePayload('app', bytes, async data => data);
+  for (const payload of [big, '']) {
+    const link = submit.submissionLink(fields, app, payload, screen);
+    const body = new URL(link.url).searchParams.get('body');
+    assert.equal(link.zipName, 'skywatch-1.0.zip');
+    assert.equal(link.paste, null);
+    assert.match(body, /### App binary\n\nDrop \*\*skywatch-1\.0\.zip\*\* here/);
+    assert.ok(body.includes(screen));
+    assert.doesNotMatch(body, /uvstudio-app:/);
+  }
+});
+
+test('writes a single stored ZIP entry with the original app bytes', () => {
+  const bytes = makeApp({ hdr: 2, api: 5, assets: Buffer.alloc(48 * 1024, 17) });
+  const archive = Buffer.from(submit.zipApp('skywatch-1.0.app', bytes));
+  assert.equal(archive.readUInt32LE(0), 0x04034b50);
+  assert.equal(archive.readUInt16LE(8), 0);
+  assert.equal(archive.readUInt32LE(14), submit.crc32(bytes));
+  assert.equal(archive.readUInt32LE(18), bytes.length);
+  assert.equal(archive.readUInt32LE(22), bytes.length);
+  const dataOffset = 30 + archive.readUInt16LE(26);
+  assert.equal(archive.toString('ascii', 30, dataOffset), 'skywatch-1.0.app');
+  const end = archive.length - 22;
+  assert.equal(archive.readUInt32LE(end), 0x06054b50);
+  assert.equal(archive.readUInt16LE(end + 10), 1);
+  const directory = archive.readUInt32LE(end + 16);
+  assert.equal(directory, dataOffset + bytes.length);
+  assert.equal(archive.readUInt32LE(directory), 0x02014b50);
+  assert.equal(archive.readUInt32LE(directory + 42), 0);
+  assert.deepEqual(archive.subarray(dataOffset, directory), Buffer.from(bytes));
+});
+
+test('only enables automatic ZIP uploads for a configured web endpoint', () => {
+  const hosted = new URL('https://armel.github.io/uvstudio/');
+  const local = new URL('http://127.0.0.1:8000/');
+  const remote = 'https://intake.example/submit';
+  const loopback = 'http://127.0.0.1:8787/submit';
+  assert.equal(submit.intakeEndpoint(remote, hosted), remote);
+  assert.equal(submit.intakeEndpoint(loopback, local), loopback);
+  assert.equal(submit.intakeEndpoint(loopback, hosted), '');
+  assert.equal(submit.intakeEndpoint(remote, new URL('file:///index.html')), '');
+  for (const bad of ['', '/submit', 'https://username@intake.example/submit', 'https://intake.example/submit?x=3']) {
+    assert.equal(submit.intakeEndpoint(bad, hosted), '');
+  }
 });
 
 test('gives DSC RX the catalog id of the official ATIS DSC RX', () => {

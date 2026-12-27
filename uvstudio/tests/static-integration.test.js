@@ -2522,7 +2522,7 @@ test('lets a developer propose an app from the Community tab', () => {
   assert.match(html, /<form class="app-local-install-body app-submit-body" id="appSubmitForm">/);
   ['appSubmitFile', 'appSubmitCapture', 'appSubmitAuthor', 'appSubmitCategory',
     'appSubmitDescription', 'appSubmitSource', 'appSubmitPreview', 'appSubmitSend', 'appSubmitSignIn',
-    'appSubmitPaste'].forEach(id => assert.match(html, new RegExp(`id="${id}"`), id));
+    'appSubmitPaste', 'appSubmitZipDownload', 'appSubmitGitHubLink'].forEach(id => assert.match(html, new RegExp(`id="${id}"`), id));
   // The step to follow after opening GitHub is set in bold (say() reads **...**).
   assert.match(submitSource, /split\(\/\\\*\\\*\(\.\+\?\)\\\*\\\*\/\)/);
   ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh'].forEach(lang => {
