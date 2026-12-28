@@ -728,6 +728,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appSubmitUploading": "App wordt verzonden…",
   "appSubmitUploadNext": "Het GitHub-formulier opent in dit tabblad.",
   "appSubmitUploadFailed": "De app kon niet worden verzonden ({0}): probeer het over een minuut opnieuw.",
+  "appSubmitStorageFull": "De tijdelijke opslag van Community is vol. Probeer het later opnieuw.",
   "appSubmitPopupBlocked": "De browser heeft het GitHub-tabblad geblokkeerd: sta het toe en klik opnieuw.",
   "appSubmitNotNewer": "Versie {0} is niet nieuwer dan de gepubliceerde versie {1}: verhoog die en bouw de app opnieuw.",
   "appManagerForFirmware": "voor Fusion v{0}",

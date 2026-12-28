@@ -728,6 +728,7 @@ window.UVSTUDIO_LOCALES.it = {
   "appSubmitUploading": "Invio dell’app…",
   "appSubmitUploadNext": "Il modulo GitHub si aprirà in questa scheda.",
   "appSubmitUploadFailed": "Impossibile inviare l’app ({0}): riprova tra un minuto.",
+  "appSubmitStorageFull": "Lo spazio temporaneo di Community è pieno. Riprova più tardi.",
   "appSubmitPopupBlocked": "Il browser ha bloccato la scheda di GitHub: consentila, poi fai di nuovo clic.",
   "appSubmitNotNewer": "La versione {0} non è più recente della versione pubblicata {1}: aumentala, poi ricompila l’app.",
   "appManagerForFirmware": "per Fusion v{0}",

@@ -542,7 +542,9 @@
         state.message = ['appSubmitOpened'];
       } catch (error) {
         tab.close();
-        state.message = ['appSubmitUploadFailed', error.message];
+        state.message = error.message === 'storage_full'
+          ? ['appSubmitStorageFull']
+          : ['appSubmitUploadFailed', error.message];
       }
       send.disabled = false;
       refresh();
