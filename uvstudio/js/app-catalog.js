@@ -366,6 +366,9 @@
   // than once a minute would bring nothing new.
   const COMMUNITY_REFRESH_MS = 60 * 1000;
   const APP_COMMUNITY_WARNED_PREFERENCE = 'uvstudio.appCommunityWarned';
+  const APP_SORT_PREFERENCE = 'uvstudio.appCatalogSort';
+  // Cards shown at first in a tab, and added by "Show more".
+  const CARDS_PAGE = 24;
   const COMMUNITY_CATEGORIES = new Set(['radio', 'tools', 'games', 'demos']);
   const STANDARD_APP_CODE_MAX = 0x1000;
   // APP_FLAG_BIG_SLOT (app_overlay.h): the code fits a classic slot, but the
@@ -507,6 +510,7 @@
       url: `${COMMUNITY_ROOT}/${variant.file}`,
       size: variant.size,
       sha256: variant.sha256,
+      published: Date.parse(text(variant.published)) || 0,   // this version, not the app's first one
       metadata: { name, version: variant.version, codeSize: variant.codeSize,
         assetSize: variant.assetSize, flags, hdrVersion: hdr,
         apiMin: Number.isInteger(variant.api) ? variant.api : 0,
@@ -543,6 +547,31 @@
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }
+
+  // The order of the cards: the last published first, a new version counting
+  // as much as a new app, or by name, as both lists come (which also orders
+  // the apps of a same date).
+  function sortApps(apps, order, dateOf = app => app.published) {
+    if (order === 'name') return apps;
+    return [...apps].sort((a, b) => {
+      const [dateA, dateB] = [dateOf(a), dateOf(b)];
+      return dateA === dateB ? 0 : (dateB > dateA ? 1 : -1);
+    });
+  }
+
+  // When this version of an official app was published (js/app-dates.js, made
+  // by tools/app-dates.mjs). A version that file does not know came out after
+  // it was made: Infinity, the newest. Without a version, its header not read
+  // yet, the date of the newest one known, most often the right one.
+  function officialAppDate(id, version) {
+    const dates = typeof globalThis !== 'undefined' ? globalThis.UVStudioAppDates : null;
+    if (!dates) return 0;
+    const versions = dates[id] || {};
+    const noon = day => Date.parse(`${day}T12:00Z`);   // the same day all around the world
+    if (version) return noon(versions[String(version).replace(/^v/i, '')]) || Infinity;
+    const known = Object.values(versions).map(noon);
+    return known.length ? Math.max(...known) : Infinity;
   }
 
   // The community app as the radio takes it: its newest version that runs
@@ -754,6 +783,8 @@
     const communityNoticeEl = document.getElementById('appCommunityNotice');
     const communityModal = document.getElementById('appCommunityModal');
     const communityBodyEl = document.getElementById('appCommunityBody');
+    const sortSelects = ['appCatalogSort', 'appCommunitySort']
+      .map(id => document.getElementById(id)).filter(Boolean);
     if (!section || !versionSelect || !appSelect) return;
 
     let catalogSource = catalogSourceFor(window.UVStudioRadioProfiles?.active()?.id);
@@ -782,6 +813,8 @@
     // Screenshots are shown unless the user hid them (one choice for every card).
     let showScreens = !preferences || typeof preferences.get !== 'function' ||
       preferences.get(APP_SCREENSHOTS_PREFERENCE, '1') !== '0';
+    // The newest first unless the user chose otherwise (one choice for both tabs).
+    let appSort = preferences?.get?.(APP_SORT_PREFERENCE, 'recent') === 'name' ? 'name' : 'recent';
     let communityApps = [];
     let communityState = 'idle';   // then 'loaded' or 'failed'
     let communityReading = false;
@@ -805,7 +838,10 @@
       empty: emptyEl,
       countKey: 'appManagerResultCount',
       category: 'all',
-      apps: () => currentApps
+      limit: CARDS_PAGE,   // the cards shown, of those the search and the category keep
+      more: document.getElementById('appCatalogMore'),
+      moreCount: document.getElementById('appCatalogMoreCount'),
+      apps: () => sortApps(currentApps, appSort, app => officialAppDate(app.id, appMetadata(app)?.version))
     };
     const communityView = {
       cards: document.getElementById('appCommunityCards'),
@@ -815,7 +851,10 @@
       empty: document.getElementById('appCommunityEmpty'),
       countKey: 'appCommunityResultCount',   // not sorted by firmware: no "compatible"
       category: 'all',
-      apps: () => shownCommunityApps()
+      limit: CARDS_PAGE,
+      more: document.getElementById('appCommunityMore'),
+      moreCount: document.getElementById('appCommunityMoreCount'),
+      apps: () => sortApps(shownCommunityApps(), appSort)
     };
     const views = [officialView, communityView];
 
@@ -1068,16 +1107,51 @@
     function applyCatalogFilter(view) {
       if (!view.cards) return;
       const query = String(view.search?.value || '').trim().toLocaleLowerCase();
-      let visible = 0;
+      let found = 0;
       view.cards.querySelectorAll('.app-catalog-card').forEach(card => {
         const categoryMatches = view.category === 'all' ||
           card.dataset.category === view.category;
         const queryMatches = !query || String(card.dataset.search || '').includes(query);
-        card.hidden = !(categoryMatches && queryMatches);
-        if (!card.hidden) visible++;
+        const matches = categoryMatches && queryMatches;
+        if (matches) found++;
+        card.hidden = !matches || found > view.limit;
       });
-      if (view.resultCount) view.resultCount.textContent = t(view.countKey, visible);
-      if (view.empty) view.empty.hidden = visible !== 0 || view.apps().length === 0;
+      if (view.resultCount) view.resultCount.textContent = t(view.countKey, found);
+      if (view.empty) view.empty.hidden = found !== 0 || view.apps().length === 0;
+      if (view.more) view.more.hidden = found <= view.limit;
+      if (view.moreCount) view.moreCount.textContent = `${Math.min(view.limit, found)} / ${found}`;
+    }
+
+    // Another search, category or order starts again from the first cards; a
+    // redraw (an install, a refreshed list) keeps those already shown.
+    function restartCatalogView(view) {
+      view.limit = CARDS_PAGE;
+      applyCatalogFilter(view);
+    }
+
+    function showMoreCards(view) {
+      const shown = view.limit;
+      view.limit += CARDS_PAGE;
+      applyCatalogFilter(view);
+      // The keyboard goes on from the first card added, not from a button
+      // now further down, or gone.
+      const next = view.cards.querySelectorAll('.app-catalog-card:not([hidden])')[shown];
+      if (!next) return;
+      next.tabIndex = -1;
+      next.focus({ preventScroll: true });
+    }
+
+    // "27 Dec", with the year when it is not this one; all of it in the tooltip.
+    function createPublishedDate(published) {
+      const date = new Date(published);
+      const lang = window.uvStudioI18n?.lang || 'en';
+      const element = document.createElement('time');
+      element.className = 'app-catalog-date';
+      element.dateTime = date.toISOString();
+      element.textContent = date.toLocaleDateString(lang, { day: 'numeric', month: 'short',
+        ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+      element.title = t('appCatalogPublished', date.toLocaleDateString(lang, { dateStyle: 'long' }));
+      return element;
     }
 
     async function runCatalogOperation(operation, progressApp) {
@@ -1520,6 +1594,8 @@
           manual.title = manualURL;
           meta.appendChild(manual);
         }
+        const published = app.community ? app.published : (metadata?.version && officialAppDate(app.id, metadata.version));
+        if (published && Number.isFinite(published)) meta.appendChild(createPublishedDate(published));
         const actions = document.createElement('div');
         actions.className = 'app-catalog-actions';
         if (!installed) {
@@ -1756,6 +1832,7 @@
       currentVersionEntry = versionEntry;
       currentApps = apps;
       currentMetadata = new Map();
+      officialView.limit = CARDS_PAGE;
       apps.forEach(app => {
         const option = document.createElement('option');
         option.value = app.url;
@@ -1902,7 +1979,7 @@
     });
 
     views.forEach(view => {
-      if (view.search) view.search.addEventListener('input', () => applyCatalogFilter(view));
+      if (view.search) view.search.addEventListener('input', () => restartCatalogView(view));
       if (view.filters) view.filters.addEventListener('click', event => {
         const button = event.target.closest('[data-category]');
         if (!button) return;
@@ -1910,7 +1987,18 @@
         view.filters.querySelectorAll('[data-category]').forEach(item => {
           item.classList.toggle('active', item === button);
         });
-        applyCatalogFilter(view);
+        restartCatalogView(view);
+      });
+      view.more?.querySelector('button')?.addEventListener('click', () => showMoreCards(view));
+    });
+    sortSelects.forEach(select => {
+      select.value = appSort;
+      select.addEventListener('change', () => {
+        appSort = select.value === 'name' ? 'name' : 'recent';
+        preferences?.set?.(APP_SORT_PREFERENCE, appSort);
+        sortSelects.forEach(other => { other.value = appSort; });
+        views.forEach(view => { view.limit = CARDS_PAGE; });
+        views.forEach(renderCardView);
       });
     });
     applyScreensVisibility();
@@ -2078,6 +2166,8 @@
     communityAppFor,
     COMMUNITY_MANIFEST_URL,
     listCommunityApps,
+    sortApps,
+    officialAppDate,
     catalogAppState,
     compareAppVersions,
     compareVersionsDesc,

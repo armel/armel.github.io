@@ -9,6 +9,9 @@
     const MAGIC = 0x504d5655;
     const VERSION = 13;
     const FLAGS_COMMITTED = 1;
+    // The buildings are merged blocks: a polygon inside another one is a
+    // courtyard. GPS Map 1.0 ignores the flag and still opens the map.
+    const FLAGS_MERGED_BUILDINGS = 2;
     const FORMAT_VECTOR_COMMANDS = 2;
     const HEADER_SIZE = 262;
     const SECTOR_SIZE = 0x1000;
@@ -1221,7 +1224,8 @@
         view.setUint32(0, MAGIC, true);
         view.setUint16(4, VERSION, true);
         view.setUint16(6, HEADER_SIZE, true);
-        view.setUint32(8, FLAGS_COMMITTED, true);
+        view.setUint32(8, FLAGS_COMMITTED |
+            (options.mergedBuildings ? FLAGS_MERGED_BUILDINGS : 0), true);
         view.setInt32(12, Math.round(latitude * 360000), true);
         view.setInt32(16, Math.round(longitude * 360000), true);
         view.setUint16(20, primary.metersPerPixel, true);
@@ -1382,6 +1386,7 @@
             crc32(copy) === expectedHeaderCrc;
         return {
             valid,
+            mergedBuildings: (view.getUint32(8, true) & FLAGS_MERGED_BUILDINGS) !== 0,
             latitude: view.getInt32(12, true) / 360000,
             longitude: view.getInt32(16, true) / 360000,
             metersPerPixel: view.getUint16(20, true),
@@ -1432,7 +1437,7 @@
     }
 
     return Object.freeze({
-        MAGIC, VERSION, FLAGS_COMMITTED, FORMAT_VECTOR_COMMANDS, HEADER_SIZE,
+        MAGIC, VERSION, FLAGS_COMMITTED, FLAGS_MERGED_BUILDINGS, FORMAT_VECTOR_COMMANDS, HEADER_SIZE,
         SECTOR_SIZE, MAP_BASE, MAP_CAPACITY, TILE_OFFSET, TILE_SIZE, VECTOR_TILE_MAX, PAGE_SIZE,
         PAGES_PER_TILE, COMPRESSION_VECTOR_COMMANDS, VECTOR_OPCODE_BUILDING,
         VECTOR_OPCODE_POLYLINE_BASE, VECTOR_OPCODE_POLYLINE_LAST,

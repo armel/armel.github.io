@@ -5,25 +5,8 @@
     const planApi = window.UVStudioGPSMapPlan;
     const packageApi = window.UVStudioGPSMapPackage;
     const regionApi = window.UVStudioGPSMapRegion;
+    const shapesApi = window.UVStudioGPSMapShapes;
     const TILE_ENDPOINT = "https://a.tile.openstreetmap.fr/osmfr";
-    // Exact 3x5 glyphs used by Fusion's gFont3x5 asset (columns, low bit on top).
-    const FONT_3X5 = Object.freeze({
-        " ": [0x00, 0x00, 0x00], "'": [0x00, 0x03, 0x00], "-": [0x04, 0x04, 0x04],
-        ".": [0x00, 0x10, 0x00], "/": [0x18, 0x04, 0x03], ":": [0x00, 0x0A, 0x00],
-        "0": [0x1E, 0x11, 0x0F], "1": [0x02, 0x1F, 0x00], "2": [0x19, 0x15, 0x12],
-        "3": [0x11, 0x15, 0x0A], "4": [0x07, 0x04, 0x1F], "5": [0x17, 0x15, 0x09],
-        "6": [0x1E, 0x15, 0x1D], "7": [0x19, 0x05, 0x03], "8": [0x1F, 0x15, 0x1F],
-        "9": [0x17, 0x15, 0x0F], "A": [0x1E, 0x05, 0x1E], "B": [0x1F, 0x15, 0x0A],
-        "C": [0x0E, 0x11, 0x11], "D": [0x1F, 0x11, 0x0E], "E": [0x1F, 0x15, 0x15],
-        "F": [0x1F, 0x05, 0x05], "G": [0x0E, 0x15, 0x1D], "H": [0x1F, 0x04, 0x1F],
-        "I": [0x11, 0x1F, 0x11], "J": [0x08, 0x10, 0x0F], "K": [0x1F, 0x04, 0x1B],
-        "L": [0x1F, 0x10, 0x10], "M": [0x1F, 0x06, 0x1F], "N": [0x1F, 0x0E, 0x1F],
-        "O": [0x0E, 0x11, 0x0E], "P": [0x1F, 0x05, 0x02], "Q": [0x0E, 0x19, 0x1E],
-        "R": [0x1F, 0x0D, 0x16], "S": [0x12, 0x15, 0x09], "T": [0x01, 0x1F, 0x01],
-        "U": [0x0F, 0x10, 0x1F], "V": [0x07, 0x18, 0x07], "W": [0x1F, 0x0C, 0x1F],
-        "X": [0x1B, 0x04, 0x1B], "Y": [0x03, 0x1C, 0x03], "Z": [0x19, 0x15, 0x13]
-    });
-    const POI_GLYPHS = Object.freeze([0x0fb, 0x0ba, 0x05b, 0x1d5, 0x1ed, 0x17a]);
     const ROAD_PREFIXES = Object.freeze([
         [/^ROND[- ]POINT(?:\s+|$)/, "RP"],
         [/^BOULEVARD(?:\s+|$)/, "BD"],
@@ -141,33 +124,13 @@
             Math.abs(first.lon - last.lon) < 1e-7;
     }
 
-    function isMapTileBoundaryEdge(first, second) {
-        return (first.x === 0 && second.x === 0) ||
-            (first.x === 127 && second.x === 127) ||
-            (first.y === 0 && second.y === 0) ||
-            (first.y === 63 && second.y === 63);
-    }
-
-    function strokeMapPolygonOutline(context, points) {
-        context.beginPath();
-        for (let index = 0; index < points.length; index += 1) {
-            const first = points[index];
-            const second = points[(index + 1) % points.length];
-            if (isMapTileBoundaryEdge(first, second)) continue;
-            context.moveTo(first.x, first.y);
-            context.lineTo(second.x, second.y);
-        }
-        context.stroke();
-    }
-
     window.UVStudioGPSMapGeometry = Object.freeze({
-        isClosedArea: isClosedMapArea,
-        isTileBoundaryEdge: isMapTileBoundaryEdge
+        isClosedArea: isClosedMapArea
     });
     const canvas = document.getElementById("gpsMapCanvas");
     const previewElement = document.getElementById("gpsRadioPreview");
     const previewCanvas = document.getElementById("gpsRadioPreviewCanvas");
-    if (!planApi || !packageApi || !regionApi || !canvas || !previewElement || !previewCanvas) return;
+    if (!planApi || !packageApi || !regionApi || !shapesApi || !canvas || !previewElement || !previewCanvas) return;
 
     const elements = {
         latitude: document.getElementById("gpsMapLatitude"),
@@ -401,16 +364,19 @@
     const HIGHWAYS_OVERVIEW_CORE = "^(motorway|trunk|primary|secondary)$";
     const HIGHWAYS_OVERVIEW_URBAN = "^(motorway|trunk|primary|secondary|tertiary)$";
     const MAX_INITIAL_QUERY_CHUNKS_PER_AXIS = 4;
+    // Waits before asking a busy map server again. It refuses a series of
+    // requests for up to a minute, and giving up leaves a much smaller map.
+    const BUSY_RETRY_DELAYS_MS = Object.freeze([1000, 5000, 15000, 30000]);
 
     const LEVEL_PROFILES = Object.freeze({
-        1: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(bank|post_office|cafe|townhall|hospital|fuel)$", buildings: "all", tileBytes: 480, queryChunkMeters: 3000, buildingSimplify: 0.6, buildingBytes: 220, minorMode: "all", pathMode: "all", simplify: 0.45, maxLabels: 6, roadQuota: 3, labelBytes: 90, labelLength: 14, preferRef: false, limits: [24, 28, 40, 20, 12, 16], priorities: [16, 20, 30, 38, 34, 52, 64, 78], roadLabels: [90, 85, 80, 70], placesPriority: [108, 104, 100, 82], poiPriority: 76 },
-        2: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(bank|post_office|cafe|townhall|hospital|fuel)$", buildings: "all", tileBytes: 480, queryChunkMeters: 3000, buildingSimplify: 0.9, buildingBytes: 160, minorMode: "all", pathMode: "all", simplify: 0.55, maxLabels: 5, roadQuota: 3, labelBytes: 84, labelLength: 14, preferRef: false, limits: [22, 26, 36, 18, 11, 10], priorities: [16, 20, 29, 37, 33, 51, 64, 78], roadLabels: [90, 84, 79, 68], placesPriority: [108, 104, 100, 82], poiPriority: 74 },
-        5: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(post_office|townhall|hospital|fuel)$", buildings: "", tileBytes: 240, queryChunkMeters: 12000, minorMode: "named-service", pathMode: "important", simplify: 0.75, maxLabels: 5, roadQuota: 3, labelBytes: 76, labelLength: 14, preferRef: false, limits: [20, 22, 28, 12, 9, 0], priorities: [16, 20, 0, 34, 32, 50, 64, 79], roadLabels: [91, 83, 76, 62], placesPriority: [108, 104, 100, 80], poiPriority: 72 },
-        10: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village)$", amenities: "^(hospital|fuel)$", buildings: "", tileBytes: 273, queryChunkMeters: 4000, minorMode: "named", pathMode: "named", simplify: 0.9, maxLabels: 3, roadQuota: 2, labelBytes: 54, labelLength: 12, preferRef: false, limits: [20, 22, 24, 10, 9, 0], priorities: [16, 20, 0, 29, 31, 47, 66, 80], roadLabels: [92, 82, 72, 58], placesPriority: [106, 102, 98, 0], poiPriority: 74 },
-        20: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail)$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 16000, minorMode: "named", pathMode: "named", simplify: 1, maxLabels: 3, roadQuota: 1, labelBytes: 48, labelLength: 12, preferRef: false, spreadNetwork: true, limits: [22, 24, 14, 6, 8, 0], priorities: [17, 22, 0, 20, 29, 38, 68, 82], roadLabels: [88, 78, 60, 0], placesPriority: [112, 108, 100, 0], poiPriority: 0 },
-        50: { highways: HIGHWAYS_REGIONAL_LOCAL, waterways: "^(river|canal)$", railways: "^rail$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 30000, minorMode: "named", pathMode: "none", simplify: 1.25, maxLabels: 3, roadQuota: 1, labelBytes: 44, labelLength: 12, preferRef: true, spreadNetwork: true, limits: [24, 22, 12, 0, 8, 0], priorities: [18, 24, 0, 0, 31, 40, 68, 84], roadLabels: [86, 72, 58, 0], placesPriority: [116, 111, 102, 92], poiPriority: 0 },
-        100: { highways: HIGHWAYS_OVERVIEW_URBAN, waterways: "^(river|canal)$", railways: "^rail$", mainRailways: true, places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 480, queryChunkMeters: 8000, minorMode: "none", pathMode: "none", simplify: 1.5, maxLabels: 2, roadQuota: 1, labelBytes: 32, labelLength: 12, preferRef: true, spreadNetwork: true, routeAware: true, separateArterials: true, minRoadPixels: 3, limits: [80, 120, 0, 0, 5, 0], priorities: [19, 26, 0, 0, 27, 0, 72, 84], roadLabels: [84, 66, 0, 0], placesPriority: [122, 114, 104, 0], poiPriority: 0 },
-        250: { highways: HIGHWAYS_OVERVIEW_CORE, waterways: "^(river|canal)$", railways: "", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 420, queryChunkMeters: 16000, minorMode: "none", pathMode: "none", simplify: 2, maxLabels: 2, roadQuota: 1, labelBytes: 28, labelLength: 12, preferRef: true, spreadNetwork: true, routeAware: true, separateArterials: true, minRoadPixels: 4, villageFallback: true, limits: [100, 80, 0, 0, 0, 0], priorities: [20, 28, 0, 0, 0, 0, 68, 88], roadLabels: [80, 58, 0, 0], placesPriority: [126, 118, 92, 0], poiPriority: 0 }
+        1: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(bank|post_office|cafe|townhall|hospital|fuel)$", buildings: "all", tileBytes: 546, queryChunkMeters: 3000, buildingSimplify: 0.65, buildingBytes: 250, minorMode: "all", pathMode: "all", continuous: true, simplify: 0.45, maxLabels: 4, roadQuota: 3, labelBytes: 78, labelLength: 14, preferRef: false, limits: [200, 200, 200, 100, 60], priorities: [16, 20, 30, 38, 34, 52, 64, 78], roadLabels: [90, 85, 80, 70], placesPriority: [108, 104, 100, 82], poiPriority: 76 },
+        2: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(bank|post_office|cafe|townhall|hospital|fuel)$", buildings: "all", tileBytes: 546, queryChunkMeters: 3000, buildingSimplify: 1.6, buildingBytes: 220, minorMode: "all", pathMode: "all", continuous: true, simplify: 0.8, maxLabels: 4, roadQuota: 3, labelBytes: 78, labelLength: 14, preferRef: false, limits: [200, 200, 200, 100, 60], priorities: [16, 20, 29, 37, 33, 51, 64, 78], roadLabels: [90, 84, 79, 68], placesPriority: [108, 104, 100, 82], poiPriority: 74 },
+        5: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream|drain|ditch)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village|hamlet)$", amenities: "^(post_office|townhall|hospital|fuel)$", buildings: "", tileBytes: 546, queryChunkMeters: 12000, minorMode: "named-service", pathMode: "tracks", continuous: true, prune: true, simplify: 0.75, maxLabels: 3, roadQuota: 3, labelBytes: 58, labelLength: 14, preferRef: false, limits: [200, 200, 300, 100, 40], priorities: [16, 20, 0, 34, 32, 50, 64, 79], roadLabels: [91, 83, 76, 62], placesPriority: [108, 104, 100, 80], poiPriority: 72 },
+        10: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail|tram)$", places: "^(city|town|village)$", amenities: "^(hospital|fuel)$", buildings: "", tileBytes: 273, queryChunkMeters: 4000, minorMode: "named", pathMode: "named", continuous: true, prune: true, simplify: 0.9, maxLabels: 3, roadQuota: 2, labelBytes: 54, labelLength: 12, preferRef: false, limits: [60, 80, 80, 20, 20], priorities: [16, 20, 0, 29, 31, 47, 66, 80], roadLabels: [92, 82, 72, 58], placesPriority: [106, 102, 98, 0], poiPriority: 74 },
+        20: { highways: HIGHWAYS_ALL, waterways: "^(river|canal|stream)$", railways: "^(rail|light_rail)$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 16000, minorMode: "named", pathMode: "named", simplify: 1, maxLabels: 3, roadQuota: 1, labelBytes: 48, labelLength: 12, preferRef: false, spreadNetwork: true, limits: [22, 24, 14, 6, 8], priorities: [17, 22, 0, 20, 29, 38, 68, 82], roadLabels: [88, 78, 60, 0], placesPriority: [112, 108, 100, 0], poiPriority: 0 },
+        50: { highways: HIGHWAYS_REGIONAL_LOCAL, waterways: "^(river|canal)$", railways: "^rail$", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 273, queryChunkMeters: 30000, minorMode: "named", pathMode: "none", simplify: 1.25, maxLabels: 3, roadQuota: 1, labelBytes: 44, labelLength: 12, preferRef: true, spreadNetwork: true, limits: [24, 22, 12, 0, 8], priorities: [18, 24, 0, 0, 31, 40, 68, 84], roadLabels: [86, 72, 58, 0], placesPriority: [116, 111, 102, 92], poiPriority: 0 },
+        100: { highways: HIGHWAYS_OVERVIEW_URBAN, waterways: "^(river|canal)$", railways: "^rail$", mainRailways: true, places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 480, queryChunkMeters: 8000, minorMode: "none", pathMode: "none", simplify: 1.5, maxLabels: 2, roadQuota: 1, labelBytes: 32, labelLength: 12, preferRef: true, spreadNetwork: true, routeAware: true, separateArterials: true, minRoadPixels: 3, limits: [80, 120, 0, 0, 5], priorities: [19, 26, 0, 0, 27, 0, 72, 84], roadLabels: [84, 66, 0, 0], placesPriority: [122, 114, 104, 0], poiPriority: 0 },
+        250: { highways: HIGHWAYS_OVERVIEW_CORE, waterways: "^(river|canal)$", railways: "", places: "^(city|town|village)$", amenities: "", buildings: "", tileBytes: 420, queryChunkMeters: 16000, minorMode: "none", pathMode: "none", simplify: 2, maxLabels: 2, roadQuota: 1, labelBytes: 28, labelLength: 12, preferRef: true, spreadNetwork: true, routeAware: true, separateArterials: true, minRoadPixels: 4, villageFallback: true, limits: [100, 80, 0, 0, 0], priorities: [20, 28, 0, 0, 0, 0, 68, 88], roadLabels: [80, 58, 0, 0], placesPriority: [126, 118, 92, 0], poiPriority: 0 }
     });
 
     // Every profile names its own tile budget so the quality factor applies to
@@ -451,7 +417,7 @@
     class VectorTileWriter {
         constructor(profile) {
             this.polylines = [];
-            this.polygons = [];
+            this.blocks = [];
             this.waterPolygons = [];
             this.pois = [];
             this.labels = [];
@@ -529,9 +495,12 @@
                 // At overview scales the selected network is already spread
                 // across the screen. A second centre bonus here used to throw
                 // its outer roads away again and made 50, 100 and 250 m/px
-                // display almost the same central fragments.
-                const proximity = this.profile?.spreadNetwork
-                    ? 0 : Math.max(0, 4 - Math.floor(distance / 20));
+                // display almost the same central fragments. A continuous
+                // network has no centre either: its long streets come first.
+                const proximity = this.profile?.spreadNetwork ? 0 : this.profile?.continuous
+                    ? Math.min(4, Math.floor(Math.hypot(clipped[2] - clipped[0],
+                        clipped[3] - clipped[1]) / 12))
+                    : Math.max(0, 4 - Math.floor(distance / 20));
                 const start = { x: clipped[0], y: clipped[1] };
                 const end = { x: clipped[2], y: clipped[3] };
                 const previous = chain[chain.length - 1];
@@ -617,39 +586,39 @@
             return compact;
         }
 
-        addPolygon(points, priority, kind = "building") {
+        addWaterPolygon(points, priority) {
             const clipped = this.compactPolygon(this.clipPolygon(points));
             if (clipped.length < 3) return;
-            let area = 0;
-            let centerX = 0;
-            let centerY = 0;
-            for (let index = 0; index < clipped.length; index += 1) {
-                const point = clipped[index];
+            const area = clipped.reduce((sum, point, index) => {
                 const next = clipped[(index + 1) % clipped.length];
-                area += point.x * next.y - next.x * point.y;
-                centerX += point.x;
-                centerY += point.y;
-            }
+                return sum + point.x * next.y - next.x * point.y;
+            }, 0);
             if (Math.abs(area) < 2) return;
-            centerX /= clipped.length;
-            centerY /= clipped.length;
-            const distance = Math.hypot(centerX - 64, centerY - 32);
-            const proximity = Math.max(0, 4 - Math.floor(distance / 20));
-            const target = kind === "water" ? this.waterPolygons : this.polygons;
-            let compactSize = 4;
-            for (let index = 1; index < clipped.length; index += 1) {
-                const dx = clipped[index].x - clipped[index - 1].x;
-                const dy = clipped[index].y - clipped[index - 1].y;
-                compactSize += dx >= -7 && dx <= 7 && dy >= -7 && dy <= 7 ? 1 : 3;
-            }
-            target.push({ points: clipped, priority: priority + proximity,
-                compact: kind === "building" && compactSize < 2 + clipped.length * 2,
-                size: kind === "building" ? Math.min(compactSize, 2 + clipped.length * 2) :
-                    2 + clipped.length * 2, order: target.length });
+            this.waterPolygons.push({ points: clipped, priority,
+                size: 2 + clipped.length * 2, order: this.waterPolygons.length });
         }
 
-        addWaterPolygon(points, priority) {
-            this.addPolygon(points, priority, "water");
+        // A block of merged buildings and its courtyards go in together: the
+        // radio needs every outline to know what is inside. A lighter version
+        // takes over in a tile without enough room.
+        addBlock(block, priority) {
+            const variant = outlines => {
+                const polygons = outlines.flatMap(shapesApi.splitOutline).map(points => {
+                    let compactSize = 4;
+                    for (let index = 1; index < points.length; index += 1) {
+                        const dx = points[index].x - points[index - 1].x;
+                        const dy = points[index].y - points[index - 1].y;
+                        compactSize += Math.max(Math.abs(dx), Math.abs(dy)) <= 7 ? 1 : 3;
+                    }
+                    const size = 2 + points.length * 2;
+                    return { points, compact: compactSize < size, size: Math.min(compactSize, size) };
+                });
+                return { polygons, size: polygons.reduce((sum, polygon) => sum + polygon.size, 0) };
+            };
+            const variants = [variant(block.outlines)];
+            if (block.simple) variants.push(variant(block.simple));
+            this.blocks.push({ variants, order: this.blocks.length,
+                priority: priority + Math.min(4, Math.floor(Math.sqrt(block.area) / 8)) });
         }
 
         addPoi(type, x, y, priority) {
@@ -704,11 +673,11 @@
                     priority: polyline.priority,
                     value: polyline
                 })),
-                ...this.polygons.map(polygon => ({
+                ...this.blocks.map(block => ({
                     kind: "building",
-                    size: polygon.size,
-                    priority: polygon.priority,
-                    value: polygon
+                    size: block.variants[0].size,
+                    priority: block.priority,
+                    value: block
                 })),
                 ...this.waterPolygons.map(polygon => ({
                     kind: "water",
@@ -738,15 +707,22 @@
             const poiBudget = this.profile?.poiBytes || 16;
             const geometryBudget = tileBudget - 1 - labelBudget - buildingBudget -
                 waterBudget - poiBudget;
+            // Take a candidate if it fits in `room`, and return its size.
+            const take = (candidate, room) => {
+                const block = candidate.value.variants?.find(variant => variant.size <= room);
+                const taken = block
+                    ? { ...candidate, size: block.size, polygons: block.polygons } : candidate;
+                if (candidate.value.variants ? !block : candidate.size > room) return 0;
+                selected.push(taken);
+                selectedCandidates.add(candidate);
+                size += taken.size;
+                return taken.size;
+            };
             const reserve = (predicate, budget) => {
                 let used = 0;
                 for (const candidate of candidates) {
-                    if (!predicate(candidate) || used + candidate.size > budget ||
-                        size + candidate.size > tileBudget) continue;
-                    selected.push(candidate);
-                    selectedCandidates.add(candidate);
-                    size += candidate.size;
-                    used += candidate.size;
+                    if (predicate(candidate))
+                        used += take(candidate, Math.min(budget - used, tileBudget - size));
                 }
             };
             const reserveNetwork = budget => {
@@ -771,13 +747,10 @@
                     let added = false;
                     for (const bucket of buckets) {
                         while (bucket.length) {
-                            const candidate = bucket.shift();
-                            if (used + candidate.size > budget ||
-                                size + candidate.size > tileBudget) continue;
-                            selected.push(candidate);
-                            selectedCandidates.add(candidate);
-                            size += candidate.size;
-                            used += candidate.size;
+                            const taken = take(bucket.shift(),
+                                Math.min(budget - used, tileBudget - size));
+                            if (!taken) continue;
+                            used += taken;
                             added = true;
                             break;
                         }
@@ -791,16 +764,36 @@
             reserve(candidate => candidate.kind === "poi", poiBudget);
             if (this.profile?.routeAware) reserveNetwork(geometryBudget);
             else reserve(candidate => candidate.kind === "polyline", geometryBudget);
-            for (const candidate of candidates) {
-                if (selectedCandidates.has(candidate) ||
-                    size + candidate.size > tileBudget) continue;
-                selected.push(candidate);
-                size += candidate.size;
+            const fill = () => {
+                const before = selected.length;
+                for (const candidate of candidates)
+                    if (!selectedCandidates.has(candidate)) take(candidate, tileBudget - size);
+                return selected.length > before;
+            };
+            fill();
+            // Joining the pieces of a street saves bytes: give them back to
+            // the streets and blocks which did not fit at first.
+            let bytes = this.encode(selected);
+            for (let pass = 0; pass < 4; pass += 1) {
+                const count = selected.length;
+                size = bytes.length;
+                if (!fill()) break;
+                const fuller = this.encode(selected);
+                if (fuller.length > tileBudget) {
+                    selected.length = count;
+                    break;
+                }
+                bytes = fuller;
             }
             // Only the labels that survive the byte budget count as placed.
             this.emittedLabels = selected.filter(candidate => candidate.kind === "label")
                 .map(candidate => candidate.value);
-            selected.sort((first, second) => {
+            return Uint8Array.from(bytes);
+        }
+
+        // Commands of the selected features, in the order the radio expects.
+        encode(candidates) {
+            const selected = candidates.slice().sort((first, second) => {
                 const rank = { water: 0, building: 1, polyline: 2, poi: 3, label: 4 };
                 if (rank[first.kind] !== rank[second.kind]) return rank[first.kind] - rank[second.kind];
                 if (first.kind === "polyline" && first.value.style !== second.value.style)
@@ -844,23 +837,7 @@
                     continue;
                 }
                 if (candidate.kind === "building") {
-                    const polygon = candidate.value;
-                    if (!polygon.compact) {
-                        bytes.push(packageApi.VECTOR_OPCODE_BUILDING, polygon.points.length);
-                        for (const point of polygon.points) bytes.push(point.x, point.y);
-                    } else {
-                        bytes.push(packageApi.VECTOR_OPCODE_BUILDING_DELTA, polygon.points.length,
-                            polygon.points[0].x, polygon.points[0].y);
-                        for (let index = 1; index < polygon.points.length; index += 1) {
-                            const point = polygon.points[index];
-                            const previous = polygon.points[index - 1];
-                            const dx = point.x - previous.x;
-                            const dy = point.y - previous.y;
-                            if (dx >= -7 && dx <= 7 && dy >= -7 && dy <= 7)
-                                bytes.push((dx + 7) * 16 + dy + 7);
-                            else bytes.push(packageApi.VECTOR_POLYLINE_ESCAPE, point.x, point.y);
-                        }
-                    }
+                    for (const polygon of candidate.polygons) this.appendBuilding(bytes, polygon);
                     continue;
                 }
                 if (candidate.kind === "water") {
@@ -874,7 +851,24 @@
                 }
             }
             bytes.push(0);
-            return Uint8Array.from(bytes);
+            return bytes;
+        }
+
+        appendBuilding(bytes, { points, compact }) {
+            if (!compact) {
+                bytes.push(packageApi.VECTOR_OPCODE_BUILDING, points.length);
+                for (const point of points) bytes.push(point.x, point.y);
+                return;
+            }
+            bytes.push(packageApi.VECTOR_OPCODE_BUILDING_DELTA, points.length,
+                points[0].x, points[0].y);
+            for (let index = 1; index < points.length; index += 1) {
+                const dx = points[index].x - points[index - 1].x;
+                const dy = points[index].y - points[index - 1].y;
+                if (Math.max(Math.abs(dx), Math.abs(dy)) <= 7)
+                    bytes.push((dx + 7) * 16 + dy + 7);
+                else bytes.push(packageApi.VECTOR_POLYLINE_ESCAPE, points[index].x, points[index].y);
+            }
         }
     }
 
@@ -887,6 +881,7 @@
             this.timer = 0;
             this.controller = null;
             this.vectorWriter = null;
+            this.shift = 0;
             // Same neutral LCD palette as the Live Viewer's G option.
             this.light = "#e5e0ec";
             this.dark = "#2a213f";
@@ -895,12 +890,24 @@
         }
 
         drawEmpty() {
-            this.context.fillStyle = this.light;
-            this.context.fillRect(0, 0, this.canvas.width, this.canvas.height);
-            this.drawPosition();
+            this.paint(shapesApi.renderScreen([]));
         }
 
-        schedule(latitude, longitude, metersPerPixel) {
+        // One canvas pixel per radio pixel, in the two colours of the LCD.
+        paint(screen) {
+            const context = this.context;
+            context.fillStyle = this.light;
+            context.fillRect(0, 0, this.canvas.width, this.canvas.height);
+            context.fillStyle = this.dark;
+            screen.forEach((ink, index) => {
+                if (ink) context.fillRect(index % this.canvas.width,
+                    Math.floor(index / this.canvas.width), 1, 1);
+            });
+        }
+
+        // shift: 1 to show the level at twice its scale, as the radio does.
+        schedule(latitude, longitude, metersPerPixel, shift = 0) {
+            this.shift = shift;
             const generation = ++this.generation;
             clearTimeout(this.timer);
             this.timer = setTimeout(() => {
@@ -922,9 +929,10 @@
             const namedKeys = `^(name|name:${language().toLowerCase().split(/[-_]/)[0]}|` +
                 "short_name|official_name|ref)$";
             const named = `[~"${namedKeys}"~"."]`;
-            const highway = pattern => `way["highway"~"${pattern}"](${bbox});`;
+            const useful = `["footway"!~"${shapesApi.CLUTTER_FOOTWAYS}"]`;
+            const highway = pattern => `way["highway"~"${pattern}"]${useful}(${bbox});`;
             const namedHighway = pattern =>
-                `way["highway"~"${pattern}"]${named}(${bbox});`;
+                `way["highway"~"${pattern}"]${named}${useful}(${bbox});`;
             let highways;
             if (profile.minorMode === "all" && profile.pathMode === "all") {
                 highways = highway(profile.highways);
@@ -942,9 +950,9 @@
                     clauses.push(highway("^unclassified$"));
                     clauses.push(namedHighway("^(residential|living_street|pedestrian|service)$"));
                 }
-                if (profile.pathMode === "important") {
-                    clauses.push(highway("^(track|cycleway)$"));
-                    clauses.push(namedHighway("^(path|footway)$"));
+                if (profile.pathMode === "tracks") {
+                    clauses.push(highway("^track$"));
+                    clauses.push(namedHighway("^(path|footway|cycleway)$"));
                 } else if (profile.pathMode === "named") {
                     clauses.push(namedHighway("^(track|path|footway|cycleway)$"));
                 }
@@ -957,10 +965,15 @@
                 : profile.buildings
                     ? `way["building"]["amenity"~"${profile.buildings}"](${bbox});`
                     : "";
+            // A building with courtyards is a relation. "out tags" would leave
+            // out its members, and the shape is in their geometry.
+            const courtyards = profile.buildings === "all"
+                ? `\nrelation["building"]["type"="multipolygon"](${bbox});out body geom;` : "";
             const railways = !profile.railways ? ""
                 : profile.mainRailways
                     ? `way["railway"~"${profile.railways}"]["usage"="main"](${bbox});`
-                    : `way["railway"~"${profile.railways}"](${bbox});`;
+                    : `way["railway"~"${profile.railways}"]${
+                        metersPerPixel > 1 ? '["service"!~"."]' : ""}(${bbox});`;
             return `[out:json][timeout:25];(
 ${highways}
 ${railways}
@@ -971,7 +984,7 @@ way["landuse"="reservoir"](${bbox});
 node["place"~"${profile.places}"](${bbox});
 ${amenities}
 ${buildings}
-);out tags geom;`;
+);out tags geom;${courtyards}`;
         }
 
         async loadFeatures(latitude, longitude, metersPerPixel) {
@@ -993,7 +1006,7 @@ ${buildings}
             this.controller?.abort();
             const controller = new AbortController();
             this.controller = controller;
-            const request = async (attempt = 0) => {
+            const request = async (busyRetries = 0, garbledRetries = 0) => {
                 const response = await fetch(regionApi.endpointForRegion(region), {
                     method: "POST",
                     headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
@@ -1006,10 +1019,12 @@ ${buildings}
                         runtime.code = "UVSTUDIO_OVERPASS_DENSE";
                         throw runtime;
                     }
-                    if (attempt === 0 && [429, 502, 503].includes(response.status)) {
+                    if (busyRetries < BUSY_RETRY_DELAYS_MS.length &&
+                        [429, 502, 503].includes(response.status)) {
                         onStatus?.({ phase: "retrying", metersPerPixel });
-                        await new Promise(resolve => setTimeout(resolve, 900));
-                        return request(1);
+                        await new Promise(resolve =>
+                            setTimeout(resolve, BUSY_RETRY_DELAYS_MS[busyRetries]));
+                        return request(busyRetries + 1, garbledRetries);
                     }
                     throw new Error(`Overpass HTTP ${response.status}`);
                 }
@@ -1034,10 +1049,10 @@ ${buildings}
                     // HTML or truncated body. One quick retry absorbs a
                     // transient response; if it repeats, subdivide this box
                     // exactly like an explicit Overpass timeout.
-                    if (attempt === 0) {
+                    if (garbledRetries === 0) {
                         onStatus?.({ phase: "retrying", metersPerPixel });
                         await new Promise(resolve => setTimeout(resolve, 900));
-                        return request(1);
+                        return request(busyRetries, 1);
                     }
                     const invalid = new Error("Overpass returned an invalid response.",
                         { cause: error });
@@ -1046,16 +1061,15 @@ ${buildings}
                 }
             };
             const promise = request().then(result => (result.elements || []).map(element => {
-                const coordinates = element.geometry?.length ? element.geometry :
-                    (Number.isFinite(element.lat) && Number.isFinite(element.lon) ? [element] : []);
-                if (coordinates.length) {
-                    element._uvBounds = coordinates.reduce((box, coordinate) => ({
-                        north: Math.max(box.north, coordinate.lat),
-                        south: Math.min(box.south, coordinate.lat),
-                        east: Math.max(box.east, coordinate.lon),
-                        west: Math.min(box.west, coordinate.lon)
-                    }), { north: -90, south: 90, east: -180, west: 180 });
+                // The rings of a relation are the geometries of its ways.
+                if (element.type === "relation") {
+                    element.rings = (element.members || []).map(member => member.geometry || [])
+                        .filter(ring => ring.length > 1);
                 }
+                const coordinates = element.rings?.flat() ||
+                    (element.geometry?.length ? element.geometry :
+                        Number.isFinite(element.lat) && Number.isFinite(element.lon) ? [element] : []);
+                if (coordinates.length) element._uvBounds = this.coordinateBounds(coordinates);
                 return element;
             }));
             this.cache.set(cacheKey, promise);
@@ -1171,6 +1185,50 @@ ${buildings}
             return Array.from(unique.values());
         }
 
+        coordinateBounds(coordinates) {
+            return coordinates.reduce((box, coordinate) => ({
+                north: Math.max(box.north, coordinate.lat),
+                south: Math.min(box.south, coordinate.lat),
+                east: Math.max(box.east, coordinate.lon),
+                west: Math.min(box.west, coordinate.lon)
+            }), { north: -90, south: 90, east: -180, west: 180 });
+        }
+
+        // Sort the ways once for the whole level: sidewalks and crossings go
+        // away, then the bits of streets too short for a coarse level.
+        // areas: the loaded areas, nothing is known past their edges.
+        prepareFeatures(elements, areas, metersPerPixel) {
+            const profile = levelProfile(metersPerPixel);
+            const latitude = (areas[0].north + areas[0].south) / 2;
+            const roads = [];
+            const others = [];
+            for (const element of elements) {
+                const tags = element.tags || {};
+                // The outline of a square is not a street: only its name stays.
+                if (!tags.highway || tags.area === "yes" || !(element.geometry?.length > 1)) {
+                    others.push(element);
+                    continue;
+                }
+                const style = this.roadStyle(tags, profile);
+                if (style < 0) continue;
+                if (style === VECTOR_STYLE.path && !this.featureName(tags) &&
+                    this.wayLength(element) < 6 * metersPerPixel) continue;
+                roads.push({ element, minor: style <= VECTOR_STYLE.minor });
+            }
+            const kept = !profile.prune ? roads.map(road => road.element)
+                : shapesApi.pruneNetwork(roads, { areas, latitude, metersPerPixel })
+                    .map(element => ({ ...element,
+                        _uvBounds: this.coordinateBounds(element.geometry) }));
+            return [...others, ...kept];
+        }
+
+        wayLength(element) {
+            const cosine = Math.max(0.01, Math.cos(element.geometry[0].lat * Math.PI / 180));
+            return element.geometry.slice(1).reduce((sum, point, index) => sum + 111320 *
+                Math.hypot(point.lat - element.geometry[index].lat,
+                    (point.lon - element.geometry[index].lon) * cosine), 0);
+        }
+
         featuresForBounds(elements, bounds) {
             return elements.filter(element => {
                 const box = element._uvBounds;
@@ -1186,9 +1244,12 @@ ${buildings}
                                   labels = new Map(), onStatus = null) {
             const key = `area/${bounds.north.toFixed(5)}/${bounds.west.toFixed(5)}/` +
                 `${bounds.south.toFixed(5)}/${bounds.east.toFixed(5)}/${plan.metersPerPixel}`;
-            const allFeatures = reuse
+            const allFeatures = this.prepareFeatures(reuse
                 ? await this.loadFeaturesForRing(bounds, reuse, plan.metersPerPixel, onStatus)
-                : await this.loadFeaturesForArea(bounds, key, plan.metersPerPixel, onStatus);
+                : await this.loadFeaturesForArea(bounds, key, plan.metersPerPixel, onStatus),
+            reuse ? this.ringStrips(bounds, reuse) : [bounds], plan.metersPerPixel);
+            // Merging buildings needs their neighbours just past the tile.
+            const margin = Math.max(24, plan.screenWidthMeters * 0.08);
             const tiles = new Array(plan.tileCount);
             const pending = plan.tileCount - (reuse ? reuse.columns * reuse.rows : 0);
             let generated = 0;
@@ -1212,8 +1273,8 @@ ${buildings}
                     const tileBounds = planApi.boundsFromCenter(
                         latitude,
                         longitude,
-                        plan.screenWidthMeters * 1.08,
-                        plan.screenHeightMeters * 1.16
+                        plan.screenWidthMeters + margin,
+                        plan.screenHeightMeters + margin * 1.25
                     );
                     const writer = new VectorTileWriter(levelProfile(plan.metersPerPixel));
                     this.vectorWriter = writer;
@@ -1224,8 +1285,7 @@ ${buildings}
                             this.featuresForBounds(allFeatures, tileBounds),
                             latitude,
                             longitude,
-                            plan.metersPerPixel,
-                            false
+                            plan.metersPerPixel
                         );
                     } finally {
                         this.vectorWriter = null;
@@ -1255,7 +1315,7 @@ ${buildings}
         // Features for the ring added around an already generated grid: four
         // strips, each overlapping the previous area by a quarter tile so the
         // margins of the new edge tiles are complete.
-        async loadFeaturesForRing(bounds, inner, metersPerPixel, onStatus = null) {
+        ringStrips(bounds, inner) {
             const latitudeMargin = (inner.bounds.north - inner.bounds.south) / inner.rows / 4;
             let innerSpan = inner.bounds.east - inner.bounds.west;
             if (innerSpan < 0) innerSpan += 360;
@@ -1275,8 +1335,12 @@ ${buildings}
                 strips.push({ north: top, south: bottom, west: bounds.west, east: west });
                 strips.push({ north: top, south: bottom, west: east, east: bounds.east });
             }
+            return strips;
+        }
+
+        async loadFeaturesForRing(bounds, inner, metersPerPixel, onStatus = null) {
             const unique = new Map();
-            for (const strip of strips) {
+            for (const strip of this.ringStrips(bounds, inner)) {
                 const key = `ring/${strip.north.toFixed(5)}/${strip.west.toFixed(5)}/` +
                     `${strip.south.toFixed(5)}/${strip.east.toFixed(5)}/${metersPerPixel}`;
                 for (const element of await this.loadFeaturesForArea(
@@ -1389,17 +1453,10 @@ ${buildings}
         trace(element, latitude, longitude, metersPerPixel, tolerance = 0.75) {
             const geometry = element.geometry || [];
             if (geometry.length < 2) return null;
-            const context = this.context;
-            const points = this.simplify(
+            return this.simplify(
                 geometry.map(coordinate => this.point(coordinate, latitude, longitude, metersPerPixel)),
                 tolerance
             );
-            context.beginPath();
-            points.forEach((point, index) => {
-                if (index === 0) context.moveTo(Math.round(point.x), Math.round(point.y));
-                else context.lineTo(Math.round(point.x), Math.round(point.y));
-            });
-            return points;
         }
 
         visibleSegmentLength(start, end) {
@@ -1440,14 +1497,8 @@ ${buildings}
             }
         }
 
-        stroke(elements, latitude, longitude, metersPerPixel, width, dash, style, priority,
+        stroke(elements, latitude, longitude, metersPerPixel, style, priority,
                tolerance, minimumPixels = 0) {
-            const context = this.context;
-            context.strokeStyle = this.dark;
-            context.lineWidth = width;
-            context.lineCap = "round";
-            context.lineJoin = "round";
-            context.setLineDash(dash || []);
             for (const element of elements) {
                 const points = this.trace(element, latitude, longitude, metersPerPixel, tolerance);
                 if (!points) continue;
@@ -1457,81 +1508,36 @@ ${buildings}
                 const namedBonus = this.featureName(element.tags) ? 2 : 0;
                 const tags = element.tags || {};
                 const identity = tags.ref || this.featureName(tags);
-                const routeKey = this.vectorWriter?.profile?.routeAware &&
+                const routeKey = this.vectorWriter.profile?.routeAware &&
                     style >= VECTOR_STYLE.minor
                     ? `${style}/${String(identity || `${tags.highway || "road"}/${element.id}`)
                         .trim().toUpperCase()}` : "";
-                this.vectorWriter?.addPolyline(points, style, priority + namedBonus, routeKey);
-                context.stroke();
+                this.vectorWriter.addPolyline(points, style, priority + namedBonus, routeKey);
             }
-            context.setLineDash([]);
         }
 
-        drawHatchedPolygon(points) {
-            if (points.length < 3) return;
-            const context = this.context;
-            const path = () => {
-                context.beginPath();
-                points.forEach((point, index) => {
-                    if (index) context.lineTo(point.x, point.y);
-                    else context.moveTo(point.x, point.y);
-                });
-                context.closePath();
-            };
-            const minimumX = Math.max(0, Math.floor(Math.min(...points.map(point => point.x))));
-            const maximumX = Math.min(127, Math.ceil(Math.max(...points.map(point => point.x))));
-            const minimumY = Math.max(0, Math.floor(Math.min(...points.map(point => point.y))));
-            const maximumY = Math.min(63, Math.ceil(Math.max(...points.map(point => point.y))));
-            context.save();
-            path();
-            context.clip();
-            context.fillStyle = this.dark;
-            for (let y = minimumY; y <= maximumY; y += 1) {
-                for (let x = minimumX; x <= maximumX; x += 1) {
-                    if (((x + y) & 3) === 0) context.fillRect(x, y, 1, 1);
-                }
-            }
-            context.restore();
-            context.strokeStyle = this.dark;
-            context.lineWidth = 1;
-            context.setLineDash([]);
-            strokeMapPolygonOutline(context, points);
-        }
-
-        fillBuildings(elements, latitude, longitude, metersPerPixel, profile) {
-            for (const element of elements) {
-                if (!isClosedMapArea(element)) continue;
-                const points = this.trace(element, latitude, longitude, metersPerPixel,
-                    profile.buildingSimplify || profile.simplify);
-                if (!points) continue;
-                const namedBonus = this.featureName(element.tags) ? 2 : 0;
-                this.vectorWriter?.addPolygon(points, profile.priorities[2] + namedBonus);
-                this.drawHatchedPolygon(points);
-            }
+        // One street block is easier to read, and far smaller, than the walls
+        // between its houses.
+        fillBuildings(buildings, streets, latitude, longitude, metersPerPixel, profile) {
+            const project = ring => ring.map(coordinate =>
+                this.point(coordinate, latitude, longitude, metersPerPixel));
+            const blocks = shapesApi.mergeBuildings(
+                buildings.map(element => (element.rings || [element.geometry]).map(project)),
+                streets.filter(element => element.tags.tunnel !== "yes").map(element => ({
+                    points: project(element.geometry),
+                    reach: /^(motorway|trunk|primary)/.test(element.tags.highway) ? 4 : 3
+                })),
+                { metersPerPixel, tolerance: profile.buildingSimplify * metersPerPixel }
+            );
+            for (const block of blocks) this.vectorWriter.addBlock(block, profile.priorities[2]);
         }
 
         fillWater(elements, latitude, longitude, metersPerPixel, profile) {
-            const context = this.context;
-            const patternCanvas = document.createElement("canvas");
-            patternCanvas.width = 6;
-            patternCanvas.height = 6;
-            const patternContext = patternCanvas.getContext("2d");
-            patternContext.fillStyle = this.dark;
-            patternContext.fillRect(0, 0, 1, 1);
-            patternContext.fillRect(3, 3, 1, 1);
-            const pattern = context.createPattern(patternCanvas, "repeat");
             for (const element of elements) {
                 if (!isClosedMapArea(element)) continue;
                 const points = this.trace(element, latitude, longitude, metersPerPixel,
                     profile.simplify);
-                if (!points) continue;
-                this.vectorWriter?.addWaterPolygon(points,
-                    profile.priorities[0]);
-                context.fillStyle = pattern;
-                context.fill();
-                context.strokeStyle = this.dark;
-                context.lineWidth = 1;
-                context.stroke();
+                if (points) this.vectorWriter.addWaterPolygon(points, profile.priorities[0]);
             }
         }
 
@@ -1562,6 +1568,7 @@ ${buildings}
             // street name that consumes half of the 128-pixel display.
             if (profile.preferRef) return tags?.ref || "";
             const name = this.featureName(tags);
+            if (!shapesApi.isUsefulName(name)) return "";
             const shortName = tags?.short_name || "";
             return shortName && shortName.length < name.length ? shortName : name;
         }
@@ -1576,23 +1583,6 @@ ${buildings}
 
         textWidth(text) {
             return Math.max(0, text.length * 4 - 1);
-        }
-
-        drawTinyText(text, x, y, priority = 0, category = "place") {
-            this.vectorWriter?.addLabel(text, x, y, priority, category);
-            const context = this.context;
-            const width = this.textWidth(text);
-            context.fillStyle = this.light;
-            context.fillRect(x - 1, y - 1, width + 2, 7);
-            context.fillStyle = this.dark;
-            for (let characterIndex = 0; characterIndex < text.length; characterIndex += 1) {
-                const glyph = FONT_3X5[text[characterIndex]] || FONT_3X5[" "];
-                for (let column = 0; column < 3; column += 1) {
-                    for (let row = 0; row < 5; row += 1) {
-                        if (glyph[column] & (1 << row)) context.fillRect(x + characterIndex * 4 + column, y + row, 1, 1);
-                    }
-                }
-            }
         }
 
         roadAnchor(element, latitude, longitude, metersPerPixel) {
@@ -1782,6 +1772,7 @@ ${buildings}
             addRoads(groups.importantPaths, profile.roadLabels[3]);
 
             const candidates = Array.from(candidatesByName.values());
+            const pictograms = [];
             const hasLargePlace = points.some(element =>
                 element.tags?.place === "city" || element.tags?.place === "town");
             for (const element of points) {
@@ -1809,15 +1800,16 @@ ${buildings}
                         post_office: 4, cafe: 5, townhall: 6, bank: 6 };
                     this.vectorWriter?.addPoi(types[tags.amenity] || 0, point.x, point.y,
                         profile.poiPriority);
+                    pictograms.push({ x: Math.round(point.x) - 3, y: Math.round(point.y) - 3,
+                        width: 7, height: 7 });
                 }
             }
 
             candidates.sort((first, second) => second.priority - first.priority ||
                 (Number(second.point.score) || 0) - (Number(first.point.score) || 0));
-            // Only the screen preview keeps its centre free for the position
-            // cross: on the radio the cross follows the screen, not the tiles.
-            const occupied = this.vectorWriter ? []
-                : [{ x: this.canvas.width / 2 - 6, y: this.canvas.height / 2 - 6, width: 13, height: 13 }];
+            // The position marker follows the screen, not the tiles: the radio
+            // hides the names under it, and nothing is kept free here.
+            const occupied = [];
             let placed = 0;
             let roadsPlaced = 0;
             const placedCandidates = new Set();
@@ -1825,40 +1817,35 @@ ${buildings}
                 if (!candidate.text || placed >= maximumLabels) return false;
                 const width = this.textWidth(candidate.text);
                 const centeredX = candidate.point.x - width / 2;
-                const positions = candidate.kind === "road" ? [
+                const { point } = candidate;
+                const positions = [
                     { x: centeredX, y: candidate.point.y - 9 },
                     { x: centeredX, y: candidate.point.y + 4 },
-                    { x: candidate.point.x + 4, y: candidate.point.y - 3 },
-                    { x: candidate.point.x - width - 4, y: candidate.point.y - 3 }
-                ] : candidate.kind === "poi" ? [
-                    { x: candidate.point.x + 3, y: candidate.point.y - 3 },
-                    { x: centeredX, y: candidate.point.y - 9 }
-                ] : [
-                    { x: centeredX, y: candidate.point.y - 9 },
-                    { x: centeredX, y: candidate.point.y + 4 },
-                    { x: candidate.point.x + 4, y: candidate.point.y - 3 },
-                    { x: candidate.point.x - width - 4, y: candidate.point.y - 3 }
+                    { x: point.x + 4, y: point.y - 3 },
+                    { x: point.x - width - 4, y: point.y - 3 },
+                    ...[-12, 12, -24, 24].flatMap(shift => [
+                        { x: centeredX + shift, y: point.y - 9 },
+                        { x: centeredX + shift, y: point.y + 4 }
+                    ])
                 ];
-                let placement = null;
-                for (const position of positions) {
+                const places = positions.map(position => {
                     const x = Math.max(1, Math.min(this.canvas.width - width - 1, Math.round(position.x)));
                     const y = Math.max(1, Math.min(this.canvas.height - 6, Math.round(position.y)));
-                    const rectangle = { x: x - 1, y: y - 1, width: width + 2, height: 7 };
-                    if (!occupied.some(other => this.rectanglesOverlap(rectangle, other))) {
-                        placement = { x, y, rectangle };
-                        break;
-                    }
-                }
+                    return { x, y, rectangle: { x: x - 1, y: y - 1, width: width + 2, height: 7 } };
+                });
+                const free = (place, others) =>
+                    !others.some(other => this.rectanglesOverlap(place.rectangle, other));
+                // A name goes beside the pictograms, or over one when it has
+                // no other place left.
+                const placement = places.find(place =>
+                    free(place, occupied) && free(place, pictograms)) ||
+                    places.find(place => free(place, occupied));
                 if (!placement) return false;
                 const { x, y, rectangle } = placement;
                 if (this.labelRegistry && candidate.kind !== "poi" &&
                     this.labelSeenNearby(candidate.text, x, y)) return false;
-                this.drawTinyText(candidate.text, x, y, candidate.priority,
+                this.vectorWriter.addLabel(candidate.text, x, y, candidate.priority,
                     candidate.kind === "road" ? "road" : "place");
-                if (candidate.kind === "poi") {
-                    this.context.fillStyle = this.dark;
-                    this.context.fillRect(Math.round(candidate.point.x) - 1, Math.round(candidate.point.y) - 1, 3, 3);
-                }
                 occupied.push(rectangle);
                 placed += 1;
                 placedCandidates.add(candidate);
@@ -1888,343 +1875,123 @@ ${buildings}
             }
         }
 
-        drawPosition() {
-            const context = this.context;
-            const centerX = this.canvas.width / 2;
-            const centerY = this.canvas.height / 2;
-            // Thin four-part reticle with a one-pixel light halo. The previous
-            // boxed plus looked like a heavy # glyph and hid too much map.
-            context.fillStyle = this.light;
-            context.fillRect(centerX - 5, centerY - 1, 4, 3);
-            context.fillRect(centerX + 2, centerY - 1, 4, 3);
-            context.fillRect(centerX - 1, centerY - 5, 3, 4);
-            context.fillRect(centerX - 1, centerY + 2, 3, 4);
-            context.fillRect(centerX - 1, centerY - 1, 3, 3);
-            context.fillStyle = this.dark;
-            context.fillRect(centerX - 4, centerY, 2, 1);
-            context.fillRect(centerX + 3, centerY, 2, 1);
-            context.fillRect(centerX, centerY - 4, 1, 2);
-            context.fillRect(centerX, centerY + 3, 1, 2);
-            context.fillRect(centerX, centerY, 1, 1);
+        drawVectorCommands(commands, metersPerPixel) {
+            // The magnified view shows the middle half of the tile.
+            this.paint(shapesApi.renderScreen([{
+                commands,
+                left: this.shift ? -this.canvas.width / 2 : 0,
+                top: this.shift ? -this.canvas.height / 2 : 0
+            }], { shift: this.shift, metersPerPixel }));
         }
 
-        forceOneBit() {
-            const context = this.context;
-            const image = context.getImageData(0, 0, this.canvas.width, this.canvas.height);
-            for (let offset = 0; offset < image.data.length; offset += 4) {
-                const dark = image.data[offset] + image.data[offset + 1] + image.data[offset + 2] < 330;
-                image.data[offset] = dark ? 42 : 229;
-                image.data[offset + 1] = dark ? 33 : 224;
-                image.data[offset + 2] = dark ? 63 : 236;
-                image.data[offset + 3] = 255;
-            }
-            context.putImageData(image, 0, 0);
-        }
-
-        drawWaterPolygon(points) {
-            const context = this.context;
-            context.save();
-            context.beginPath();
-            points.forEach((point, index) => index ? context.lineTo(point.x, point.y) :
-                context.moveTo(point.x, point.y));
-            context.closePath();
-            context.clip();
-            context.fillStyle = this.dark;
-            for (let y = 0; y < 64; y += 3)
-                for (let x = (y & 1) ? 2 : 0; x < 128; x += 6) context.fillRect(x, y, 1, 1);
-            context.restore();
-            context.strokeStyle = this.dark;
-            strokeMapPolygonOutline(context, points);
-        }
-
-        drawPoi(type, x, y) {
-            const context = this.context;
-            context.fillStyle = this.light;
-            context.fillRect(x - 3, y - 3, 7, 7);
-            context.strokeStyle = this.dark;
-            context.strokeRect(x - 2.5, y - 2.5, 5, 5);
-            context.fillStyle = this.dark;
-            // Same 3x3 glyphs as the radio (leaf3.c poi_glyphs), bit 0 at
-            // the top left: fuel, hospital, parking, post, cafe, town hall.
-            let glyph = POI_GLYPHS[type - 1] || 0x010;
-            for (let row = -1; row <= 1; row += 1) {
-                for (let column = -1; column <= 1; column += 1, glyph >>= 1) {
-                    if (glyph & 1) context.fillRect(x + column, y + row, 1, 1);
-                }
-            }
-        }
-
-        drawVectorCommands(commands, showPosition = true, options = {}) {
-            const context = this.context;
-            context.fillStyle = this.light;
-            context.fillRect(0, 0, this.canvas.width, this.canvas.height);
-            context.strokeStyle = this.dark;
-            context.lineCap = "butt";
-            context.lineJoin = "round";
-            let cursor = 0;
-            while (cursor < commands.length) {
-                const opcode = commands[cursor++];
-                if (!opcode) break;
-                if (opcode >= 1 && opcode <= 6) {
-                    if (cursor + 4 > commands.length) break;
-                    const x0 = commands[cursor++];
-                    const y0 = commands[cursor++];
-                    const x1 = commands[cursor++];
-                    const y1 = commands[cursor++];
-                    const style = opcode - 1;
-                    const hidden = (options.network === "R" && style === VECTOR_STYLE.path) ||
-                        (options.network === "E" && (style === VECTOR_STYLE.path ||
-                            style === VECTOR_STYLE.minor));
-                    if (!hidden) {
-                        context.lineWidth = style === VECTOR_STYLE.major ? 2 : 1;
-                        context.setLineDash(style === VECTOR_STYLE.path ? [2, 3] :
-                            style === VECTOR_STYLE.railway ? [3, 2] : []);
-                        context.beginPath();
-                        context.moveTo(x0, y0);
-                        context.lineTo(x1, y1);
-                        context.stroke();
-                    }
-                    continue;
-                }
-                if (opcode === packageApi.VECTOR_OPCODE_BUILDING) {
-                    if (cursor >= commands.length) break;
-                    const count = commands[cursor++];
-                    if (count < 3 || count > 16 || cursor + count * 2 > commands.length) break;
-                    const points = [];
-                    for (let index = 0; index < count; index += 1) {
-                        points.push({ x: commands[cursor++], y: commands[cursor++] });
-                    }
-                    if (options.buildings !== false) this.drawHatchedPolygon(points);
-                    continue;
-                }
-                if (opcode === packageApi.VECTOR_OPCODE_BUILDING_DELTA) {
-                    if (cursor + 3 > commands.length) break;
-                    const count = commands[cursor++];
-                    let x = commands[cursor++];
-                    let y = commands[cursor++];
-                    const points = [{ x, y }];
-                    let valid = count >= 3 && count <= 16;
-                    for (let index = 1; valid && index < count; index += 1) {
-                        if (cursor >= commands.length) { valid = false; break; }
-                        const delta = commands[cursor++];
-                        if (delta === packageApi.VECTOR_POLYLINE_ESCAPE) {
-                            if (cursor + 2 > commands.length) { valid = false; break; }
-                            x = commands[cursor++]; y = commands[cursor++];
-                        } else {
-                            x += (delta >> 4) - 7;
-                            y += (delta & 15) - 7;
-                        }
-                        if (x < 0 || x > 127 || y < 0 || y > 63) valid = false;
-                        points.push({ x, y });
-                    }
-                    if (!valid) break;
-                    if (options.buildings !== false) this.drawHatchedPolygon(points);
-                    continue;
-                }
-                if (opcode === packageApi.VECTOR_OPCODE_WATER_AREA) {
-                    if (cursor >= commands.length) break;
-                    const count = commands[cursor++];
-                    if (count < 3 || count > 16 || cursor + count * 2 > commands.length) break;
-                    const points = [];
-                    for (let index = 0; index < count; index += 1)
-                        points.push({ x: commands[cursor++], y: commands[cursor++] });
-                    this.drawWaterPolygon(points);
-                    continue;
-                }
-                if (opcode >= packageApi.VECTOR_OPCODE_POLYLINE_BASE &&
-                    opcode <= packageApi.VECTOR_OPCODE_POLYLINE_LAST) {
-                    if (cursor + 3 > commands.length) break;
-                    const count = commands[cursor++];
-                    let x = commands[cursor++];
-                    let y = commands[cursor++];
-                    const style = opcode - packageApi.VECTOR_OPCODE_POLYLINE_BASE;
-                    context.lineWidth = style === VECTOR_STYLE.major ? 2 : 1;
-                    context.setLineDash(style === VECTOR_STYLE.path ? [2, 3] :
-                        style === VECTOR_STYLE.railway ? [3, 2] : []);
-                    const points = [{ x, y }];
-                    let valid = count >= 2 && count <= packageApi.VECTOR_POLYLINE_POINTS_MAX;
-                    for (let index = 1; valid && index < count; index += 1) {
-                        if (cursor >= commands.length) { valid = false; break; }
-                        const delta = commands[cursor++];
-                        if (delta === packageApi.VECTOR_POLYLINE_ESCAPE) {
-                            if (cursor + 2 > commands.length) { valid = false; break; }
-                            x = commands[cursor++];
-                            y = commands[cursor++];
-                        } else {
-                            const encodedX = delta >> 4;
-                            const encodedY = delta & 0x0f;
-                            if (encodedX > 14 || encodedY > 14) { valid = false; break; }
-                            x += encodedX - 7;
-                            y += encodedY - 7;
-                        }
-                        if (x < 0 || x > 127 || y < 0 || y > 63) { valid = false; break; }
-                        points.push({ x, y });
-                    }
-                    if (!valid) break;
-                    const hidden = (options.network === "R" && style === VECTOR_STYLE.path) ||
-                        (options.network === "E" && (style === VECTOR_STYLE.path ||
-                            style === VECTOR_STYLE.minor));
-                    for (let index = 1; !hidden && index < points.length; index += 1) {
-                        context.beginPath();
-                        context.moveTo(points[index - 1].x, points[index - 1].y);
-                        context.lineTo(points[index].x, points[index].y);
-                        context.stroke();
-                    }
-                    continue;
-                }
-                if (opcode === packageApi.VECTOR_OPCODE_POI) {
-                    if (cursor + 3 > commands.length) break;
-                    const type = commands[cursor++];
-                    const x = commands[cursor++];
-                    const y = commands[cursor++];
-                    if (options.labels !== "-") this.drawPoi(type, x, y);
-                    continue;
-                }
-                if (opcode === packageApi.VECTOR_OPCODE_LABEL_ROAD_REF ||
-                    opcode === packageApi.VECTOR_OPCODE_LABEL_PLACE_REF) {
-                    if (cursor + 4 > commands.length) break;
-                    const id = commands[cursor++] | commands[cursor++] << 8;
-                    const x = commands[cursor++];
-                    const y = commands[cursor++];
-                    const text = options.dictionary?.[id] || "";
-                    const road = opcode === packageApi.VECTOR_OPCODE_LABEL_ROAD_REF;
-                    const visible = options.labels !== "-" &&
-                        (options.labels !== "V" || !road) && (options.labels !== "R" || road);
-                    if (text && visible) this.drawTinyText(text, x, y, 0, road ? "road" : "place");
-                    continue;
-                }
-                const roadLabel = opcode >= packageApi.VECTOR_LABEL_ROAD_BASE + 1 &&
-                    opcode <= packageApi.VECTOR_LABEL_ROAD_BASE +
-                        packageApi.VECTOR_LABEL_LENGTH_MAX;
-                const placeLabel = opcode >= packageApi.VECTOR_LABEL_PLACE_BASE + 1 &&
-                    opcode <= packageApi.VECTOR_LABEL_PLACE_BASE +
-                        packageApi.VECTOR_LABEL_LENGTH_MAX;
-                const length = roadLabel ? opcode - packageApi.VECTOR_LABEL_ROAD_BASE :
-                    placeLabel ? opcode - packageApi.VECTOR_LABEL_PLACE_BASE : 0;
-                if (!length || cursor + 2 + length > commands.length) break;
-                const x = commands[cursor++];
-                const y = commands[cursor++];
-                let text = "";
-                for (let index = 0; index < length; index += 1) {
-                    text += String.fromCharCode(commands[cursor++]);
-                }
-                const visible = options.labels !== "-" &&
-                    (options.labels !== "V" || placeLabel) && (options.labels !== "R" || roadLabel);
-                if (visible) this.drawTinyText(text, x, y, 0, roadLabel ? "road" : "place");
-            }
-            context.setLineDash([]);
-            if (showPosition) this.drawPosition();
-            this.forceOneBit();
-        }
-
-        drawVectorPreview(features, latitude, longitude, metersPerPixel, showPosition = true) {
+        drawVectorPreview(features, latitude, longitude, metersPerPixel) {
             const writer = new VectorTileWriter(levelProfile(metersPerPixel));
             this.vectorWriter = writer;
             try {
-                this.draw(features, latitude, longitude, metersPerPixel, false);
+                this.draw(features, latitude, longitude, metersPerPixel);
             } finally {
                 this.vectorWriter = null;
             }
             const commands = writer.finish();
-            this.drawVectorCommands(commands, showPosition);
+            this.drawVectorCommands(commands, metersPerPixel);
             return commands;
         }
 
-        draw(elements, latitude, longitude, metersPerPixel, showPosition = true) {
-            const context = this.context;
-            const profile = levelProfile(metersPerPixel);
-            context.imageSmoothingEnabled = false;
-            context.fillStyle = this.light;
-            context.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        // Line style of a way at this level, or -1 when it is not drawn.
+        roadStyle(tags, profile) {
+            const highway = tags.highway || "";
+            const named = Boolean(this.featureName(tags)) &&
+                shapesApi.isUsefulName(this.featureName(tags));
+            if (/^(track|path|footway|cycleway)$/.test(highway)) {
+                if (shapesApi.isClutterPath(tags)) return -1;
+                return profile.pathMode === "all" ||
+                    (profile.pathMode === "tracks" && (highway === "track" || named)) ||
+                    (profile.pathMode === "named" && named) ? VECTOR_STYLE.path : -1;
+            }
+            if (profile.separateArterials) {
+                if (/^(motorway|trunk)$/.test(highway)) return VECTOR_STYLE.major;
+                if (/^(primary|secondary|tertiary)$/.test(highway)) return VECTOR_STYLE.medium;
+            }
+            if (/^(motorway|trunk|primary)/.test(highway)) return VECTOR_STYLE.major;
+            if (/^(secondary|tertiary)/.test(highway)) return VECTOR_STYLE.medium;
+            if (/^(unclassified|residential|living_street|pedestrian|service)$/.test(highway)) {
+                return profile.minorMode === "all" ||
+                    (profile.minorMode === "named-service" && (highway !== "service" || named)) ||
+                    (profile.minorMode === "named" && (highway === "unclassified" || named))
+                    ? VECTOR_STYLE.minor : -1;
+            }
+            return -1;
+        }
 
+        // Send the features of one tile to the current vector writer.
+        draw(elements, latitude, longitude, metersPerPixel) {
+            const profile = levelProfile(metersPerPixel);
             const waterAreas = [];
             const waterways = [];
-            const paths = [];
             const railways = [];
-            const minorRoads = [];
-            const mediumRoads = [];
-            const majorRoads = [];
-            const landmarks = [];
+            const buildings = [];
+            const squares = [];
             const points = [];
+            const roads = new Map([VECTOR_STYLE.path, VECTOR_STYLE.minor, VECTOR_STYLE.medium,
+                VECTOR_STYLE.major].map(style => [style, []]));
             const amenityPattern = profile.amenities ? new RegExp(profile.amenities) : null;
 
             for (const element of elements) {
                 const tags = element.tags || {};
-                const highway = tags.highway || "";
                 if (element.type === "node" && (tags.place || tags.amenity)) points.push(element);
                 else if (tags.building) {
-                    if (isClosedMapArea(element)) landmarks.push(element);
-                    if (tags.amenity && amenityPattern?.test(tags.amenity)) points.push(element);
+                    if (profile.buildings === "all" && tags.building !== "no" &&
+                        (element.rings || isClosedMapArea(element))) buildings.push(element);
+                    if (tags.amenity && amenityPattern?.test(tags.amenity) && element.geometry)
+                        points.push(element);
                 }
                 else if (tags.natural === "coastline") waterways.push(element);
                 else if (tags.natural === "water" || tags.water || tags.landuse === "reservoir") {
                     if (isClosedMapArea(element)) waterAreas.push(element);
                     else waterways.push(element);
                 }
-                else if (tags.waterway) waterways.push(element);
-                else if (tags.railway) railways.push(element);
-                else if (/^(track|path|footway|cycleway)$/.test(highway)) {
-                    const named = Boolean(this.featureName(tags));
-                    if (profile.pathMode === "all" ||
-                        (profile.pathMode === "important" &&
-                            (highway === "track" || highway === "cycleway" || named)) ||
-                        (profile.pathMode === "named" && named)) paths.push(element);
+                else if (tags.waterway || tags.railway) {
+                    // A river or a railway under the city is not a landmark.
+                    if (/^(yes|culvert|flooded)$/.test(tags.tunnel || "") &&
+                        this.wayLength(element) > 60) continue;
+                    if (tags.waterway) waterways.push(element);
+                    // Sidings and yards turn into a black patch from 2 m/px on.
+                    else if (!tags.service || metersPerPixel === 1) railways.push(element);
                 }
-                else if (profile.separateArterials && /^(motorway|trunk)$/.test(highway))
-                    majorRoads.push(element);
-                else if (profile.separateArterials && /^(primary|secondary|tertiary)$/.test(highway))
-                    mediumRoads.push(element);
-                else if (/^(motorway|trunk|primary)/.test(highway)) majorRoads.push(element);
-                else if (/^(secondary|tertiary)/.test(highway)) mediumRoads.push(element);
-                else if (/^(unclassified|residential|living_street|pedestrian|service)$/.test(highway)) {
-                    const named = Boolean(this.featureName(tags));
-                    if (profile.minorMode === "all" ||
-                        (profile.minorMode === "named-service" &&
-                            (highway !== "service" || named)) ||
-                        (profile.minorMode === "named" &&
-                            (highway === "unclassified" || named))) minorRoads.push(element);
+                else if (tags.highway && tags.area === "yes") {
+                    if (tags.highway === "pedestrian") squares.push(element);
                 }
+                else roads.get(this.roadStyle(tags, profile))?.push(element);
             }
 
-            const visibleMajorRoads = this.relevantFeatures(majorRoads, latitude, longitude,
-                metersPerPixel, profile.limits[0]);
-            const visibleMediumRoads = this.relevantFeatures(mediumRoads, latitude, longitude,
-                metersPerPixel, profile.limits[1]);
-            const visibleMinorRoads = this.relevantFeatures(minorRoads, latitude, longitude,
-                metersPerPixel, profile.limits[2]);
-            const visiblePaths = this.relevantFeatures(paths, latitude, longitude,
-                metersPerPixel, profile.limits[3]);
-            const visibleRailways = this.relevantFeatures(railways, latitude, longitude,
-                metersPerPixel, profile.limits[4]);
-            const visibleLandmarks = this.relevantFeatures(landmarks, latitude, longitude,
-                metersPerPixel, profile.limits[5], false);
+            const relevant = (list, limit) => this.relevantFeatures(list, latitude, longitude,
+                metersPerPixel, limit);
+            const visibleMajorRoads = relevant(roads.get(VECTOR_STYLE.major), profile.limits[0]);
+            const visibleMediumRoads = relevant(roads.get(VECTOR_STYLE.medium), profile.limits[1]);
+            const visibleMinorRoads = relevant(roads.get(VECTOR_STYLE.minor), profile.limits[2]);
+            const visiblePaths = relevant(roads.get(VECTOR_STYLE.path), profile.limits[3]);
+            const visibleRailways = relevant(railways, profile.limits[4]);
+            const stroke = (list, style, priority, minimumPixels = 0) => this.stroke(list,
+                latitude, longitude, metersPerPixel, style, priority, profile.simplify,
+                profile.routeAware ? 0 : minimumPixels);
 
             this.fillWater(waterAreas, latitude, longitude, metersPerPixel, profile);
-            this.stroke(waterways, latitude, longitude, metersPerPixel, 1, null,
-                VECTOR_STYLE.water, profile.priorities[1], profile.simplify);
-            this.fillBuildings(visibleLandmarks, latitude, longitude, metersPerPixel, profile);
-            this.stroke(visiblePaths, latitude, longitude, metersPerPixel, 1, [2, 3],
-                VECTOR_STYLE.path, profile.priorities[3], profile.simplify);
-            this.stroke(visibleRailways, latitude, longitude, metersPerPixel, 1,
-                [3, 2], VECTOR_STYLE.railway, profile.priorities[4], profile.simplify);
-            this.stroke(visibleMinorRoads, latitude, longitude, metersPerPixel, 1, null,
-                VECTOR_STYLE.minor, profile.priorities[5], profile.simplify,
-                profile.routeAware ? 0 : profile.minRoadPixels);
-            this.stroke(visibleMediumRoads, latitude, longitude, metersPerPixel, 1, null,
-                VECTOR_STYLE.medium, profile.priorities[6], profile.simplify,
-                profile.routeAware ? 0 : profile.minRoadPixels);
-            this.stroke(visibleMajorRoads, latitude, longitude, metersPerPixel,
-                profile.majorStyle === VECTOR_STYLE.medium ? 1 : 2, null,
-                profile.majorStyle || VECTOR_STYLE.major, profile.priorities[7], profile.simplify,
-                profile.routeAware ? 0 : profile.minRoadPixels);
+            stroke(waterways, VECTOR_STYLE.water, profile.priorities[1]);
+            if (buildings.length) {
+                this.fillBuildings(buildings, [...visibleMajorRoads, ...visibleMediumRoads,
+                    ...visibleMinorRoads], latitude, longitude, metersPerPixel, profile);
+            }
+            stroke(visiblePaths, VECTOR_STYLE.path, profile.priorities[3]);
+            stroke(visibleRailways, VECTOR_STYLE.railway, profile.priorities[4]);
+            stroke(visibleMinorRoads, VECTOR_STYLE.minor, profile.priorities[5], profile.minRoadPixels);
+            stroke(visibleMediumRoads, VECTOR_STYLE.medium, profile.priorities[6], profile.minRoadPixels);
+            stroke(visibleMajorRoads, VECTOR_STYLE.major, profile.priorities[7], profile.minRoadPixels);
             this.placeLabels({
                 majorRoads: visibleMajorRoads,
                 mediumRoads: visibleMediumRoads,
-                minorRoads: visibleMinorRoads,
+                minorRoads: [...visibleMinorRoads, ...squares],
                 importantPaths: visiblePaths
             }, points, latitude, longitude, metersPerPixel, profile);
-            if (showPosition) this.drawPosition();
-            this.forceOneBit();
         }
 
         async render(latitude, longitude, metersPerPixel, generation) {
@@ -2241,7 +2008,8 @@ ${buildings}
                 // out, leave the previous level visible and finally show DATA?.
                 const elements = await this.loadFeaturesForArea(bounds, key, metersPerPixel);
                 if (generation !== this.generation) return;
-                this.drawVectorPreview(elements, latitude, longitude, metersPerPixel);
+                this.drawVectorPreview(this.prepareFeatures(elements, [bounds], metersPerPixel),
+                    latitude, longitude, metersPerPixel);
                 this.ready = true;
                 this.canvas.closest(".gps-radio-preview")?.classList.remove("is-unavailable");
             } catch (error) {
@@ -2262,7 +2030,8 @@ ${buildings}
         onChange(center) {
             elements.latitude.value = center.latitude.toFixed(5);
             elements.longitude.value = center.longitude.toFixed(5);
-            syncAreaFromMap();
+            // Moving or zooming this map only moves the centre: the width and
+            // height stay as typed, or a close look would shrink the map.
             updatePlan();
         }
     });
@@ -2296,18 +2065,6 @@ ${buildings}
         };
     }
 
-    function syncAreaFromMap() {
-        if (!canvas.clientWidth || !canvas.clientHeight) return;
-        const center = readCoordinates();
-        const resolution = planApi.groundResolution(center.latitude, mainMap.zoom);
-        const resolutions = selectedResolutions();
-        const coverageScale = resolutions[resolutions.length - 1] / resolutions[0];
-        const widthKm = canvas.clientWidth * 0.72 * resolution / (1000 * coverageScale);
-        const heightKm = canvas.clientHeight * 0.64 * resolution / (1000 * coverageScale);
-        elements.width.value = widthKm.toFixed(widthKm < 10 ? 2 : 1);
-        elements.height.value = heightKm.toFixed(heightKm < 10 ? 2 : 1);
-    }
-
     function selectedResolutions() {
         return elements.zoomLevels.filter(input => input.checked)
             .map(input => Number(input.value))
@@ -2321,7 +2078,7 @@ ${buildings}
         }
     }
 
-    function previewLevels() {
+    function storedLevels() {
         if (!packageActive()) return currentPlan?.levels || [];
         return currentPackage.image.levels.map((stored, index) => ({
             ...currentPlan.levels[index],
@@ -2332,10 +2089,30 @@ ${buildings}
         }));
     }
 
+    // The zoom steps of the radio: a level may also show at twice its scale.
+    function previewLevels() {
+        const levels = storedLevels();
+        const resolutions = levels.map(level => level.metersPerPixel);
+        return levels.flatMap((level, index) => {
+            const own = { ...level, shift: 0, viewMetersPerPixel: level.metersPerPixel };
+            return shapesApi.magnifies(resolutions, index) ? [{
+                ...own,
+                shift: 1,
+                viewMetersPerPixel: level.metersPerPixel / 2,
+                screenWidthMeters: level.screenWidthMeters / 2,
+                screenHeightMeters: level.screenHeightMeters / 2
+            }, own] : [own];
+        });
+    }
+
     function selectedPreviewLevel() {
-        return previewLevels().find(level =>
-            level.metersPerPixel === previewMetersPerPixel
-        ) || previewLevels()[0];
+        const levels = previewLevels();
+        return levels.find(level => level.viewMetersPerPixel === previewMetersPerPixel) ||
+            levels.find(level => !level.shift);
+    }
+
+    function formatResolution(level) {
+        return decimal(level.viewMetersPerPixel, level.viewMetersPerPixel % 1 ? 1 : 0);
     }
 
     function syncPreviewOrigin(center) {
@@ -2372,8 +2149,8 @@ ${buildings}
     function movePreviewByPixels(x, y) {
         const level = selectedPreviewLevel();
         if (!level) return;
-        previewOffsetEast += x * level.metersPerPixel;
-        previewOffsetSouth += y * level.metersPerPixel;
+        previewOffsetEast += x * level.viewMetersPerPixel;
+        previewOffsetSouth += y * level.viewMetersPerPixel;
         clampPreviewOffset(level);
         updatePreview();
     }
@@ -2387,26 +2164,26 @@ ${buildings}
     function updatePreview() {
         const level = selectedPreviewLevel();
         if (!level) return;
-        previewMetersPerPixel = level.metersPerPixel;
+        previewMetersPerPixel = level.viewMetersPerPixel;
         elements.previewLevel.value = String(previewMetersPerPixel);
         elements.previewScale.textContent = translate(
             "gps_map_preview_scale",
-            level.metersPerPixel,
+            formatResolution(level),
             formatDistance(level.screenWidthMeters),
             formatDistance(level.screenHeightMeters)
         );
         const center = previewCenter(level);
         previewElement.dataset.offsetEast = String(Math.round(previewOffsetEast));
         previewElement.dataset.offsetSouth = String(Math.round(previewOffsetSouth));
-        vectorPreview.schedule(center.latitude, center.longitude, level.metersPerPixel);
+        vectorPreview.schedule(center.latitude, center.longitude, level.metersPerPixel, level.shift);
     }
 
     function updatePreviewLevelControls() {
         const fragment = document.createDocumentFragment();
         for (const level of previewLevels()) {
             const option = document.createElement("option");
-            option.value = String(level.metersPerPixel);
-            option.textContent = `${level.metersPerPixel} m/px`;
+            option.value = String(level.viewMetersPerPixel);
+            option.textContent = `${formatResolution(level)} m/px${level.shift ? " (×2)" : ""}`;
             fragment.appendChild(option);
         }
         elements.previewLevel.replaceChildren(fragment);
@@ -2494,8 +2271,9 @@ ${buildings}
         const resolutions = selectedResolutions();
         // The finest selected resolution is always the detail reference. The
         // requested dimensions cap that level; every coarser level may cover
-        // proportionally farther, with real tile density deciding how much of
-        // that natural zoom pyramid fits in the radio's flash budget.
+        // proportionally farther (a little less for 5 m under a detail level,
+        // see gps-map-plan.js), with real tile density deciding how much of
+        // that zoom pyramid fits in the radio's flash budget.
         const spread = Infinity;
         const options = {
             widthKm: elements.width.value,
@@ -2728,6 +2506,7 @@ ${buildings}
     function createFittedPyramid(levels, center) {
         const create = candidate => packageApi.createPyramid({
             levels: candidate,
+            mergedBuildings: true,
             latitude: center.latitude,
             longitude: center.longitude
         });
@@ -2808,6 +2587,7 @@ ${buildings}
         onStatus?.({ phase: "packaging" });
         await new Promise(resolve => requestAnimationFrame(resolve));
         let fitted = createFittedPyramid(levels, center);
+        let stopped = false;
         // The conservative plan can only estimate tile sizes. Grow it toward
         // the requested ceiling with real border-tile bytes: dense urban data
         // stops early, while sparse rural data earns wider coverage.
@@ -2830,15 +2610,17 @@ ${buildings}
                 }
                 levels = grown;
             } catch (error) {
-                // Overpass may refuse a wider area: keep the map that fits.
+                // Overpass may refuse a wider area: keep the map that fits,
+                // and say that it could have been larger.
                 console.warn("UVStudio GPS map growth stopped:", error);
+                stopped = true;
                 break;
             }
             onStatus?.({ phase: "packaging" });
             await new Promise(resolve => requestAnimationFrame(resolve));
             fitted = createFittedPyramid(levels, center);
         }
-        return fitted;
+        return { ...fitted, stopped };
     }
 
     // ---- Generated package ----
@@ -2931,9 +2713,15 @@ ${buildings}
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    // The map server stopped answering before the map was full.
+    function growthNote(mapPackage) {
+        return mapPackage.stopped ? ` ${translate("gps_map_growth_stopped")}` : "";
+    }
+
     function showPackageSummary() {
         elements.confirmation.textContent = translate("gps_map_generated_summary",
-            packageAreas(currentPackage.image.levels), packageFill(currentPackage.image));
+            packageAreas(currentPackage.image.levels), packageFill(currentPackage.image)) +
+            growthNote(currentPackage);
         elements.confirmation.hidden = false;
     }
 
@@ -2941,11 +2729,11 @@ ${buildings}
     // the same selection (an install retried after a radio error), else a
     // new one from fresh OpenStreetMap data.
     async function ensurePackage(onProgress, onStatus) {
-        if (packageActive()) return currentPackage;
+        if (packageActive() && !currentPackage.stopped) return currentPackage;
         const signature = planSignature();
         const fitted = await generateFittedMap(currentPlan, currentMaximumPlan,
             currentLevelBounds, readCoordinates(), onProgress, onStatus);
-        currentPackage = { image: fitted.image, signature };
+        currentPackage = { image: fitted.image, signature, stopped: fitted.stopped };
         refreshPackageUi();
         return currentPackage;
     }
@@ -3080,8 +2868,8 @@ ${buildings}
                 onStatus: showInstallStatus
             });
             elements.confirmation.textContent = `${translate("gps_map_installed_summary",
-                packageAreas(target.image.levels), packageFill(target.image))} ${
-                translate("gps_map_installed")}`;
+                packageAreas(target.image.levels), packageFill(target.image))}${
+                growthNote(target)} ${translate("gps_map_installed")}`;
         } catch (error) {
             elements.confirmation.textContent = translate(
                 "gps_map_install_error",

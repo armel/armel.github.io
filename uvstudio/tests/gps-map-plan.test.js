@@ -67,10 +67,10 @@ test('builds a street-detail pyramid starting at 2 m per pixel', () => {
     resolutions: [2, 5, 10]
   });
   assert.deepEqual(plan.levels.map(level => level.metersPerPixel), [2, 5, 10]);
-  assert.deepEqual(plan.levels.map(level => level.tileCount), [32, 32, 32]);
-  assert.deepEqual(plan.levels.map(level => level.actualWidthMeters), [1024, 2560, 5120]);
+  assert.deepEqual(plan.levels.map(level => level.tileCount), [32, 15, 32]);
+  assert.deepEqual(plan.levels.map(level => level.actualWidthMeters), [1024, 1920, 5120]);
   assert.deepEqual(plan.levels.map(level => level.tileBytes), [175, 120, 120]);
-  assert.equal(plan.totalBytes, 5 * 4096);
+  assert.equal(plan.totalBytes, 4 * 4096);
   assert.equal(plan.fits, true);
 });
 
@@ -81,7 +81,7 @@ test('supports 1 m per pixel as the optional finest detail level', () => {
     resolutions: [5, 1, 2]
   });
   assert.deepEqual(plan.levels.map(level => level.metersPerPixel), [1, 2, 5]);
-  assert.deepEqual(plan.levels.map(level => level.coverageScale), [1, 2, 5]);
+  assert.deepEqual(plan.levels.map(level => level.coverageScale), [1, 2, 3]);
   assert.equal(plan.levels[0].tileBytes, 175);
 });
 
@@ -188,6 +188,20 @@ test('limits how far overview levels reach around the detail area', () => {
   assert.equal(planApi.normalizeSpread('4'), 4);
 });
 
+test('gives part of the 5 m reach to the level with buildings', () => {
+  const scales = resolutions => planApi.calculatePyramid({ widthKm: 6, heightKm: 4, resolutions })
+    .levels.map(level => level.coverageScale);
+  assert.deepEqual(scales([2, 5]), [1, 1.5]);
+  assert.deepEqual(scales([1, 5]), [1, 3]);
+  // Only 5 m gives way, and only to a finer level.
+  assert.deepEqual(scales([2, 5, 20]), [1, 1.5, 10]);
+  assert.deepEqual(scales([2, 10]), [1, 5]);
+  assert.deepEqual(scales([5, 10]), [1, 2]);
+  const plan = planApi.calculatePyramid({ widthKm: 6, heightKm: 4, resolutions: [2, 5] });
+  assert.ok(plan.levels[1].actualWidthMeters >= plan.levels[0].actualWidthMeters * 1.5);
+  assert.ok(plan.levels[1].actualHeightMeters >= plan.levels[0].actualHeightMeters * 1.5);
+});
+
 test('uses the finest selected resolution as the detail reference', () => {
   const plan = planApi.calculatePyramid({
     widthKm: 4,
@@ -211,5 +225,5 @@ test('gives the detail level more room when overviews only cover it', () => {
     assert.ok(level.actualHeightMeters >= narrow.plan.levels[0].actualHeightMeters);
   }
   const area = plan => plan.levels[0].actualWidthMeters * plan.levels[0].actualHeightMeters;
-  assert.ok(area(narrow.plan) > area(full.plan) * 3);
+  assert.ok(area(narrow.plan) > area(full.plan) * 2.5);
 });
