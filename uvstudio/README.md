@@ -78,6 +78,8 @@ directly in a compatible browser. A local web server is not required.
 - js/calibration-package.js — model-bound calibration backup container and CRC validation
 - js/rf-log.js — RF Log packet parsing and CSV generation
 - js/studio-i18n.js — shared translation engine and language preference
+- js/app-dates.js — publication dates of the official apps, made by
+  tools/app-dates.mjs from the firmware repositories
 - locales/ — unified dictionaries for Studio, K5Viewer, and UVTools2
 - tests/ — Node.js protocol, controller, locale, and static integration tests
 

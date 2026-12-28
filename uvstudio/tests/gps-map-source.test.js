@@ -67,6 +67,8 @@ test('previews every selected stored zoom level', () => {
   // The radio also shows some levels at twice their scale.
   assert.match(source, /shapesApi\.magnifies\(resolutions, index\)/);
   assert.match(html, /data-i18n="gps_map_zoom_hint"/);
+  // Older versions of the app have no enlarged view.
+  assert.match(html, /data-i18n="gps_map_zoom_hint">With GPS Map 1\.1 or later,/);
   assert.match(html, /data-i18n="gps_map_preview_zoom"/);
   for (const locale of ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh']) {
     const text = fs.readFileSync(path.join(root, 'locales', `${locale}.js`), 'utf8');

@@ -494,6 +494,7 @@ test('lists the community apps of apps.json, never in place of an official one',
     url: 'https://raw.githubusercontent.com/armel/fusion-community/main/apps/skywatch/1.2/SkyWatch.app',
     size: 1500, category: 'tools', description: 'Track satellite passes.', descriptionKey: '', author: 'F4XYZ',
     source: 'https://github.com/f4xyz/skywatch', sha256: 'a'.repeat(64), screen: undefined, community: true,
+    published: 0,   // no date in this entry
     metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236, flags: 0, hdrVersion: 1,
       apiMin: 0, slotKind: 'standard', slotKinds: ['standard'] },
     variants: sky.variants
@@ -504,6 +505,55 @@ test('lists the community apps of apps.json, never in place of an official one',
   assert.equal(catalog.catalogAppState({ version: '1.1' }, sky.metadata), 'update');
   assert.deepEqual(catalog.listCommunityApps({ format: 2, apps: [entry('skywatch')] }), []);
   assert.deepEqual(catalog.listCommunityApps(null), []);
+});
+
+test('orders the community apps by the date of the version shown, or by name', () => {
+  const entry = (name, published, more = {}) => {
+    const id = name.toLowerCase();
+    return { id, name, version: '2.0', file: `apps/${id}/2.0/${name}.app`, size: 1500, codeSize: 1200,
+      assetSize: 236, sha256: 'a'.repeat(64), category: 'tools', author: 'F4XYZ', description: '', published, ...more };
+  };
+  const apps = catalog.listCommunityApps({ format: 1, apps: [
+    entry('Old', '2026-10-30T15:34:45Z'),
+    entry('Wrong', 'yesterday'),
+    entry('Updated', '2026-12-26T02:16:30Z', { hdr: 2, legacy: { version: '1.0', file: 'apps/updated/1.0/Updated.app',
+      size: 1500, codeSize: 1200, assetSize: 236, sha256: 'b'.repeat(64), hdr: 1, published: '2026-10-01T08:00:00Z' } }),
+    entry('Missing', undefined),
+    entry('New', '2026-12-26T05:24:08Z')
+  ] });
+  const names = list => list.map(app => app.label);
+  const byName = ['Missing', 'New', 'Old', 'Updated', 'Wrong'];
+  assert.deepEqual(names(catalog.sortApps(apps, 'name')), byName);
+  // An app without a readable date comes last, by name.
+  assert.deepEqual(names(catalog.sortApps(apps, 'recent')), ['New', 'Updated', 'Old', 'Missing', 'Wrong']);
+  assert.deepEqual(names(apps), byName);   // the list itself is left as it was
+  // A radio that takes the earlier version sees that one's date.
+  const fixed = apps.map(app => catalog.communityAppFor(app, { pool: false, apiLevel: 0 })).filter(Boolean);
+  assert.deepEqual(names(catalog.sortApps(fixed, 'recent')), ['New', 'Old', 'Updated', 'Missing', 'Wrong']);
+});
+
+test('orders the official apps by the date of their version', () => {
+  assert.equal(catalog.officialAppDate('foxhunt', '1.3'), 0);   // no dates file: by name
+  require('../js/app-dates.js');
+  const dates = globalThis.UVStudioAppDates;
+  Object.entries(dates).forEach(([id, versions]) => {
+    assert.equal(catalog.appCatalogId(id), id);
+    Object.entries(versions).forEach(([version, date]) => assert.match(date, /^20\d\d-\d\d-\d\d$/, `${id} ${version}`));
+  });
+  assert.ok(Object.keys(dates).length > 50);
+  catalog.fallbackApps().forEach(app => assert.ok(dates[app.id], `${app.id} has no date`));
+  assert.equal(catalog.officialAppDate('flashmap', '1.6'), Date.parse(`${dates.flashmap['1.6']}T12:00Z`));
+  assert.equal(catalog.officialAppDate('flashmap', 'v1.6'), Date.parse(`${dates.flashmap['1.6']}T12:00Z`));
+  // Its header not read yet: the newest version known.
+  assert.equal(catalog.officialAppDate('flashmap'), Math.max(...Object.values(dates.flashmap).map(date => Date.parse(`${date}T12:00Z`))));
+  // Published after the file was made, a new version or a new app: the newest.
+  assert.equal(catalog.officialAppDate('flashmap', '99.0'), Infinity);
+  assert.equal(catalog.officialAppDate('futureapp', '1.0'), Infinity);
+  assert.equal(catalog.officialAppDate('futureapp'), Infinity);
+  const apps = [['beam', '1.3'], ['flashmap', '1.6'], ['foxhunt', '99.0'], ['futureapp', '1.0'], ['geonav', '0.3']]
+    .map(([id, version]) => ({ id, version }));
+  assert.deepEqual(catalog.sortApps(apps, 'recent', app => catalog.officialAppDate(app.id, app.version)).map(app => app.id),
+    ['foxhunt', 'futureapp', 'flashmap', 'geonav', 'beam']);
 });
 
 test('gives each radio the community version it takes, a header version 1 one without the app pool', () => {

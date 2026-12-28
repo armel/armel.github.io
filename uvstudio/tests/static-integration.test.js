@@ -752,7 +752,7 @@ test('provides a catalog and compact installed-app manager', () => {
   assert.match(toolsCss, /\.app-catalog-card\s*\{[^}]*position:\s*relative[^}]*grid-template-columns:\s*38px minmax\(0, 1fr\)/s);
   assert.match(toolsCss, /\.app-catalog-content\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/s);
   assert.match(toolsCss, /\.app-catalog-title\s*\{[^}]*grid-column:\s*1 \/ -1/s);
-  assert.match(toolsCss, /\.app-catalog-actions\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*2 \/ span 2/s);
+  assert.match(toolsCss, /\.app-catalog-actions\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*2;/s);
   assert.match(appCatalogSource, /content\.append\(title, description, meta, actions\);\s*card\.append\(icon, content, createAppScreen\(app\)\)/);
   assert.match(toolsCss, /\.app-catalog-actions\s*\{[^}]*flex-direction:\s*column/s);
   assert.match(toolsCss, /\.app-catalog-description\s*\{[^}]*height:\s*calc\(2 \* 1\.45em\)[^}]*-webkit-line-clamp:\s*2/s);
@@ -805,7 +805,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=95/);
+  assert.match(html, /css\/tools\.css\?v=97/);
   assert.match(html, /js\/flash\.js\?v=156/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
@@ -2512,6 +2512,43 @@ test('gives the community apps their own tab, with a banner, one warning and a c
     ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh'].forEach(lang => {
       const locale = fs.readFileSync(path.join(root, 'locales', `${lang}.js`), 'utf8');
       assert.match(locale, new RegExp(`"${key}": "[^"]+"`), `${lang} ${key}`);
+    });
+  });
+});
+
+test('shows the apps newest first, 24 at a time, in both tabs', () => {
+  // The order: one choice for both tabs, kept from one visit to the next.
+  ['appCatalogSort', 'appCommunitySort'].forEach(id => {
+    const start = html.indexOf(`<select id="${id}" class="app-catalog-sort"`);
+    const sort = html.slice(start, html.indexOf('</select>', start));
+    assert.deepEqual([...sort.matchAll(/<option value="(\w+)"/g)].map(match => match[1]), ['recent', 'name'], id);
+  });
+  assert.match(appCatalogSource, /get\?\.\(APP_SORT_PREFERENCE, 'recent'\) === 'name' \? 'name' : 'recent';/);
+  assert.match(appCatalogSource, /set\?\.\(APP_SORT_PREFERENCE, appSort\);\s*sortSelects\.forEach\(other => \{ other\.value = appSort; \}\);/);
+  assert.match(appCatalogSource, /apps: \(\) => sortApps\(shownCommunityApps\(\), appSort\)/);
+  assert.match(appCatalogSource, /apps: \(\) => sortApps\(currentApps, appSort, app => officialAppDate\(app\.id, appMetadata\(app\)\?\.version\)\)/);
+  // The search and the categories look at every app; only the cards are limited.
+  assert.match(appCatalogSource, /const CARDS_PAGE = 24;/);
+  assert.equal((appCatalogSource.match(/limit: CARDS_PAGE,/g) || []).length, 2);
+  assert.match(appCatalogSource, /if \(matches\) found\+\+;\s*card\.hidden = !matches \|\| found > view\.limit;/);
+  assert.match(appCatalogSource, /view\.resultCount\.textContent = t\(view\.countKey, found\);/);
+  assert.match(appCatalogSource, /if \(view\.more\) view\.more\.hidden = found <= view\.limit;/);
+  ['appCatalogMore', 'appCommunityMore'].forEach(id => {
+    assert.ok(html.includes(`<div class="app-catalog-more" id="${id}" hidden><button type="button" class="btn"><span data-i18n="appCatalogShowMore">`), id);
+  });
+  assert.match(toolsCss, /\.app-catalog-more\[hidden\] \{ display: none; \}/);
+  // A redraw keeps the cards already shown; "Install all" takes every app, shown or not.
+  assert.match(appCatalogSource, /view\.search\.addEventListener\('input', \(\) => restartCatalogView\(view\)\)/);
+  assert.doesNotMatch(appCatalogSource.slice(appCatalogSource.indexOf('function renderCardView('),
+    appCatalogSource.indexOf('// Developer mode: a local build folder')), /\.limit\b|restartCatalogView/);
+  assert.match(appCatalogSource, /return planInstallAll\(currentApps, /);
+  // The dates of the official apps, before the catalog that reads them.
+  assert.match(html, /<script src="js\/app-dates\.js\?v=\d+"><\/script>\n<script src="js\/app-screens\.js/);
+  ['appCatalogSort', 'appCatalogSortRecent', 'appCatalogSortName', 'appCatalogPublished', 'appCatalogShowMore'].forEach(key => {
+    ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh'].forEach(lang => {
+      const locale = fs.readFileSync(path.join(root, 'locales', `${lang}.js`), 'utf8');
+      assert.match(locale, new RegExp(`"${key}": "[^"]+"`), `${lang} ${key}`);
+      if (key === 'appCatalogPublished') assert.match(locale, /"appCatalogPublished": "[^"]*\{0\}/, lang);
     });
   });
 });
