@@ -242,7 +242,9 @@
     const id = String(filename).replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
     // DSC RX was previously shipped as ATIS DSC RX. Keep one catalog identity
     // so the renamed package updates an installed legacy copy in place.
-    return id === 'dscrx' ? 'atisdscrx' : id;
+    if (id === 'dscrx') return 'atisdscrx';
+    // broadcastradio.app is "FM/AM Radio" on the radio.
+    return id === 'fmamradio' ? 'broadcastradio' : id;
   }
 
   function appIconSVG(id) {

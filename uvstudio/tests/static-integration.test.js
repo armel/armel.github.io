@@ -806,7 +806,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=97/);
-  assert.match(html, /js\/flash\.js\?v=156/);
+  assert.match(html, /js\/flash\.js\?v=157/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -920,6 +920,8 @@ test('marks an installed app only when the catalog has a newer version', () => {
   assert.equal(keyContext.catalogKey('DSC RX'), 'atisdscrx');
   assert.equal(keyContext.catalogKey('ATIS DSC RX'), 'atisdscrx');
   assert.equal(keyContext.catalogKey('DSCRX.app'), 'atisdscrx');
+  assert.equal(keyContext.catalogKey('FM/AM Radio'), 'broadcastradio');
+  assert.equal(keyContext.catalogKey('broadcastradio.app'), 'broadcastradio');
   assert.match(flashSource, /uvstudio:appcatalogversions/);
   assert.match(flashSource, /className = 'btn table-icon-action is-primary app-update-button'/);
   assert.match(flashSource, /className = 'btn table-icon-action is-danger app-act-delete'/);

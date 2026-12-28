@@ -364,8 +364,11 @@ test('refuses a version that is not newer than the published one', async () => {
   assert.equal(await status('0.9'), 'appSubmitAppOk');
 });
 
-test('gives DSC RX the catalog id of the official ATIS DSC RX', () => {
-  const { app } = submit.checkApp(makeApp({ name: 'DSC RX' }));
-  assert.equal(app.id, 'atisdscrx');
-  assert.ok(catalog.isOfficialApp(app.id));   // refused as taken by the form
+test('gives an official app its catalog id when its header has another name', () => {
+  for (const [name, id] of [['DSC RX', 'atisdscrx'], ['FM/AM Radio', 'broadcastradio']]) {
+    const { app } = submit.checkApp(makeApp({ name }));
+    assert.equal(app.id, id);
+    assert.equal(catalog.appCatalogId(name), id);
+    assert.ok(catalog.isOfficialApp(app.id));   // refused as taken by the form
+  }
 });

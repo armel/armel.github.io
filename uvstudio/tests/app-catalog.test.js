@@ -258,6 +258,8 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'jdenoy',
     label: 'Broadcast Radio'
   });
+  // The radio lists it under the name of its header.
+  assert.equal(catalog.appCatalogId('FM/AM Radio'), 'broadcastradio');
   assert.deepEqual(catalog.appDetails('HF.app'), {
     id: 'hf',
     category: 'radio',

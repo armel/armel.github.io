@@ -160,8 +160,10 @@
       pages: poolPages(codeSize, assetSize, flags)
     };
     app.id = app.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    // DSC RX is the official ATIS DSC RX (app-catalog.js appCatalogId).
+    // DSC RX is the official ATIS DSC RX, FM/AM Radio the official Broadcast
+    // Radio (app-catalog.js appCatalogId).
     if (app.id === 'dscrx') app.id = 'atisdscrx';
+    if (app.id === 'fmamradio') app.id = 'broadcastradio';
     const known = Object.values(fw.caps).reduce((all, bit) => all | bit, 0);
     const unknown = (app.caps & ~known) >>> 0;
     if (bytes[6] !== fw.abiMajor) return refuse('appSubmitAbi', bytes[6]);

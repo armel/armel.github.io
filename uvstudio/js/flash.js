@@ -5141,7 +5141,9 @@ function appCatalogKey(name) {
   const key = String(name || '').replace(/\.app$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   // DSC RX was previously shipped as ATIS DSC RX. Treat both header names as
   // one app so an installed legacy copy receives the renamed update.
-  return key === 'dscrx' ? 'atisdscrx' : key;
+  if (key === 'dscrx') return 'atisdscrx';
+  // broadcastradio.app is "FM/AM Radio" on the radio.
+  return key === 'fmamradio' ? 'broadcastradio' : key;
 }
 
 function appFirmwareVersionFromName(name) {
