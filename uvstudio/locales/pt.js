@@ -726,6 +726,7 @@ window.UVSTUDIO_LOCALES.pt = {
   "appSubmitNeedScreen": "Adicione primeiro uma captura de ecrã da app.",
   "appSubmitOpened": "O GitHub abriu num novo separador: **verifique a submissão e clique em Create**. Um bot responde em poucos minutos. Se o GitHub pediu para iniciar sessão e depois mostrou um erro, clique de novo no botão: a sessão já está iniciada.",
   "appSubmitUploading": "A enviar a app…",
+  "appSubmitUploadNext": "O formulário do GitHub abrirá neste separador.",
   "appSubmitUploadFailed": "Não foi possível enviar a app ({0}): tente novamente dentro de um minuto.",
   "appSubmitPopupBlocked": "O navegador bloqueou o separador do GitHub: autorize-o e clique novamente.",
   "appSubmitNotNewer": "A versão {0} não é mais recente do que a versão publicada {1}: aumente-a e volte a compilar a app.",

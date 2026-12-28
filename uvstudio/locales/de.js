@@ -726,6 +726,7 @@ window.UVSTUDIO_LOCALES.de = {
   "appSubmitNeedScreen": "Füge zuerst einen Screenshot der App hinzu.",
   "appSubmitOpened": "GitHub wurde in einem neuen Tab geöffnet: **prüfe die Einreichung und klicke dann auf Create**. Ein Bot antwortet innerhalb weniger Minuten. Hat GitHub nach der Anmeldung einen Fehler gezeigt, klicke erneut auf die Schaltfläche: Jetzt bist du angemeldet.",
   "appSubmitUploading": "App wird gesendet…",
+  "appSubmitUploadNext": "Das GitHub-Formular öffnet sich in diesem Tab.",
   "appSubmitUploadFailed": "Die App konnte nicht gesendet werden ({0}): versuche es in einer Minute erneut.",
   "appSubmitPopupBlocked": "Der Browser hat den GitHub-Tab blockiert: erlaube ihn und klicke erneut.",
   "appSubmitNotNewer": "Version {0} ist nicht neuer als die veröffentlichte Version {1}: erhöhe sie und baue die App neu.",

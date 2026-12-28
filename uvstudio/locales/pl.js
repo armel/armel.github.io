@@ -726,6 +726,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "appSubmitNeedScreen": "Najpierw dodaj zrzut ekranu aplikacji.",
   "appSubmitOpened": "GitHub otworzył się w nowej karcie: **sprawdź zgłoszenie i kliknij Create**. Bot odpowie w ciągu kilku minut. Jeśli GitHub poprosił o zalogowanie, a potem pokazał błąd, kliknij przycisk ponownie: logowanie jest już wykonane.",
   "appSubmitUploading": "Wysyłanie aplikacji…",
+  "appSubmitUploadNext": "Formularz GitHub otworzy się w tej karcie.",
   "appSubmitUploadFailed": "Nie udało się wysłać aplikacji ({0}): spróbuj ponownie za minutę.",
   "appSubmitPopupBlocked": "Przeglądarka zablokowała kartę GitHuba: zezwól na nią i kliknij ponownie.",
   "appSubmitNotNewer": "Wersja {0} nie jest nowsza niż opublikowana wersja {1}: zwiększ ją i zbuduj aplikację ponownie.",

@@ -241,9 +241,10 @@ test('puts the whole issue in the link, whatever the size of the app', async () 
 // The form in a page reduced to what it uses, filled in and ready to send.
 async function filledForm({ published = [], upload, blocked = false }) {
   function element() {
+    const classes = new Set();
     return {
       value: '', dataset: {}, hidden: false, textContent: '', handlers: {}, style: {},
-      classList: { add() {}, toggle() {} },
+      classList: { add: value => classes.add(value), contains: value => classes.has(value), toggle() {} },
       addEventListener(name, callback) { this.handlers[name] = callback; },
       appendChild(child) { this.textContent += child.textContent; return child; },
       append() {}, setAttribute() {}, removeAttribute() {}, focus() {}
@@ -255,18 +256,34 @@ async function filledForm({ published = [], upload, blocked = false }) {
     return elements.get(id);
   };
   const page = { $, tab: null, uploads: [] };
+  const uploadCard = { querySelector: selector => $('upload' + selector) };
+  $('appSubmitUploadPage').content = { cloneNode: () => uploadCard };
+  $('upload.app-upload-logo').getAttribute = () => 'assets/uv-studio-radio.svg';
+  const baseURI = 'https://armel.github.io/uvstudio/index.html';
+  const assets = {
+    'meta[name="viewport"]': { cloneNode: () => ({ name: 'viewport' }) },
+    'link[rel="icon"]': { rel: 'icon', href: new URL('assets/uv-studio-radio.svg', baseURI).href },
+    'link[href^="css/core.css"]': { rel: 'stylesheet', href: new URL('css/core.css?v=5', baseURI).href },
+    'link[href^="css/studio.css"]': { rel: 'stylesheet', href: new URL('css/studio.css?v=42', baseURI).href }
+  };
   const window = {
     UVStudioAppCatalog: { ...catalog, paintAppScreen: null },   // no canvas here
     UVStudioFlash: { radioConnected: () => true, captureScreen: async () => ({ frame: sampleFrame() }) },
     addEventListener() {},
     open() {
       if (blocked) return null;
-      page.tab = { opener: window, closed: false, url: null, document: { body: {} },
+      const body = element();
+      body.replaceChildren = card => { body.card = card; };
+      const addedToHead = [];
+      const popup = { body, documentElement: {}, createElement: element,
+        head: { appendChild: node => addedToHead.push(node), addedToHead } };
+      page.tab = { opener: window, closed: false, url: null, document: popup,
         location: { replace: url => { page.tab.url = new URL(url); } }, close() { this.closed = true; } };
       return page.tab;
     }
   };
-  const document = { readyState: 'complete', documentElement: {}, getElementById: $, createElement: element,
+  const document = { readyState: 'complete', baseURI, documentElement: { lang: 'fr' }, body: { dataset: { theme: 'dark' } },
+    getElementById: $, createElement: element, querySelector: selector => assets[selector],
     createTextNode: textContent => ({ textContent }) };
   const fetch = async (url, options) => {
     if (url === catalog.COMMUNITY_MANIFEST_URL) return Response.json({ format: 1, apps: published });
@@ -294,6 +311,16 @@ test('uploads the app, then opens the issue already written', async () => {
   // The tab opens in the click itself: later, the browser would refuse it.
   assert.ok(page.tab);
   assert.equal(page.tab.opener, null);
+  assert.equal(page.tab.url, null);
+  const popup = page.tab.document;
+  assert.equal(popup.documentElement.lang, 'fr');
+  assert.equal(popup.body.dataset.theme, 'dark');
+  assert.ok(popup.body.classList.contains('app-upload-page'));
+  assert.deepEqual(popup.head.addedToHead.filter(node => node.rel === 'stylesheet').map(node => new URL(node.href).pathname),
+    ['/uvstudio/css/core.css', '/uvstudio/css/studio.css']);
+  assert.equal(popup.body.card.querySelector('.app-upload-status').textContent, 'appSubmitUploading');
+  assert.equal(popup.body.card.querySelector('.app-upload-name').textContent, 'Sky Watch 1.0');
+  assert.equal(popup.body.card.querySelector('.app-upload-next').textContent, 'appSubmitUploadNext');
   assert.equal(page.$('appSubmitSend').disabled, true);
   await sending;
   assert.deepEqual(page.uploads, [Buffer.from(makeApp())]);

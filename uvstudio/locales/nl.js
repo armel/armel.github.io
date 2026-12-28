@@ -726,6 +726,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appSubmitNeedScreen": "Voeg eerst een schermafbeelding van de app toe.",
   "appSubmitOpened": "GitHub is geopend in een nieuw tabblad: **controleer de inzending en klik dan op Create**. Een bot antwoordt binnen enkele minuten. Vroeg GitHub je in te loggen en toonde het daarna een fout, klik dan opnieuw op de knop: je bent nu ingelogd.",
   "appSubmitUploading": "App wordt verzonden…",
+  "appSubmitUploadNext": "Het GitHub-formulier opent in dit tabblad.",
   "appSubmitUploadFailed": "De app kon niet worden verzonden ({0}): probeer het over een minuut opnieuw.",
   "appSubmitPopupBlocked": "De browser heeft het GitHub-tabblad geblokkeerd: sta het toe en klik opnieuw.",
   "appSubmitNotNewer": "Versie {0} is niet nieuwer dan de gepubliceerde versie {1}: verhoog die en bouw de app opnieuw.",

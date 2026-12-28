@@ -253,6 +253,29 @@
     return id;
   }
 
+  function showUploadPage(tab, app, status, next) {
+    const page = tab.document;
+    const card = document.getElementById('appSubmitUploadPage').content.cloneNode(true);
+    const logo = card.querySelector('.app-upload-logo');
+    logo.src = new URL(logo.getAttribute('src'), document.baseURI).href;
+    card.querySelector('.app-upload-status').textContent = status;
+    card.querySelector('.app-upload-name').textContent = app.name + ' ' + app.version;
+    card.querySelector('.app-upload-next').textContent = next;
+    page.documentElement.lang = document.documentElement.lang;
+    page.title = 'UV Studio · ' + status;
+    page.body.classList.add('app-upload-page');
+    page.body.dataset.theme = document.body.dataset.theme;
+    page.head.appendChild(document.querySelector('meta[name="viewport"]').cloneNode(true));
+    for (const selector of ['link[rel="icon"]', 'link[href^="css/core.css"]', 'link[href^="css/studio.css"]']) {
+      const source = document.querySelector(selector);
+      const link = page.createElement('link');
+      link.rel = source.rel;
+      link.href = source.href;
+      page.head.appendChild(link);
+    }
+    page.body.replaceChildren(card);
+  }
+
   function boot() {
     const form = document.getElementById('appSubmitForm');
     if (!form || form.dataset.ready) return;
@@ -501,7 +524,6 @@
         return;
       }
       tab.opener = null;
-      tab.document.body.textContent = t('appSubmitUploading');
       // The firmware is the one UV Studio read from the radio, if any.
       const flash = window.UVStudioFlash;
       const fields = {
@@ -515,6 +537,7 @@
       state.message = ['appSubmitUploading'];
       refresh();
       try {
+        showUploadPage(tab, app, t('appSubmitUploading'), t('appSubmitUploadNext'));
         tab.location.replace(issueURL(buildIssue(fields, app, await uploadApp(appBytes), screenPayload)));
         state.message = ['appSubmitOpened'];
       } catch (error) {

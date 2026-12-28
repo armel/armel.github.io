@@ -1079,7 +1079,7 @@ test('keeps Fusion-only tools together in the sidebar', () => {
   assert.match(studioCss, /\.nav-item-fusion \.tag\s*\{[^}]*margin-right:\s*0/);
   assert.match(studioCss, /\.nav-item:disabled > svg,\s*\.nav-item:disabled \.nav-item-label\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(studioCss, /\.nav-item:disabled \.tag\s*\{[^}]*opacity:\s*1[^}]*filter:\s*none/s);
-  assert.match(html, /css\/studio\.css\?v=41/);
+  assert.match(html, /css\/studio\.css\?v=42/);
 });
 
 test('adapts tool badges to the connected firmware generation', () => {
@@ -2520,6 +2520,7 @@ test('lets a developer propose an app from the Community tab', () => {
   const submitSource = fs.readFileSync(path.join(root, 'js', 'app-submit.js'), 'utf8');
   assert.match(html, /<details class="app-local-install app-submit" id="appSubmit">/);
   assert.match(html, /<form class="app-local-install-body app-submit-body" id="appSubmitForm">/);
+  assert.match(html, /<template id="appSubmitUploadPage">/);
   ['appSubmitFile', 'appSubmitCapture', 'appSubmitAuthor', 'appSubmitCategory',
     'appSubmitDescription', 'appSubmitSource', 'appSubmitPreview', 'appSubmitSend', 'appSubmitSignIn'].forEach(id => assert.match(html, new RegExp(`id="${id}"`), id));
   // The step to follow after opening GitHub is set in bold (say() reads **...**).

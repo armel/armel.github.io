@@ -726,6 +726,7 @@ window.UVSTUDIO_LOCALES.fr = {
   "appSubmitNeedScreen": "Ajoutez d’abord une capture d’écran de l’app.",
   "appSubmitOpened": "GitHub s’est ouvert dans un nouvel onglet : **vérifiez la soumission, puis cliquez sur Create**. Un bot répond en quelques minutes. Si GitHub a demandé de vous connecter puis affiché une erreur, cliquez à nouveau sur le bouton : la connexion est faite.",
   "appSubmitUploading": "Envoi de l’app…",
+  "appSubmitUploadNext": "Le formulaire GitHub s’ouvrira dans cet onglet.",
   "appSubmitUploadFailed": "L’app n’a pas pu être envoyée ({0}) : réessayez dans une minute.",
   "appSubmitPopupBlocked": "Le navigateur a bloqué l’onglet GitHub : autorisez-le, puis cliquez à nouveau.",
   "appSubmitNotNewer": "La version {0} n’est pas plus récente que la version publiée {1} : augmentez-la, puis recompilez l’app.",
