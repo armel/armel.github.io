@@ -729,6 +729,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appSubmitNeedScreen": "请先添加应用截图。",
   "appSubmitOpened": "GitHub 已在新标签页中打开：**检查提交内容，然后点击 Create**。机器人会在几分钟内回复。如果 GitHub 要求登录后显示错误，请再次点击按钮：现在已经登录。",
   "appSubmitUploading": "正在发送应用…",
+  "appSubmitUploadNext": "GitHub 表单将在此标签页中打开。",
   "appSubmitUploadFailed": "无法发送应用（{0}）：请一分钟后重试。",
   "appSubmitPopupBlocked": "浏览器阻止了 GitHub 标签页：请允许后再次点击。",
   "appSubmitNotNewer": "版本 {0} 不比已发布的版本 {1} 新：请提高版本号并重新构建应用。",
