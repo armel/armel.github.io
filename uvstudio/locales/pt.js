@@ -731,6 +731,7 @@ window.UVSTUDIO_LOCALES.pt = {
   "appSubmitUploading": "A enviar a app…",
   "appSubmitUploadNext": "O formulário do GitHub abrirá neste separador.",
   "appSubmitUploadFailed": "Não foi possível enviar a app ({0}): tente novamente dentro de um minuto.",
+  "appSubmitStorageFull": "O armazenamento temporário da Community está cheio. Tente novamente mais tarde.",
   "appSubmitPopupBlocked": "O navegador bloqueou o separador do GitHub: autorize-o e clique novamente.",
   "appSubmitNotNewer": "A versão {0} não é mais recente do que a versão publicada {1}: aumente-a e volte a compilar a app.",
   "appManagerForFirmware": "para Fusion v{0}",

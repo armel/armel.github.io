@@ -731,6 +731,7 @@ window.UVSTUDIO_LOCALES.en = {
   "appSubmitUploading": "Sending the app…",
   "appSubmitUploadNext": "The GitHub form will open in this tab.",
   "appSubmitUploadFailed": "The app could not be sent ({0}): try again in a minute.",
+  "appSubmitStorageFull": "Community’s temporary storage is full. Try again later.",
   "appSubmitPopupBlocked": "The browser blocked the GitHub tab: allow it, then click again.",
   "appSubmitNotNewer": "Version {0} is not newer than the published version {1}: raise it, then rebuild the app.",
   "appManagerForFirmware": "for Fusion v{0}",

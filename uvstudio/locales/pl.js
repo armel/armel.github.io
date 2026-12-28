@@ -731,6 +731,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "appSubmitUploading": "Wysyłanie aplikacji…",
   "appSubmitUploadNext": "Formularz GitHub otworzy się w tej karcie.",
   "appSubmitUploadFailed": "Nie udało się wysłać aplikacji ({0}): spróbuj ponownie za minutę.",
+  "appSubmitStorageFull": "Tymczasowe miejsce na pliki Community jest pełne. Spróbuj ponownie później.",
   "appSubmitPopupBlocked": "Przeglądarka zablokowała kartę GitHuba: zezwól na nią i kliknij ponownie.",
   "appSubmitNotNewer": "Wersja {0} nie jest nowsza niż opublikowana wersja {1}: zwiększ ją i zbuduj aplikację ponownie.",
   "appManagerForFirmware": "dla Fusion v{0}",

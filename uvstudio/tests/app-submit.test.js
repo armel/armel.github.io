@@ -346,6 +346,14 @@ test('says why an app was not sent, and lets the author try again', async () => 
   assert.equal(page.uploads.length, 0);
 });
 
+test('reports when the shared temporary storage is full', async () => {
+  const page = await filledForm({ upload: () => Response.json({ error: 'storage_full' }, { status: 507 }) });
+  await page.send();
+  assert.equal(page.tab.closed, true);
+  assert.equal(page.$('appSubmitStatus').textContent, 'appSubmitStorageFull');
+  assert.equal(page.$('appSubmitSend').disabled, false);
+});
+
 test('refuses a version that is not newer than the published one', async () => {
   const status = async version => {
     const page = await filledForm({ published: [{ id: 'skywatch', version }] });

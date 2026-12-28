@@ -731,6 +731,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appSubmitUploading": "正在发送应用…",
   "appSubmitUploadNext": "GitHub 表单将在此标签页中打开。",
   "appSubmitUploadFailed": "无法发送应用（{0}）：请一分钟后重试。",
+  "appSubmitStorageFull": "Community 的临时存储空间已满。请稍后重试。",
   "appSubmitPopupBlocked": "浏览器阻止了 GitHub 标签页：请允许后再次点击。",
   "appSubmitNotNewer": "版本 {0} 不比已发布的版本 {1} 新：请提高版本号并重新构建应用。",
   "appManagerForFirmware": "适用于 Fusion v{0}",

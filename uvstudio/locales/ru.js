@@ -731,6 +731,7 @@ window.UVSTUDIO_LOCALES.ru = {
   "appSubmitUploading": "Отправка приложения…",
   "appSubmitUploadNext": "Форма GitHub откроется в этой вкладке.",
   "appSubmitUploadFailed": "Не удалось отправить приложение ({0}): повторите попытку через минуту.",
+  "appSubmitStorageFull": "Временное хранилище Community заполнено. Повторите попытку позже.",
   "appSubmitPopupBlocked": "Браузер заблокировал вкладку GitHub: разрешите её и нажмите ещё раз.",
   "appSubmitNotNewer": "Версия {0} не новее опубликованной версии {1}: увеличьте её и пересоберите приложение.",
   "appManagerForFirmware": "для Fusion v{0}",
