@@ -28,13 +28,16 @@
   const K1_SOURCE = Object.freeze({ repo: REPO, branch: BRANCH });
   const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: BRANCH });
 
-  // The repository of the TK11, once it can be read. Until then, the apps of the
-  // K1, which the TK11 runs as they are, but these ones: they use the registers
-  // of the K1's chip or a function its firmware does not have, or decode the
-  // received audio, which does not reach its microcontroller. Flash Map is one of
-  // them: the TK11 has its own, for its own flash, and refuses the K1's. ATIS RX,
-  // DSC RX and POCSAG RX do work: its firmware feeds them from the data modem of
-  // the radio chip.
+  // The TK11 reads its own repository, as the other radios do. standIn is only
+  // for the time when that one cannot be read or has no archive/apps yet: to be
+  // removed, with assets/apps/tk11, once its apps are published. The apps of the
+  // K1 then stand in, which the TK11 runs as they are, but those of without: they
+  // use the registers of the K1's chip or a function its firmware does not have,
+  // or decode the received audio, which does not reach its microcontroller. Flash
+  // Map is one of them: the TK11 has its own, for its own flash, and refuses the
+  // K1's. ATIS RX, DSC RX and POCSAG RX do work: its firmware feeds them from the
+  // data modem of the radio chip. builds: made for the TK11, in the place of the
+  // K1's.
   const TK11_SOURCE = Object.freeze({
     repo: 'armel/uv-tk11-firmware-custom', branch: BRANCH,
     manuals: REPO,
@@ -45,7 +48,10 @@
         'cwqsoauto', 'aircopy', 'flashmap', 'kisstnc', 'pmr446', 'sstv', 'systeminfo',
         'acarsrx', 'afscope', 'afspectro', 'aisrx', 'sigfinder',
         'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41'
-      ]))
+      ])),
+      builds: Object.freeze([
+        { type: 'file', name: 'ACARSRX.app', size: 3826, download_url: 'assets/apps/tk11/ACARSRX.app' }
+      ])
     })
   });
 
@@ -56,7 +62,8 @@
 
   // The apps of a listing that the radio of this catalog can use.
   function appsFor(source, apps) {
-    return source.without ? apps.filter(app => !source.without.has(app.id)) : apps;
+    const usable = source.without ? apps.filter(app => !source.without.has(app.id)) : apps;
+    return source.builds ? [...usable, ...listApps(source.builds)].sort(byLabel) : usable;
   }
 
   // The app versions of a radio, and the repository that gave them: its own, or
@@ -734,6 +741,10 @@
       .replace(/([a-z])([A-Z])/g, '$1 $2');
   }
 
+  function byLabel(a, b) {
+    return a.label.localeCompare(b.label, undefined, { numeric: true });
+  }
+
   function listApps(items) {
     return (Array.isArray(items) ? items : [])
       .filter(item => item && item.type === 'file' && /\.app$/i.test(item.name) && item.download_url)
@@ -744,7 +755,7 @@
         url: item.download_url,
         ...appDetails(item.name)
       }))
-      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      .sort(byLabel);
   }
 
   function formatByteSize(size) {

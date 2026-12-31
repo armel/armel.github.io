@@ -708,8 +708,26 @@ test('the TK11 reads its own apps, or those of the UV-K1 that work on it', async
   const names = ['APRS', 'ATISRX', 'BroadcastFM', 'DSCRX', 'POCSAGRX', 'RFLog', 'Tetris', 'ACARSRX', 'AFScope', 'CWKeyer', 'FlashMap', 'SondeRS41', 'SSTV'];
   const apps = catalog.listApps(names.map(name => ({ type: 'file', name: `${name}.app`, download_url: 'https://x' })));
   assert.deepEqual(catalog.appsFor(source, apps).map(app => app.name).sort(),
-    ['APRS.app', 'ATISRX.app', 'BroadcastFM.app', 'DSCRX.app', 'POCSAGRX.app', 'RFLog.app', 'Tetris.app']);
+    ['ACARSRX.app', 'APRS.app', 'ATISRX.app', 'BroadcastFM.app', 'DSCRX.app', 'POCSAGRX.app', 'RFLog.app', 'Tetris.app']);
   assert.equal(catalog.appsFor(catalog.catalogSourceFor('k1k5v3'), apps).length, names.length);
+});
+
+test('ACARS RX is the build of the TK11, for the TK11 only', () => {
+  const catalog = require('../js/app-catalog.js');
+  const own = catalog.catalogSourceFor('tk11');
+  const k1 = catalog.listApps([{ type: 'file', name: 'ACARSRX.app', size: 4116, download_url: 'https://k1/ACARSRX.app' }]);
+  for (const profile of ['k1k5v3', 'k10pro']) {
+    assert.deepEqual(catalog.appsFor(catalog.catalogSourceFor(profile), k1), k1);
+  }
+  assert.deepEqual(catalog.appsFor(own, k1), k1);          // its own repository needs no help
+
+  const [app, ...others] = catalog.appsFor(own.standIn, k1);
+  assert.deepEqual(others, []);
+  assert.equal(app.id, 'acarsrx');
+  const file = fs.readFileSync(path.join(__dirname, '..', app.url));
+  assert.equal(file.length, app.size);
+  assert.equal(catalog.parseAppHeader(file).name, 'ACARS RX');
+  assert.ok(file.readUInt32LE(56) & 0x80000000, 'APP_CAP_TK11: another radio refuses it');
 });
 
 test('the RF log of the TK11 can be read and exported', () => {
