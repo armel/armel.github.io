@@ -136,15 +136,17 @@ const FACTORY_TARGETS = Object.freeze({
   }),
   // TK11: the channels, the settings and the calibration of the original
   // firmware are still in the radio, since Fusion only reads them. The image only
-  // holds what Fusion erased. The official program depends on the bootloader:
-  // the user gives the file.
+  // holds what Fusion erased. The official program, made for a 5.x bootloader, is
+  // decrypted for a 6.x one while it is installed.
   tk11: Object.freeze({
     label: 'TK11',
     profileId: 'tk11',
-    officialFile: true,
     flashUrl: 'assets/factory/TK11_External_Flash_Factory_Reconstructed.bin',
     flashSize: 0x200000,
     flashSha256: '7229d4dd65d2fef1aefba9cc788248295d6e1f2b427dcdea5f359a66c52abd6c',
+    firmwareUrl: 'assets/factory/quansheng.tk11.stock.firmware.v5.00.19.bin',
+    firmwareSize: 358472,
+    firmwareSha256: '953081ee3167d108a647208c8b7132c4c011d3d61dbf5323e6ada173a8ba8d63',
     confirmKey: 'factoryResetTk11Confirm',
     dfuKey: 'factoryResetTk11Dfu'
   })
@@ -2304,7 +2306,7 @@ async function flashFirmwareTK11(fw, options, radioProfile) {
     // Nothing is sent before the file is known to suit this radio.
     let program;
     try {
-      program = tk11Firmware.forBootloader(fw, parseInt(info.version, 10));
+      program = tk11Firmware.forBootloader(fw, parseInt(info.version, 10), { factory: options.factory });
     } catch (error) {
       throw new Error(tk11Message(error));
     }
@@ -3432,8 +3434,8 @@ async function runFactoryReset(targetKey) {
     await showFactoryResetModal('unsupported', target);
     return;
   }
-  if (target.officialFile) {
-    await runOfficialFileReset(target);
+  if (target.profileId === 'tk11') {
+    await runTk11Reset(target);
     return;
   }
   const operation = beginToolsOperation('factory-reset', true);
@@ -3487,20 +3489,9 @@ async function runFactoryReset(targetKey) {
   }
 }
 
-// The file is chosen from the click that confirms the first dialog, and only a
-// file that suits the radio goes further. null when the user gives up.
-function chooseOfficialFile() {
-  return new Promise(resolve => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.bin';
-    input.addEventListener('change', () => resolve(input.files[0] || null));
-    input.addEventListener('cancel', () => resolve(null));
-    input.click();
-  });
-}
-
-async function runOfficialFileReset(target) {
+// TK11: what Fusion stored goes, then the original program comes back. Nothing is
+// asked for: flashFirmware gives the program the form the bootloader needs.
+async function runTk11Reset(target) {
   const operation = beginToolsOperation('factory-reset', true);
   if (!operation) return;
   try {
@@ -3517,21 +3508,18 @@ async function runOfficialFileReset(target) {
       console.warn('Factory restore without the external flash:', e);
     }
     if (!(await showFactoryResetModal('confirm', target))) return;
-    const file = await chooseOfficialFile();
-    if (!file) return;
-    const firmware = new Uint8Array(await file.arrayBuffer());
-    try {
-      if (!tk11Firmware.read(firmware).official) throw new Error(t('tk11NotOfficial'));
-    } catch (error) {
-      throw new Error(tk11Message(error));
-    }
+
+    progressContainer.style.display = 'block';
+    updateProgress(0);
+    log(t('factoryResetDownloading', target.label), 'info');
+    // Both are there and checked before anything is erased.
+    const [factoryFlash, firmware] = await Promise.all([
+      fetchVerifiedBinary(target.flashUrl, target.flashSize, target.flashSha256),
+      fetchVerifiedBinary(target.firmwareUrl, target.firmwareSize, target.firmwareSha256)
+    ]);
+    log(t('factoryResetAssetsReady'), 'success');
 
     if (fusion) {
-      progressContainer.style.display = 'block';
-      updateProgress(0);
-      log(t('factoryResetDownloading', target.label), 'info');
-      const factoryFlash = await fetchVerifiedBinary(target.flashUrl, target.flashSize, target.flashSha256);
-      log(t('factoryResetAssetsReady'), 'success');
       const dev = await requestDeviceInfo();
       log(t('factoryResetRestoringExternal', target.label), 'info');
       await restoreTk11Flash(factoryFlash, dev);
@@ -3545,7 +3533,7 @@ async function runOfficialFileReset(target) {
     updateProgress(0);
     log(t('factoryResetWaitingDfu', target.label), 'info');
     await connect({ reuse: false, remember: false });
-    await flashFirmware(firmware, { count: false });
+    await flashFirmware(firmware, { count: false, factory: true });
     log(t('factoryResetComplete', target.label), 'success');
   } catch (e) {
     log(t('factoryResetError', e?.message ?? String(e)), 'error');

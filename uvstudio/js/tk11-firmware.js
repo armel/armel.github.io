@@ -338,13 +338,14 @@
     }
 
     // The file in the form this bootloader needs, in whole blocks. An official
-    // program is never converted: it is made for one version of the radio.
-    function forBootloader(bytes, major) {
+    // file that the user gives is never converted: it is made for one version of
+    // the radio. Only the one of the factory restore is (factory), which is known.
+    function forBootloader(bytes, major, { factory = false } = {}) {
         const wanted = WANTED[major];
         if (!wanted) throw tk11Error("TK11_BOOTLOADER", major);
         const program = read(bytes);
         const converted = program.kind !== wanted;
-        if (converted && program.official) throw tk11Error("TK11_OFFICIAL_MISMATCH", major);
+        if (converted && program.official && !factory) throw tk11Error("TK11_OFFICIAL_MISMATCH", major);
         let data = program.data;
         if (converted) data = wanted === "plain" ? decrypt(data) : encrypt(padded(data));
         return { data: padded(data), form: wanted, converted, official: program.official };

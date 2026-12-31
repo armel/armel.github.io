@@ -381,7 +381,8 @@ test('tells the radio of each factory firmware UV Studio restores', () => {
   for (const [file, id] of [
     ['quansheng.k1.stock.firmware.v7.03.01.bin', 'k1k5v3'],
     ['quansheng.k5v3.stock.firmware.v7.00.11.bin', 'k1k5v3'],
-    ['quansheng.uv-k10pro.stock.application.bin', 'k10pro']
+    ['quansheng.uv-k10pro.stock.application.bin', 'k10pro'],
+    ['quansheng.tk11.stock.firmware.v5.00.19.bin', 'tk11']
   ]) {
     const profile = protocol.firmwareProfileFor(fs.readFileSync(path.join(factory, file)));
     assert.equal(profile && profile.id, id, file);

@@ -54,6 +54,12 @@ ASSETS = (
         0x200000,
         "7229d4dd65d2fef1aefba9cc788248295d6e1f2b427dcdea5f359a66c52abd6c",
     ),
+    (
+        "assets/factory/quansheng.tk11.stock.firmware.v5.00.19.bin",
+        "quansheng.tk11.stock.firmware.v5.00.19.bin",
+        358472,
+        "953081ee3167d108a647208c8b7132c4c011d3d61dbf5323e6ada173a8ba8d63",
+    ),
 )
 
 

@@ -148,7 +148,7 @@ test('recognises the radio and the files of the TK11, and none of the other radi
   }
   const factory = path.join(root, 'assets/factory');
   for (const name of fs.readdirSync(factory).filter(file => file.endsWith('.bin'))) {
-    assert.equal(firmware.isProgram(new Uint8Array(fs.readFileSync(path.join(factory, name)))), false, name);
+    assert.equal(firmware.isProgram(new Uint8Array(fs.readFileSync(path.join(factory, name)))), name.startsWith('quansheng.tk11.'), name);
   }
 });
 
@@ -258,7 +258,7 @@ function sourceBetween(from, to) {
 }
 
 // The real flash code, with a port that is the bootloader above.
-async function flash(boot, file) {
+async function flash(boot, file, options = {}) {
   const events = [];
   const context = {
     bootloaderProtocol: protocol, radioProfileRegistry: profiles, tk11Firmware: firmware,
@@ -293,7 +293,7 @@ async function flash(boot, file) {
     .replaceAll('5000', '500');
   vm.runInNewContext(`${source}\nthis.run = flashFirmware;`, context);
   let error = null;
-  try { await context.run(file, { count: false }); } catch (e) { error = e.message; }
+  try { await context.run(file, { count: false, ...options }); } catch (e) { error = e.message; }
   assert.equal(context.serialLogQuiet, false);
   return { error, events };
 }
@@ -588,13 +588,83 @@ test('the factory image of the TK11 only holds the original picture', () => {
   assert.deepEqual(filled, [0x156000]);
   assert.equal(hex(FACTORY_FLASH.subarray(0x156000, 0x156008)), '5a5abc9a00040000');
   assert.ok(FACTORY_FLASH.subarray(0x156408, 0x157000).every(value => value === 0xff));
-  const target = flashSource.slice(flashSource.indexOf("    label: 'TK11'"), flashSource.indexOf("dfuKey: 'factoryResetTk11Dfu'"));
-  assert.match(target, new RegExp(require('node:crypto').createHash('sha256').update(FACTORY_FLASH).digest('hex')));
-  // Read and checked before anything is erased; the original program comes last.
-  const reset = sourceBetween('async function runOfficialFileReset', '\nfactoryResetButtons.forEach');
-  const order = ["showFactoryResetModal('confirm'", 'chooseOfficialFile()', 'fetchVerifiedBinary(target.flashUrl',
-    'await restoreTk11Flash(', "showFactoryResetModal('dfu'", 'flashFirmware('].map(step => reset.indexOf(step));
-  assert.ok(order.every((position, index) => position > (order[index - 1] ?? 0)), String(order));
+});
+
+const FACTORY_PROGRAM = new Uint8Array(fs.readFileSync(path.join(root, 'assets/factory/quansheng.tk11.stock.firmware.v5.00.19.bin')));
+
+const FACTORY_TARGET = vm.runInNewContext(
+  `${sourceBetween('const FACTORY_TARGETS', '\nfunction externalFlashStorageForDevice')} FACTORY_TARGETS.tk11;`);
+
+test('comes with the official firmware of the TK11, in the form each bootloader needs', () => {
+  for (const [data, size, sum] of [[FACTORY_FLASH, FACTORY_TARGET.flashSize, FACTORY_TARGET.flashSha256],
+    [FACTORY_PROGRAM, FACTORY_TARGET.firmwareSize, FACTORY_TARGET.firmwareSha256]]) {
+    assert.equal(data.length, size);
+    assert.equal(sha(data), sum);
+  }
+  const forBoot = (major, options) => firmware.forBootloader(FACTORY_PROGRAM, major, options);
+  const encrypted = forBoot(5, { factory: true });
+  assert.deepEqual([encrypted.official, encrypted.form, encrypted.converted], [true, 'encrypted', false]);
+  assert.deepEqual(forBoot(5).data, encrypted.data);
+  const plain = forBoot(6, { factory: true });
+  assert.deepEqual([plain.official, plain.form, plain.converted], [true, 'plain', true]);
+  // The same program as the one code_key.py decrypts, then whole blocks.
+  assert.equal(sha(plain.data.subarray(0, 358416)), '17a96e823fc24f50b3638c4ff48b0b4fb5c88a42549d73b17cf622b6de45c0c6');
+  assert.ok(plain.data.length % 256 === 0 && plain.data.subarray(358416).every(value => value === 0xff));
+  // A file that the user gives is still refused by the other bootloader.
+  assert.throws(() => forBoot(6), { code: 'TK11_OFFICIAL_MISMATCH' });
+  assert.throws(() => forBoot(7, { factory: true }), { code: 'TK11_BOOTLOADER' });
+});
+
+test('writes the bundled official firmware through a 5.x and a 6.x bootloader', async () => {
+  for (const [boot, major] of [[v5(), 5], [v6(), 6]]) {
+    assert.equal((await flash(boot, FACTORY_PROGRAM, { factory: true })).error, null);
+    assert.equal(sha(boot.image), sha(firmware.forBootloader(FACTORY_PROGRAM, major, { factory: true }).data));
+    assert.equal(boot.restarted, true);
+  }
+});
+
+// The factory restore of a radio that runs Fusion or not.
+async function factoryReset({ fusion = true, agrees = true, damaged = false } = {}) {
+  const steps = [];
+  const context = {
+    console: { warn() {} }, sleep: async () => {}, port: null, readBuffer: [],
+    progressContainer: { style: {} }, updateProgress() {}, endToolsOperation: () => steps.push('end'),
+    beginToolsOperation: () => ({}), connect: async () => { context.port = {}; }, disconnect: async () => { context.port = null; },
+    t: (key, ...values) => [key, ...values].join('|'),
+    log: (text, type) => { if (type === 'error') steps.push(text); },
+    requestDeviceInfo: async () => {
+      if (!fusion) throw new Error('timeout');
+      return { runtimeProfile: tk11, timestamp: 1234 };
+    },
+    showFactoryResetModal: async step => { steps.push(step); return agrees; },
+    fetchVerifiedBinary: async url => {
+      if (damaged) throw new Error('damaged');
+      steps.push(path.basename(url).slice(0, 14));
+      return url.includes('stock.firmware') ? FACTORY_PROGRAM : FACTORY_FLASH;
+    },
+    restoreTk11Flash: async image => { assert.equal(image, FACTORY_FLASH); steps.push('erase and restore'); },
+    flashFirmware: async (data, options) => {
+      assert.equal(data, FACTORY_PROGRAM);
+      assert.deepEqual({ ...options }, { count: false, factory: true });
+      steps.push('flash');
+    }
+  };
+  await vm.runInNewContext(`${sourceBetween('async function runTk11Reset', '\nfactoryResetButtons.forEach')}
+    runTk11Reset(target);`, Object.assign(context, { target: FACTORY_TARGET }));
+  assert.equal(steps.pop(), 'end');
+  return steps;
+}
+
+test('the factory restore of a TK11 never asks for a file', async () => {
+  const images = ['TK11_External_', 'quansheng.tk11'];
+  // Everything is read and checked before the erase, the program comes last.
+  assert.deepEqual(await factoryReset(), ['confirm', ...images, 'erase and restore', 'dfu', 'flash']);
+  assert.deepEqual(await factoryReset({ fusion: false }), ['confirm', ...images, 'dfu', 'flash']);
+  assert.deepEqual(await factoryReset({ agrees: false }), ['confirm']);
+  assert.deepEqual(await factoryReset({ damaged: true }), ['confirm', 'factoryResetError|damaged']);
+  const workflow = sourceBetween('// ========== GUIDED FACTORY SOFTWARE RESTORE', '\nfactoryResetButtons.forEach');
+  assert.doesNotMatch(workflow, /createElement|arrayBuffer|\.files/);
+  assert.match(sourceBetween('async function flashFirmwareTK11', '\n}\n'), /forBootloader\(fw, parseInt\(info\.version, 10\), \{ factory: options\.factory \}\)/);
 });
 
 // The slots, the configs and the apps are at places that depend on the firmware.
@@ -738,6 +808,6 @@ test('nothing rewrites the flash of a TK11 but what its firmware accepts', () =>
   assert.equal(tk11.features.externalFlashRestore, false);
   const restore = sourceBetween('// ========== RESTORE EXTERNAL FLASH', '// ========== RESTORE CALIBRATION');
   assert.ok(restore.indexOf("activeRadioSupports('externalFlashRestore')") < restore.indexOf('eraseExternalFlashSector'));
-  const reset = sourceBetween('async function runOfficialFileReset', '\nfactoryResetButtons.forEach');
+  const reset = sourceBetween('async function runTk11Reset', '\nfactoryResetButtons.forEach');
   assert.doesNotMatch(reset, /eraseExternalFlashSector|writeExternalFlashChunk/);
 });

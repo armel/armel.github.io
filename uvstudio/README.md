@@ -87,8 +87,10 @@ operations and use DFU mode only when flashing firmware.
 - **Factory restore.** As on the other radios, the external flash comes first, then
   the original program. What Fusion stored is erased, but not its calibration nor
   the RF and APRS logs, and the original start-up picture is put back from the
-  image in `assets/factory/`: Fusion has to run for that. The official file is yours to provide, since it
-  depends on the bootloader: none comes with UV Studio.
+  image in `assets/factory/`: Fusion has to run for that. The original program is the
+  official 5.00.19, which comes with UV Studio: there is no file to choose. It goes as
+  it is to a radio with a 5.x bootloader, and decrypted to one with a 6.x bootloader.
+  Both start on a real radio.
 - **Not available.** The external flash can be backed up but not restored: the
   firmware of the TK11 does not offer it.
 

@@ -806,7 +806,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=97/);
-  assert.match(html, /js\/flash\.js\?v=161/);
+  assert.match(html, /js\/flash\.js\?v=162/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -1586,7 +1586,8 @@ test('provides an equivalent on-demand file protocol fallback', () => {
     ['assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin', 'quansheng.k5v3.stock.firmware.v7.00.11.bin'],
     ['assets/factory/K10Pro_External_Flash_Factory_Reconstructed.bin', 'K10Pro_External_Flash_Factory_Reconstructed.bin'],
     ['assets/factory/quansheng.uv-k10pro.stock.application.bin', 'quansheng.uv-k10pro.stock.application.bin'],
-    ['assets/factory/TK11_External_Flash_Factory_Reconstructed.bin', 'TK11_External_Flash_Factory_Reconstructed.bin']
+    ['assets/factory/TK11_External_Flash_Factory_Reconstructed.bin', 'TK11_External_Flash_Factory_Reconstructed.bin'],
+    ['assets/factory/quansheng.tk11.stock.firmware.v5.00.19.bin', 'quansheng.tk11.stock.firmware.v5.00.19.bin']
   ]) {
     const expected = fs.readFileSync(path.join(root, 'assets', 'factory', filename));
     const decoded = Buffer.from(context.window.UVStudioFactoryAssets[url], 'base64');

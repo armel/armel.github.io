@@ -31,8 +31,11 @@ not depend on another repository while a radio is being restored.
   the two radios examined. Everything else is erased bytes. The bootloader, the
   program, the channels, the settings and the calibration (`0x000000-0x0AFFFF`),
   the sound (`0x0C5000-0x0C8FFF`) and the signature of the radio (`0x1FF000`) are
-  left out: Fusion never changes them, and UV Studio never writes them. The stock
-  firmware is not bundled, since it depends on the bootloader: the user provides it.
+  left out: Fusion never changes them, and UV Studio never writes them.
+- `quansheng.tk11.stock.firmware.v5.00.19.bin` is the official TK11 firmware 5.00.19,
+  English version, as Quansheng distributes it (encrypted file). It is made for the
+  radios with a 5.x bootloader. For a 6.x one, which needs a plain program, UV Studio
+  decrypts it while it installs it.
 
 Expected SHA-256 checksums:
 
@@ -52,6 +55,8 @@ Expected SHA-256 checksums:
   `73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168`
 - `TK11_External_Flash_Factory_Reconstructed.bin`:
   `7229d4dd65d2fef1aefba9cc788248295d6e1f2b427dcdea5f359a66c52abd6c`
+- `quansheng.tk11.stock.firmware.v5.00.19.bin`:
+  `953081ee3167d108a647208c8b7132c4c011d3d61dbf5323e6ada173a8ba8d63`
 
 UV Studio verifies the selected files by size and SHA-256 before connecting to the
 radio. It skips every device-specific calibration sector declared by the radio
@@ -59,7 +64,7 @@ profile, and the compatible firmware independently rejects erase/write requests
 targeting those sectors.
 
 When UV Studio is opened directly with `file://`, browsers do not allow
-`fetch()` to read the binary files. `factory-assets.js` contains the same seven
+`fetch()` to read the binary files. `factory-assets.js` contains the same eight
 verified files as Base64 and is loaded on demand only in that mode. Regenerate
 it after changing any binary with:
 
