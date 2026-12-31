@@ -1,7 +1,7 @@
 # UV Studio
 
 UV Studio is a unified browser-based workspace for compatible Quansheng UV-K1,
-UV-K5 V3 and UV-K10 Pro radios. It combines the live display and remote control features of
+UV-K5 V3, UV-K10 Pro and TK11 radios. It combines the live display and remote control features of
 K5Viewer with the firmware and maintenance tools of UVTools2 in one interface.
 Communication with the radio is performed directly through the Web Serial API.
 No installation, server, dependency, or build step is required.
@@ -15,7 +15,8 @@ No installation, server, dependency, or build step is required.
 - RF activity log with live entries, session markers, and analytics
 - Firmware flashing from a local binary file or a URL
 - Back up and restore model-specific calibration data (legacy 512-byte EEPROM
-  format on UV-K1/K5 V3, full RFPARA container on UV-K10 Pro)
+  format on UV-K1/K5 V3, full RFPARA container on UV-K10 Pro, both the settings
+  of Fusion and the data of the original firmware on TK11)
 - Upload and download custom 128 × 64 boot logos
 - Export the latest RF Log activities as CSV
 - Light and dark themes
@@ -25,7 +26,7 @@ No installation, server, dependency, or build step is required.
 
 ## Requirements
 
-- A compatible Quansheng UV-K1, UV-K5 V3 or UV-K10 Pro radio
+- A compatible Quansheng UV-K1, UV-K5 V3, UV-K10 Pro or TK11 radio
 - A data-capable USB serial cable
 - A desktop browser with Web Serial support, such as Chrome, Brave, Edge, Opera, or Firefox 151+
 
@@ -57,6 +58,33 @@ Follow the instructions
 shown for the selected operation. Keep the radio in normal mode for maintenance
 operations and use DFU mode only when flashing firmware.
 
+### TK11
+
+- **Flash.** The bootloader of the TK11 is a 5.x or a 6.x, and each needs its own
+  form of the program. UV Studio reads which one answers and converts a F4HWN
+  file when needed. An official Quansheng file cannot be converted: choose the
+  one made for the bootloader of the radio.
+- **Calibration.** The backup also holds the data of the original firmware, for
+  safekeeping. A restore writes the 512 bytes Fusion uses, and never the rest.
+- **Slots.** The TK11 has two besides slot M, of 188 KB each. The original
+  firmware keeps its start-up picture in the place of slot 2. This picture, or
+  whatever another firmware left in the way, is erased without a question, and the
+  radio is restarted when Fusion needs it to make slot M or to bring its settings to
+  their place.
+- **Flash layout.** Fusion says how it shares the flash. UV Studio refuses a file
+  or a radio with another layout than its own: it would write in the wrong place.
+  Apps installed with an earlier layout cannot run any more: the next time an app
+  is installed or removed, they go, with the pages that no app lists.
+- **Apps.** The catalog lists the apps of the UV-K1 that work on the TK11. The
+  other ones use the chip of the UV-K1, or need the received audio.
+- **Factory restore.** As on the other radios, the external flash comes first, then
+  the original program. What Fusion stored is erased, but not its calibration, and
+  the original start-up picture is put back from the image in `assets/factory/`:
+  Fusion has to run for that. The official file is yours to provide, since it
+  depends on the bootloader: none comes with UV Studio.
+- **Not available.** The external flash can be backed up but not restored, and
+  there is no RF Log: the firmware of the TK11 offers neither.
+
 ## Run locally
 
 UV Studio is a static HTML, CSS, and JavaScript application. Open index.html
@@ -75,6 +103,7 @@ directly in a compatible browser. A local web server is not required.
 - js/studio-serial.js — exclusive serial-port ownership, operation locking, and connection state
 - js/k5viewer.js — serial display protocol, keypad, RF Log, and analytics
 - js/flash.js — firmware, calibration, and boot logo operations
+- js/tk11-firmware.js — the forms of a TK11 program, and the session with its bootloader
 - js/calibration-package.js — model-bound calibration backup container and CRC validation
 - js/rf-log.js — RF Log packet parsing and CSV generation
 - js/studio-i18n.js — shared translation engine and language preference

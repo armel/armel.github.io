@@ -162,6 +162,6 @@ test('the flash picker offers one model tab per radio, each with its own source'
   const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
   const group = html.match(/id="firmwareCatalogModels"[\s\S]*?<\/div>/)[0];
   const ids = [...group.matchAll(/data-profile="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(ids, ['k1k5v3', 'k10pro']);
+  assert.deepEqual(ids, ['k1k5v3', 'k10pro', 'tk11']);
   assert.deepEqual(ids.map(id => catalog.sourceFor(id).profileId), ids);
 });

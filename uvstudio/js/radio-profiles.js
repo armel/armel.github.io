@@ -89,6 +89,35 @@
         })
     ]);
 
+    // Quansheng TK11 (MVSilicon AP8048). One 2 MiB flash memory holds
+    // everything: the bootloader, the program, the data of the original
+    // firmware, which Fusion only reads, then what Fusion adds from 0x0B0000
+    // up (App/driver/flash_layout.h). 129 pages for the apps from 0x17A000: the
+    // header of an app goes in one of the first 96, as on the UV-K1. survey:
+    // Fusion may keep settings in free pages of this area, so the radio is
+    // asked what each page holds before an app goes there.
+    const tk11AppPool = Object.freeze({
+        pages: 129,
+        slots: 96,
+        sectorSize: 0x001000,
+        mapOffset: 0x064,
+        mapMax: 64,
+        hdrVersion: 2,
+        apiLevel: 5,
+        survey: true
+    });
+    const tk11AppSlotRegions = Object.freeze([
+        Object.freeze({
+            kind: "standard",
+            first: 0,
+            count: 96,
+            base: 0x17a000,
+            slotSize: 0x001000,
+            codeMax: 0x040000,
+            direction: 1
+        })
+    ]);
+
     const k10Storage = Object.freeze({
         externalFlashSize: 0x400000,
         externalFlashDownloadName: "uv-k10pro-external-flash.bin",
@@ -245,6 +274,95 @@
                 externalFlash: true,
                 factoryRestore: true
             })
+        }),
+        tk11: Object.freeze({
+            id: "tk11",
+            label: "TK11",
+            runtimeModelId: 3,
+            // What Fusion reports after the model. The number of the backup
+            // format below is another one: that file holds more.
+            runtimeCalibrationFormat: 0,
+            bootloader: Object.freeze({
+                crc: "ccitt",
+                appBase: 0x8000,
+                flashEnd: 0x80000,
+                blockSize: 0x100,
+                minVersion: null,
+                // Any version is recognised, so that a radio with an unknown
+                // one is refused by its name: tk11-firmware.js knows 5.x and 6.x.
+                versionMajorMin: 1,
+                versionMajorMax: null,
+                validateFirmware: false,
+                commands: Object.freeze({
+                    beacon: 0x01f8,
+                    connect: 0x0210,
+                    connected: 0x0212,
+                    write: 0x01f9,
+                    writeAck: 0x01fa,
+                    restart: 0x05dd
+                })
+            }),
+            storage: Object.freeze({
+                externalFlashSize: 0x200000,
+                externalFlashDownloadName: "tk11-flash.bin",
+                // One reply of Fusion holds twice as much as on the other radios.
+                externalFlashChunk: 0x100,
+                // The number of the flash layout below, as the radio gives it.
+                layoutVersion: 2,
+                // Slot M, then slots 1 and 2.
+                firmwareSlotCount: 3,
+                // A multiboot slot, less the header sector.
+                firmwareImageMax: 0x02f000,
+                appRegionBase: 0x17a000,
+                appActiveSlotCount: 96,
+                appSlotRegions: tk11AppSlotRegions,
+                appPool: tk11AppPool,
+                // The bootloader, the running program and the data of the
+                // original firmware, the calibration made in the factory included.
+                protectedRanges: Object.freeze([
+                    Object.freeze({ start: 0x000000, end: 0x0b0000 })
+                ])
+            }),
+            logo: Object.freeze({
+                transport: "eeprom",
+                formatId: 1,
+                logicalOffset: 0x00c000,
+                physicalBase: 0x0b2000,
+                headerSize: 0x08,
+                bitmapSize: 0x0400,
+                chunkSize: 0x10,
+                width: 128,
+                height: 64,
+                downloadName: "tk11-logo.png"
+            }),
+            // The 512 bytes Fusion works with, then a copy of what the factory
+            // wrote. Only the first part can be written back: Fusion never
+            // writes over the data of the original firmware.
+            calibration: Object.freeze({
+                transport: "tk11",
+                formatId: 3,
+                size: 0x011200,
+                restoreSize: 0x0200,
+                factoryBase: 0x090000,
+                factorySize: 0x011000,
+                chunkSize: 0x10,
+                downloadName: "tk11-calibration.dat",
+                descriptionKey: "dumpDescription",
+                downloadTextKey: "downloadText"
+            }),
+            features: Object.freeze({
+                firmwareFlash: true,
+                calibrationDump: true,
+                calibrationRestore: true,
+                logoDump: true,
+                logoUpload: true,
+                externalFlash: true,
+                // Fusion only accepts writes to the places that are not its own.
+                externalFlashRestore: false,
+                factoryRestore: true,
+                // The RX/TX log is not a part of the TK11 firmware.
+                rfLog: false
+            })
         })
     });
     const profileList = Object.freeze(Object.values(profiles));
@@ -285,6 +403,10 @@
         if (modelId === profiles.k1k5v3.runtimeModelId &&
             calibrationFormat === profiles.k1k5v3.calibration.formatId) {
             return profiles.k1k5v3;
+        }
+        if (modelId === profiles.tk11.runtimeModelId &&
+            calibrationFormat === profiles.tk11.runtimeCalibrationFormat) {
+            return profiles.tk11;
         }
         return null;
     }

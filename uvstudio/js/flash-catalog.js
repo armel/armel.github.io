@@ -40,10 +40,15 @@
     profileId: 'k10pro', label: 'UV-K10 Pro',
     repo: 'armel/uv-k10pro-firmware-custom', branch: STABLE_BRANCH, minMajor: 8
   });
+  const TK11_SOURCE = Object.freeze({
+    profileId: 'tk11', label: 'TK11',
+    repo: 'armel/uv-tk11-firmware-custom', branch: STABLE_BRANCH, minMajor: 8
+  });
+  const SOURCES = Object.freeze([K1_SOURCE, K10_SOURCE, TK11_SOURCE]);
 
   // The K1's for a radio not identified.
   function sourceFor(profileId) {
-    return profileId === K10_SOURCE.profileId ? K10_SOURCE : K1_SOURCE;
+    return SOURCES.find(source => source.profileId === profileId) || K1_SOURCE;
   }
 
   function archiveURL(source) {
@@ -189,7 +194,7 @@
     // file input remains — exactly the pre-catalog experience.
     // One state per source; retryUntil is the epoch ms before which we must not
     // re-hit a rate-limited API.
-    const catalogs = new Map([K1_SOURCE, K10_SOURCE].map(source =>
+    const catalogs = new Map(SOURCES.map(source =>
       [source, { groups: null, reading: null, retryUntil: 0 }]));
     let requested = false; // a firmware view was opened
 

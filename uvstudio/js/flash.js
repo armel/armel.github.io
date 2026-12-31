@@ -17,6 +17,7 @@ const BAUDRATE = 38400;
 const radioProfileRegistry = window.UVStudioRadioProfiles;
 const bootloaderProtocol = window.UVStudioBootloaderProtocol;
 const calibrationPackage = window.UVStudioCalibrationPackage;
+const tk11Firmware = window.UVStudioTk11Firmware;
 
 // Message types
 const MSG_NOTIFY_DEV_INFO = 0x0518;
@@ -50,6 +51,12 @@ const MSG_ERASE_FLASH = 0x073A;
 const MSG_ERASE_FLASH_RESP = 0x073B;
 const MSG_WRITE_FLASH = 0x073C;
 const MSG_WRITE_FLASH_RESP = 0x073D;
+// TK11: how many bytes of each sector are in use, with a flag on the sectors
+// that hold the settings of Fusion.
+const MSG_FLASH_SURVEY = 0x0780;
+const MSG_FLASH_SURVEY_RESP = 0x0781;
+const FLASH_SURVEY_OURS = 0x8000;
+const FLASH_SURVEY_SIZES = 0xffffffff;   // instead of an address: sizes, then the number of the layout
 const MSG_CRC_FLASH = 0x073E;
 const MSG_CRC_FLASH_RESP = 0x073F;
 // Fusion exposes a deliberately scoped service for the reserved GPS-map zone.
@@ -126,6 +133,20 @@ const FACTORY_TARGETS = Object.freeze({
     firmwareSize: 122880,
     firmwareSha256: '73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168',
     deferredSectors: Object.freeze([0x2ea000, 0x2eb000])
+  }),
+  // TK11: the channels, the settings and the calibration of the original
+  // firmware are still in the radio, since Fusion only reads them. The image only
+  // holds what Fusion erased. The official program depends on the bootloader:
+  // the user gives the file.
+  tk11: Object.freeze({
+    label: 'TK11',
+    profileId: 'tk11',
+    officialFile: true,
+    flashUrl: 'assets/factory/TK11_External_Flash_Factory_Reconstructed.bin',
+    flashSize: 0x200000,
+    flashSha256: '7229d4dd65d2fef1aefba9cc788248295d6e1f2b427dcdea5f359a66c52abd6c',
+    confirmKey: 'factoryResetTk11Confirm',
+    dfuKey: 'factoryResetTk11Dfu'
   })
 });
 
@@ -220,6 +241,9 @@ const RF_LOG_EXPORT_TIMEOUT_MS = 20000;
 let port = null;
 let reader = null;
 let writer = null;
+// A TK11 being flashed answers every block, and may announce itself without a
+// pause: the raw reception is then left out of the log.
+let serialLogQuiet = false;
 let firmwareData = null;
 // Asset pack (fonts, menu texts) carried by the selected firmware package, or
 // null for a binary-only firmware. firmwareData then holds the image alone.
@@ -312,7 +336,9 @@ const flashRestoreConfirmBtn = document.getElementById('flashRestoreConfirmBtn')
 const factoryResetK1Btn = document.getElementById('factoryResetK1Btn');
 const factoryResetK5V3Btn = document.getElementById('factoryResetK5V3Btn');
 const factoryResetK10ProBtn = document.getElementById('factoryResetK10ProBtn');
-const factoryResetButtons = [factoryResetK1Btn, factoryResetK5V3Btn, factoryResetK10ProBtn].filter(Boolean);
+const factoryResetTK11Btn = document.getElementById('factoryResetTK11Btn');
+const factoryResetButtons = [factoryResetK1Btn, factoryResetK5V3Btn, factoryResetK10ProBtn,
+  factoryResetTK11Btn].filter(Boolean);
 const factoryResetDescription = document.getElementById('factoryResetDescription');
 const factoryResetModal = document.getElementById('factoryResetModal');
 const factoryResetTitle = document.getElementById('factoryResetTitle');
@@ -583,12 +609,17 @@ function refreshLocalizedToolsState() {
   if (flashDumpBtn) flashDumpBtn.textContent = t('flashDumpBtn');
   if (flashDumpDownloadText) flashDumpDownloadText.textContent = t('flashDumpDownloadText');
   const flashRestoreDesc = document.getElementById('flashRestoreDescription');
-  if (flashRestoreDesc) flashRestoreDesc.textContent = t('flashRestoreDescription', externalFlashSizeText);
+  if (flashRestoreDesc) {
+    flashRestoreDesc.textContent = activeRadioSupports('externalFlashRestore')
+      ? t('flashRestoreDescription', externalFlashSizeText)
+      : t('flashRestoreUnsupported', radioProfileRegistry.active().label);
+  }
   if (flashRestoreBtn) flashRestoreBtn.textContent = t('flashRestoreBtn');
   if (factoryResetDescription) factoryResetDescription.textContent = t('factoryResetDescription');
   if (factoryResetK1Btn) factoryResetK1Btn.textContent = t('factoryResetK1Btn');
   if (factoryResetK5V3Btn) factoryResetK5V3Btn.textContent = t('factoryResetK5V3Btn');
   if (factoryResetK10ProBtn) factoryResetK10ProBtn.textContent = t('factoryResetK10ProBtn');
+  if (factoryResetTK11Btn) factoryResetTK11Btn.textContent = t('factoryResetTK11Btn');
   if (labelFlashFileEl) labelFlashFileEl.textContent = t('labelFlashFile');
   if (flashFileButton) flashFileButton.textContent = t('fileChoose');
   if (flashFileName && !flashRestoreData) {
@@ -601,7 +632,10 @@ function refreshLocalizedToolsState() {
   // RF Log labels
   const rfLogDescription = document.getElementById('rfLogDescription');
   const rfLogDownloadText = document.getElementById('rfLogDownloadText');
-  if (rfLogDescription) rfLogDescription.textContent = t('rfLogDescription');
+  if (rfLogDescription) {
+    rfLogDescription.textContent = activeRadioSupports('rfLog') ? t('rfLogDescription')
+      : t('rfLogUnsupported', radioProfileRegistry.active().label);
+  }
   if (rfLogDownloadText) rfLogDownloadText.textContent = t('rfLogDownloadText');
   if (rfLogExportBtn) rfLogExportBtn.textContent = t('rfLogExportBtn');
 
@@ -1302,13 +1336,14 @@ function updateActionButtons() {
   if (logoDumpBtn) logoDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('logoDump');
   if (flashDumpBtn) flashDumpBtn.disabled = !serialSupported || busy || !activeRadioSupports('externalFlash');
   if (flashRestoreBtn) flashRestoreBtn.disabled = !serialSupported || busy ||
-    !externalFlashImageMatchesActiveRadio(flashRestoreData) || !activeRadioSupports('externalFlash');
+    !externalFlashImageMatchesActiveRadio(flashRestoreData) || !activeRadioSupports('externalFlash') ||
+    !activeRadioSupports('externalFlashRestore');
   // Keep this entry point clickable when Web Serial is unavailable so the user
   // receives an explanation instead of a button that silently ignores clicks.
   factoryResetButtons.forEach(button => {
     button.disabled = busy || !factoryTargetSupportsActiveRadio(button.dataset.factoryResetTarget);
   });
-  if (rfLogExportBtn) rfLogExportBtn.disabled = !serialSupported || busy;
+  if (rfLogExportBtn) rfLogExportBtn.disabled = !serialSupported || busy || !activeRadioSupports('rfLog');
   if (slotNameInput) slotNameInput.disabled = busy || !slotImage;
   if (slotWriteBtn) slotWriteBtn.disabled = !serialSupported || busy || !slotImage || !slotNameValid;
   if (slotsRefreshBtn) slotsRefreshBtn.disabled = !serialSupported || busy;
@@ -1343,6 +1378,7 @@ window.addEventListener('beforeunload', event => {
 });
 
 window.addEventListener('uvstudio:radioprofiledetected', () => {
+  slotFitRadio();
   refreshLocalizedToolsState();
   updateActionButtons();
 });
@@ -1376,7 +1412,7 @@ async function readLoop() {
         const isBulkFlashTransfer = activeOperationName === 'dump-flash' ||
           activeOperationName === 'restore-flash' ||
           activeOperationName === 'factory-reset';
-        if (activeToolsView !== 'slots' && !isBulkFlashTransfer) {
+        if (activeToolsView !== 'slots' && !isBulkFlashTransfer && !serialLogQuiet) {
           log(t('rxData', value.length, readBuffer.length), 'info');
         }
         notifySerialRead();
@@ -1742,6 +1778,8 @@ function refuseOtherRadioFirmware(fw, radioProfile) {
   if (linkedFor && linkedFor.id !== radioProfile.id) {
     throw new Error(t('fwWrongRadio', linkedFor.label, radioProfile.label));
   }
+  // The programs of the TK11 are always recognised: nothing else goes in it.
+  if (!linkedFor && radioProfile.id === 'tk11') throw new Error(t('tk11NotProgram'));
 }
 
 // Detect the hardware family before selecting any model-specific operation.
@@ -1752,6 +1790,8 @@ async function flashFirmware(fw, options = {}) {
   refuseOtherRadioFirmware(fw, radioProfile);
   if (radioProfile.id === 'k10pro') {
     await flashFirmwareK10(fw, options, radioProfile);
+  } else if (radioProfile.id === 'tk11') {
+    await flashFirmwareTK11(fw, options, radioProfile);
   } else {
     await flashFirmwareK1(fw, options);
   }
@@ -2136,6 +2176,164 @@ async function programK10Firmware(fw, report, radioProfile) {
   }
 }
 
+// ========== TK11 FACTORY BOOTLOADER ==========
+// The rules of the 5.00.01 and 6.00.01 bootloaders, as in flash.py of the TK11
+// firmware: a connection gives one session key; block 0 erases the program,
+// then each block must follow the one before, encrypted with the end of it.
+// A block is never sent twice: when an answer is lost, a new connection is
+// made and everything starts again from block 0. The bootloader itself is
+// never written, so an interrupted radio only has to be flashed again.
+const TK11_TRIES = 3;                  // of the whole program
+const TK11_ERASE_TIMEOUT_MS = 20000;   // block 0 is answered once all is erased
+const TK11_WRITE_TIMEOUT_MS = 3000;
+const TK11_CONNECT_TIMEOUT_MS = 2000;
+const TK11_LATE_ANSWER_MS = 300;
+
+const TK11_ERROR_KEY = {
+  TK11_NOT_PROGRAM: 'tk11NotProgram',
+  TK11_DAMAGED: 'tk11Damaged',
+  TK11_LAYOUT: 'tk11FileLayout',
+  TK11_BOOTLOADER: 'tk11UnknownBootloader',
+  TK11_OFFICIAL_MISMATCH: 'tk11OfficialMismatch',
+  TK11_NO_MULTIBOOT: 'tk11NoMultiboot'
+};
+
+// The errors of tk11-firmware.js, in the user's language.
+function tk11Message(error) {
+  const key = TK11_ERROR_KEY[error?.code];
+  return key ? t(key, ...error.values) : error?.message ?? String(error);
+}
+
+// The next message of this type, whole, or null. A 5.x bootloader announces
+// itself without a pause, also in front of its answers: the others are
+// skipped at once, without waiting between two of them.
+async function waitForTk11Message(radioProfile, type, length, timeoutMs) {
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    const revision = serialReadRevision;
+    for (;;) {
+      const buffered = readBuffer.length;
+      const message = bootloaderProtocol.consumePacket(readBuffer, radioProfile);
+      if (message && message.msgType === type && message.rawData.length >= length) return message;
+      if (!message && readBuffer.length === buffered) break;
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0 || !(await waitForSerialRead(revision, remaining))) return null;
+  }
+}
+
+async function sendTk11Message(radioProfile, type, data = new Uint8Array(0)) {
+  const message = createMessage(type, data.length);
+  message.set(data, 4);
+  await writer.write(bootloaderProtocol.encodePacket(radioProfile, message));
+}
+
+// Agrees on a session key. Changes nothing in the radio.
+async function connectTk11Bootloader(radioProfile, rawVersion) {
+  const { connect: request, connected } = radioProfile.bootloader.commands;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const session = tk11Firmware.connection(rawVersion);
+    await sendTk11Message(radioProfile, request, session.data);
+    let answer = await waitForTk11Message(radioProfile, connected, 56, TK11_CONNECT_TIMEOUT_MS);
+    // If an earlier request is answered late too, only the last code counts.
+    for (let later = answer; later;) {
+      later = await waitForTk11Message(radioProfile, connected, 56, TK11_LATE_ANSWER_MS);
+      if (later) answer = later;
+    }
+    if (answer) return { ...session, radioCode: answer.rawData.slice(24, 40) };
+  }
+  throw new Error(t('tk11NoConnection'));
+}
+
+// Returns whether the radio took every block.
+async function writeTk11Program(radioProfile, session, data, version, report) {
+  const { write, writeAck } = radioProfile.bootloader.commands;
+  const blockSize = radioProfile.bootloader.blockSize;
+  const total = data.length / blockSize;
+  const transferId = crypto.getRandomValues(new Uint32Array(1))[0];
+  const encrypted = await tk11Firmware.sessionEncrypt(data, session.key, session.radioCode);
+
+  for (let index = 0; index < total; index++) {
+    report(index / total);
+    const message = new Uint8Array(16 + blockSize);
+    const view = new DataView(message.buffer);
+    view.setUint32(0, transferId, true);
+    view.setUint16(4, index, true);
+    view.setUint16(6, total, true);
+    view.setUint16(8, blockSize, true);
+    message[10] = version;
+    message.set(session.mark, 12);
+    message.set(encrypted.subarray(index * blockSize, (index + 1) * blockSize), 16);
+    await sendTk11Message(radioProfile, write, message);
+
+    const answer = await waitForTk11Message(radioProfile, writeAck, 12,
+      index === 0 ? TK11_ERASE_TIMEOUT_MS : TK11_WRITE_TIMEOUT_MS);
+    const reply = answer && new DataView(answer.rawData.buffer, answer.rawData.byteOffset);
+    if (!answer || answer.rawData[10] !== 0 ||
+        reply.getUint32(4, true) !== transferId || reply.getUint16(8, true) !== index) {
+      log(answer ? t('pageError', index + 1, total, answer.rawData[10])
+        : t('pageTimeout', index + 1, total), 'error');
+      return false;
+    }
+    if ((index + 1) % 10 === 0 || index === total - 1) {
+      log(t('pageOk', index + 1, total), 'success');
+    }
+  }
+  return true;
+}
+
+async function flashFirmwareTK11(fw, options, radioProfile) {
+  hideChirpDriverOffer();
+  const report = options.onProgress || (fraction => updateProgress(fraction * 100));
+  if (!options.onProgress) {
+    if (progressContainer) progressContainer.style.display = 'block';
+    updateProgress(0);
+  }
+
+  serialLogQuiet = true;
+  try {
+    log(t('establishing'), 'info');
+    const { beacon, restart } = radioProfile.bootloader.commands;
+    const ready = await waitForTk11Message(radioProfile, beacon, 36, 5000);
+    const info = bootloaderProtocol.parseBeacon(ready);
+    if (!info) throw new Error(t('timeoutNoDevice'));
+    log(`${radioProfile.label} · ${t('deviceDetected')}`, 'success');
+    log(t('uidLabel', arrayToHex(info.uid)), 'info');
+    log(t('blVersionLabel', info.version), 'info');
+
+    // Nothing is sent before the file is known to suit this radio.
+    let program;
+    try {
+      program = tk11Firmware.forBootloader(fw, parseInt(info.version, 10));
+    } catch (error) {
+      throw new Error(tk11Message(error));
+    }
+    log(t(program.form === 'plain' ? 'tk11FormPlain' : 'tk11FormEncrypted'), 'info');
+
+    const rawVersion = ready.data.slice(16, 32);
+    for (let attempt = 1; ; attempt++) {
+      log(t('handshake'), 'info');
+      const session = await connectTk11Bootloader(radioProfile, rawVersion);
+      log(t('handshakeComplete'), 'success');
+      log(t('programming', program.data.length / radioProfile.bootloader.blockSize), 'info');
+      if (await writeTk11Program(radioProfile, session, program.data, rawVersion[0], report)) break;
+      if (attempt === TK11_TRIES) throw new Error(t('tk11Incomplete'));
+      log(t('tk11Again', attempt + 1, TK11_TRIES), 'warning');
+    }
+
+    await sendTk11Message(radioProfile, restart);
+    await sleep(500);
+    report(1);
+    log(t('programmingComplete'), 'success');
+  } finally {
+    serialLogQuiet = false;
+  }
+  if (options.count !== false) {
+    try { window.UVStudioFlashCounter?.increment(); } catch (e) {}
+  }
+  if (!options.onProgress) hideProgressSoon();
+}
+
 async function waitForK10CalibrationResponse(type, predicate, timeoutMs) {
   let revision = serialReadRevision;
   const deadline = performance.now() + timeoutMs;
@@ -2371,9 +2569,10 @@ dumpBtn.addEventListener('click', async () => {
       dumpedData = await readK10Calibration(profile, info, devInfo.timestamp);
     } else {
       dumpedData = new Uint8Array(profile.calibration.size);
+      const eepromSize = profile.calibration.restoreSize || dumpedData.length;
       let offset = CALIB_OFFSET;
 
-      for (let i = 0; i < dumpedData.length; i += profile.calibration.chunkSize) {
+      for (let i = 0; i < eepromSize; i += profile.calibration.chunkSize) {
         const chunkSize = profile.calibration.chunkSize;
         updateProgress(Math.round((i / dumpedData.length) * 100));
 
@@ -2407,6 +2606,16 @@ dumpBtn.addEventListener('click', async () => {
         if (!gotResponse) {
           throw new Error(t('eepromError', offset.toString(16)));
         }
+      }
+
+      // TK11: then a copy of what the factory wrote in this very radio.
+      const { factoryBase, factorySize = 0 } = profile.calibration;
+      const chunk = profile.storage.externalFlashChunk || FLASH_DUMP_CHUNK;
+      for (let i = 0; i < factorySize; i += chunk) {
+        updateProgress(Math.round(((eepromSize + i) / dumpedData.length) * 100));
+        dumpedData.set(await readExternalFlashChunk(
+          factoryBase + i, Math.min(chunk, factorySize - i), devInfo.timestamp
+        ), eepromSize + i);
       }
     }
 
@@ -3165,7 +3374,8 @@ function renderFactoryResetModal() {
   if (factoryResetBody) {
     factoryResetBody.textContent = unsupportedStep
       ? t('factoryResetUnsupported')
-      : t(dfuStep ? 'factoryResetDfuBody' : 'factoryResetConfirm', model);
+      : t(dfuStep ? factoryResetTarget?.dfuKey || 'factoryResetDfuBody'
+        : factoryResetTarget?.confirmKey || 'factoryResetConfirm', model);
   }
   if (factoryResetConfirmBtn) {
     factoryResetConfirmBtn.textContent = t(dfuStep ? 'factoryResetDfuContinue' : unsupportedStep ? 'appClose' : 'factoryResetStart');
@@ -3222,6 +3432,10 @@ async function runFactoryReset(targetKey) {
     await showFactoryResetModal('unsupported', target);
     return;
   }
+  if (target.officialFile) {
+    await runOfficialFileReset(target);
+    return;
+  }
   const operation = beginToolsOperation('factory-reset', true);
   if (!operation) return;
 
@@ -3273,6 +3487,74 @@ async function runFactoryReset(targetKey) {
   }
 }
 
+// The file is chosen from the click that confirms the first dialog, and only a
+// file that suits the radio goes further. null when the user gives up.
+function chooseOfficialFile() {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.bin';
+    input.addEventListener('change', () => resolve(input.files[0] || null));
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
+async function runOfficialFileReset(target) {
+  const operation = beginToolsOperation('factory-reset', true);
+  if (!operation) return;
+  try {
+    // Only Fusion can write to the external flash. A radio that does not start any
+    // more, or that runs the original firmware, just gets its program.
+    let fusion = false;
+    try {
+      if (!port) await connect();
+      readBuffer = [];
+      await sleep(500);
+      const dev = await requestDeviceInfo({ timeoutMs: 1500 });
+      fusion = Boolean(dev.runtimeProfile?.storage?.layoutVersion);
+    } catch (e) {
+      console.warn('Factory restore without the external flash:', e);
+    }
+    if (!(await showFactoryResetModal('confirm', target))) return;
+    const file = await chooseOfficialFile();
+    if (!file) return;
+    const firmware = new Uint8Array(await file.arrayBuffer());
+    try {
+      if (!tk11Firmware.read(firmware).official) throw new Error(t('tk11NotOfficial'));
+    } catch (error) {
+      throw new Error(tk11Message(error));
+    }
+
+    if (fusion) {
+      progressContainer.style.display = 'block';
+      updateProgress(0);
+      log(t('factoryResetDownloading', target.label), 'info');
+      const factoryFlash = await fetchVerifiedBinary(target.flashUrl, target.flashSize, target.flashSha256);
+      log(t('factoryResetAssetsReady'), 'success');
+      const dev = await requestDeviceInfo();
+      log(t('factoryResetRestoringExternal', target.label), 'info');
+      await restoreTk11Flash(factoryFlash, dev);
+      log(t('factoryResetExternalComplete', target.label), 'success');
+    } else {
+      log(t('factoryResetTk11NoFusion', target.label), 'warning');
+    }
+    if (port) await disconnect();
+    if (!(await showFactoryResetModal('dfu', target))) return;
+
+    updateProgress(0);
+    log(t('factoryResetWaitingDfu', target.label), 'info');
+    await connect({ reuse: false, remember: false });
+    await flashFirmware(firmware, { count: false });
+    log(t('factoryResetComplete', target.label), 'success');
+  } catch (e) {
+    log(t('factoryResetError', e?.message ?? String(e)), 'error');
+  } finally {
+    if (port) await disconnect();
+    endToolsOperation(operation);
+  }
+}
+
 factoryResetButtons.forEach(button => {
   button.addEventListener('click', () => {
     if (!factoryTargetSupportsActiveRadio(button.dataset.factoryResetTarget)) return;
@@ -3301,9 +3583,10 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
     log(t('dumpingFlash'), 'info');
 
     const dumpedData = new Uint8Array(flashSize);
+    const dumpChunk = storage.externalFlashChunk || FLASH_DUMP_CHUNK;
 
-    for (let addr = 0; addr < flashSize; addr += FLASH_DUMP_CHUNK) {
-      const len = Math.min(FLASH_DUMP_CHUNK, flashSize - addr);
+    for (let addr = 0; addr < flashSize; addr += dumpChunk) {
+      const len = Math.min(dumpChunk, flashSize - addr);
       updateProgress(Math.round((addr / flashSize) * 100));
 
       dumpedData.set(await readExternalFlashChunk(addr, len, devInfo.timestamp), addr);
@@ -3333,7 +3616,7 @@ if (flashDumpBtn) flashDumpBtn.addEventListener('click', async () => {
 
 // ========== RESTORE EXTERNAL FLASH ==========
 if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
-  if (!activeRadioSupports('externalFlash')) return;
+  if (!activeRadioSupports('externalFlash') || !activeRadioSupports('externalFlashRestore')) return;
   if (!flashRestoreData) return;
 
   const operation = beginToolsOperation('restore-flash', true);
@@ -3346,6 +3629,10 @@ if (flashRestoreBtn) flashRestoreBtn.addEventListener('click', async () => {
 
     const devInfo = await requestDeviceInfo();
     if (!(await hasExternalFlashSupport(devInfo.timestamp))) return;
+    if (!activeRadioSupports('externalFlashRestore')) {
+      log(t('flashRestoreUnsupported', devInfo.runtimeProfile?.label || '?'), 'error');
+      return;
+    }
     const storage = externalFlashStorageForDevice(devInfo);
     if (flashRestoreData.length !== storage.externalFlashSize) {
       log(t('flashInvalidSize', storage.externalFlashSize, flashRestoreData.length), 'error');
@@ -3447,7 +3734,9 @@ restoreBtn.addEventListener('click', async () => {
       await restoreK10Calibration(profile, calibData, devInfo.timestamp);
     } else {
       let offset = CALIB_OFFSET;
-      const payload = calibData.payload;
+      // TK11: the copy of the factory data that follows is never written back.
+      const payload = calibData.payload.subarray(
+        0, profile.calibration.restoreSize || calibData.payload.length);
       const chunkSize = profile.calibration.chunkSize;
 
       for (let i = 0; i < payload.length; i += chunkSize) {
@@ -4056,7 +4345,7 @@ function sleep(ms) {
 }
 
 // ========== FIRMWARE SLOTS (multiboot) ==========
-const SLOT_COUNT = 4;             // user slots shown in UV Studio (1..4)
+const SLOT_COUNT = 4;             // user slots shown in UV Studio (1..4; the TK11 has two)
 const SLOT_FIRST = 1;             // firmware index of the first user slot; slot 0 is the
                                   // firmware-managed base backup (hidden here, write-protected)
 const SLOT_END = SLOT_FIRST + SLOT_COUNT;  // exclusive upper bound (5)
@@ -4081,7 +4370,7 @@ const MSG_PROFILE_ERASE = 0x0728, MSG_PROFILE_ERASE_RESP = 0x0729;
 // Firmware MB_ERR_* codes (0..8) -> i18n status keys.
 const SLOT_STATUS_KEY = ['slotStateValid', 'slotStateEmpty', 'slotStateNewHdr',
   'slotStateIncomplete', 'slotStateBadSize', 'slotStateCrc', 'slotStateSpi',
-  'slotStateBadSlot', 'slotStateAuth', 'slotStateError', 'slotStateError',
+  'slotStateBadSlot', 'slotStateAuth', 'slotStateError', 'slotStateProtected',
   'slotStateMismatch'];
 function slotStatusText(code) { return t(SLOT_STATUS_KEY[code] || 'slotStateError'); }
 
@@ -4203,6 +4492,52 @@ async function slotCommand(msgType, dataBytes, respType, timeoutMs) {
     if (!received) break;
   }
   throw new Error(t('slotsTimeout'));
+}
+
+// Exclusive upper bound of the user slots of this radio.
+function slotEnd(profile) {
+  return profile?.storage?.firmwareSlotCount || SLOT_END;
+}
+
+// TK11: the places of the slots, configs and apps depend on the firmware that
+// runs. Nothing is written there when its layout is not the one known here.
+// The first builds do not send its number.
+async function checkFlashLayout(dev) {
+  const expected = dev.runtimeProfile?.storage?.layoutVersion;
+  if (!expected) return;
+  const request = new Uint8Array(8);
+  const view = new DataView(request.buffer);
+  view.setUint32(0, FLASH_SURVEY_SIZES, true);
+  view.setUint32(4, dev.timestamp, true);
+  const reply = await slotCommand(MSG_FLASH_SURVEY, request, MSG_FLASH_SURVEY_RESP, 3000);
+  const values = new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
+  if (reply.length < 10 || reply[4] !== 0 || values.getUint32(0, true) !== FLASH_SURVEY_SIZES) {
+    throw new Error(t('slotsTimeout'));
+  }
+  const layout = reply[5] >= 3 && reply.length >= 12 ? values.getUint16(10, true) : 1;
+  if (layout !== expected) throw new Error(t('tk11RadioLayout', layout, expected));
+}
+
+// TK11: how many bytes are used in each of these 4 KiB sectors, as the radio
+// counts them, with FLASH_SURVEY_OURS on those of the settings of Fusion.
+async function flashSurvey(base, sectors, ts) {
+  const counts = [];
+  while (counts.length < sectors) {
+    const address = base + counts.length * FLASH_SECTOR_SIZE;
+    const request = new Uint8Array(8);
+    const view = new DataView(request.buffer);
+    view.setUint32(0, address, true);
+    view.setUint32(4, ts, true);
+    const reply = await slotCommand(MSG_FLASH_SURVEY, request, MSG_FLASH_SURVEY_RESP, 3000);
+    const values = new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
+    const count = reply[5];
+    if (values.getUint32(0, true) !== address || reply[4] !== 0 || !count ||
+        reply.length < 6 + 2 * count) {
+      throw new Error(t('flashReadError', flashAddress(address)));
+    }
+    for (let index = 0; index < count; index++) counts.push(values.getUint16(6 + 2 * index, true));
+  }
+  return counts.slice(0, sectors);
 }
 
 async function slotInfo(slot) {
@@ -4704,11 +5039,25 @@ async function finishSlotOperation(op) {
   endToolsOperation(op);
 }
 
+// Shows the slots this radio has, and no other.
+function slotFitRadio() {
+  const end = slotEnd(radioProfileRegistry?.active());
+  slotsTableBody?.querySelectorAll('tr[data-slot]').forEach(row => {
+    row.hidden = Number(row.dataset.slot) >= end;
+  });
+  if (!slotTargetSelect) return;
+  for (const option of slotTargetSelect.options) {
+    option.hidden = option.disabled = Number(option.value) >= end;
+  }
+  if (Number(slotTargetSelect.value) >= end) slotTargetSelect.value = String(SLOT_FIRST);
+}
+
 // Smart default target: first empty slot (no FMB1 header), else the first user slot.
 function slotPickDefaultTarget() {
   if (!slotTargetSelect) return;
   let target = SLOT_FIRST;
-  for (let s = SLOT_FIRST; s < SLOT_END; s++) {
+  const end = slotEnd(radioProfileRegistry?.active());
+  for (let s = SLOT_FIRST; s < end; s++) {
     if (slotStatuses[s] === 1) { target = s; break; }
   }
   slotTargetSelect.value = String(target);
@@ -4719,8 +5068,12 @@ async function slotRefreshFlow() {
   if (!op) return;
   try {
     if (!port) await connect();
+    if (radioProfileRegistry?.active()?.storage?.layoutVersion) {
+      await checkFlashLayout(await requestDeviceInfo());
+    }
     log(t('slotsScanning'), 'info');
-    for (let s = SLOT_FIRST; s < SLOT_END; s++) {
+    const end = slotEnd(radioProfileRegistry?.active());
+    for (let s = SLOT_FIRST; s < end; s++) {
       try { slotRenderRow(s, await slotInfo(s)); }
       catch (e) {
         if (e?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw e;
@@ -4743,7 +5096,9 @@ async function slotEraseFlow(slot) {
     if (!port) await connect();
     readBuffer = [];
     await sleep(500);
-    const dev = await requestDeviceInfo();
+    let dev = await requestDeviceInfo();
+    await checkFlashLayout(dev);
+    dev = await tk11MakeRoom(slot, dev);
     log(t('slotErasing', slot), 'info');
     const st = await slotErase(slot, dev.timestamp);
     if (st !== 0) throw new Error(slotStatusText(st));
@@ -4765,7 +5120,9 @@ async function slotResetConfigFlow(slot) {
     if (!port) await connect();
     readBuffer = [];
     await sleep(500);
-    const dev = await requestDeviceInfo();
+    let dev = await requestDeviceInfo();
+    await checkFlashLayout(dev);
+    dev = await tk11MakeRoom(slot, dev);
     log(t('slotConfigResetting', slot), 'info');
     const st = await slotProfileErase(slot, dev.timestamp);
     if (st !== 0) throw new Error(slotStatusText(st));
@@ -4781,7 +5138,9 @@ async function slotWriteFlow() {
   if (!slotImage) return;
   const slot = slotTargetSelect ? parseInt(slotTargetSelect.value, 10) : SLOT_FIRST;
   if (!(slot >= SLOT_FIRST && slot < SLOT_END)) return;
-  if (slotImage.length > SLOT_IMG_MAX) { log(t('slotTooBig'), 'error'); return; }
+  // The slots of the TK11 are larger: the radio the image is linked for tells.
+  const slotMax = bootloaderProtocol.firmwareProfileFor(slotImage)?.storage?.firmwareImageMax || SLOT_IMG_MAX;
+  if (slotImage.length > slotMax) { log(t('slotTooBig', slotMax / 1024), 'error'); return; }
   const displayName = slotNormalizeName(slotNameInput?.value ?? slotMeta.name);
   if (!displayName) return;
   if (slotNameInput) slotNameInput.value = displayName;
@@ -4794,12 +5153,15 @@ async function slotWriteFlow() {
     if (!port) await connect();
     readBuffer = [];
     await sleep(500);
-    const dev = await requestDeviceInfo();
-    const ts = dev.timestamp;
+    let dev = await requestDeviceInfo();
     const image = slotImage;
     const assets = slotAssets;
     // Old K1/K5 firmware reports no model; Fusion on the K10 always does.
     refuseOtherRadioFirmware(image, dev.runtimeProfile || radioProfileRegistry.profiles.k1k5v3);
+    const imageMax = dev.runtimeProfile?.storage?.firmwareImageMax || SLOT_IMG_MAX;
+    if (image.length > imageMax) throw new Error(t('slotTooBig', imageMax / 1024));
+    if (slot >= slotEnd(dev.runtimeProfile)) throw new Error(slotStatusText(7));
+    await checkFlashLayout(dev);
     const crc = crc32Bytes(image);
     if (assets && !await slotCanWriteAssets(slot)) {
       const text = slotNeedsV7Text(dev.name);
@@ -4809,6 +5171,8 @@ async function slotWriteFlow() {
       return;
     }
 
+    dev = await tk11MakeRoom(slot, dev);
+    const ts = dev.timestamp;
     log(t('slotErasing', slot), 'info');
     let st = await slotErase(slot, ts);
     if (st !== 0) throw new Error('erase: ' + slotStatusText(st));
@@ -4842,6 +5206,151 @@ async function slotWriteFlow() {
   } finally {
     await finishSlotOperation(op);
   }
+}
+
+// TK11: Fusion does not erase what is not its own: on a new radio, the picture the
+// original firmware shows when it starts, in the place of slot 2; elsewhere, what
+// another firmware left. UV Studio makes room by itself, without asking anything.
+// The factory restore puts the picture back.
+const TK11_SLOTS_BASE = 0x0c9000;
+const TK11_CONFIGS_BASE = 0x159000;
+const TK11_CONFIG_SIZE = 0x00b000;
+const TK11_APPS_BASE = 0x17a000;
+const TK11_APPS_END = 0x1fb000;
+const TK11_VERSION_OFFSET = 0x00a160;    // in a config: the version of Fusion, "v8.0.0"
+
+// The sectors in use from `base` to `end`: { address, ours }.
+async function tk11UsedSectors(base, end, ts) {
+  const counts = await flashSurvey(base, (end - base) / FLASH_SECTOR_SIZE, ts);
+  return counts.flatMap((count, index) => (count
+    ? [{ address: base + index * FLASH_SECTOR_SIZE, ours: Boolean(count & FLASH_SURVEY_OURS) }] : []));
+}
+
+// To be called before a slot or its config is erased or written. Frees the places
+// of slot M, of this slot and of the configs. Fusion only makes slot M and brings
+// its settings to their place when it starts: when that remains to be done, the
+// radio is restarted. Returns the device to go on with.
+async function tk11MakeRoom(slot, dev) {
+  const storage = dev.runtimeProfile?.storage;
+  if (!storage?.layoutVersion) return dev;
+  const ts = dev.timestamp;
+  const used = await tk11UsedSectors(TK11_SLOTS_BASE, TK11_APPS_BASE, ts);
+  // Without any settings of Fusion, the radio could not read its flash.
+  if (!used.some(sector => sector.ours)) return dev;
+
+  const strays = (base, size) => used.filter(({ address, ours }) => !ours && address >= base && address < base + size);
+  const slotSize = storage.firmwareImageMax + FLASH_SECTOR_SIZE;
+  const room = [];
+  let restart = false;
+  for (const number of [0, slot]) {
+    const found = strays(TK11_SLOTS_BASE + number * slotSize, slotSize);
+    // A whole slot that the radio no longer lists: it takes it back by itself.
+    if (!found.length || (await slotInfo(number)).status === 0) continue;
+    room.push(...found);
+    if (number === 0) restart = true;
+  }
+  for (let config = 0; config < 3; config++) {
+    const base = TK11_CONFIGS_BASE + config * TK11_CONFIG_SIZE;
+    const found = strays(base, TK11_CONFIG_SIZE);
+    if (!found.length) continue;
+    if (config > 0) {
+      const version = await readExternalFlashChunk(base + TK11_VERSION_OFFSET, 16, ts);
+      if (/^v\d+\./.test(String.fromCharCode(...version))) continue;      // the same, for a config
+    }
+    room.push(...found);
+  }
+  const settled = used.filter(({ address, ours }) => ours && address >= TK11_CONFIGS_BASE &&
+    address < TK11_CONFIGS_BASE + TK11_CONFIG_SIZE).length === TK11_CONFIG_SIZE / FLASH_SECTOR_SIZE;
+
+  if (room.length) {
+    log(t('tk11MakingRoom', room.length * FLASH_SECTOR_SIZE / 1024), 'info');
+    for (const { address } of room) await eraseExternalFlashSector(address, ts);
+  }
+  return restart || !settled ? tk11Restart() : dev;
+}
+
+// Restarts the radio, and waits until it answers: it copies its program to slot M
+// first. The programming cable may report an error while the radio is off.
+async function tk11Restart() {
+  const samePort = port;
+  const deadline = performance.now() + 60000;
+  log(t('rebooting'), 'info');
+  await sendMessage(createMessage(MSG_REBOOT, 0));
+  await sleep(2000);
+  for (;;) {
+    try {
+      if (!port) await connect({ port: samePort });
+      readBuffer = [];
+      const dev = await requestDeviceInfo({ quiet: true, timeoutMs: 1000 });
+      await checkFlashLayout(dev);
+      log(t('rebootComplete'), 'success');
+      return dev;
+    } catch (error) {
+      if (!toolsSerial.isOwner() || performance.now() > deadline) throw error;
+      await sleep(500);
+    }
+  }
+}
+
+// Before the original firmware comes back: erases all that Fusion stored, but for
+// its calibration, and writes back what it erased of the factory data. The
+// settings in use start afresh with the next Fusion.
+async function restoreTk11Flash(image, dev) {
+  await checkFlashLayout(dev);
+  const ts = dev.timestamp;
+  const { runtimeProfile: profile } = dev;
+  const slotSize = profile.storage.firmwareImageMax + FLASH_SECTOR_SIZE;
+  const used = await tk11UsedSectors(TK11_SLOTS_BASE, TK11_APPS_END, ts);
+  // Without any settings of Fusion, the radio could not read its flash.
+  if (!used.some(sector => sector.ours)) throw new Error(t('flashReadError', flashAddress(TK11_SLOTS_BASE)));
+  const holds = address => used.some(sector => sector.ours && sector.address === address);
+  const factory = [];
+  for (let address = TK11_SLOTS_BASE; address < TK11_APPS_END; address += FLASH_SECTOR_SIZE) {
+    if (image.subarray(address, address + FLASH_SECTOR_SIZE).some(value => value !== 0xff)) factory.push(address);
+  }
+  const slotOf = address => Math.floor((address - TK11_SLOTS_BASE) / slotSize);
+
+  // The slots with factory data in their place come first: the radio does not let go of
+  // the one that runs, and nothing is erased yet when that stops the restore.
+  const slots = Array.from({ length: slotEnd(profile) - 1 }, (_, index) => index + 1)
+    .filter(slot => holds(TK11_SLOTS_BASE + slot * slotSize))
+    .sort((a, b) => factory.some(address => slotOf(address) === b) - factory.some(address => slotOf(address) === a));
+  for (const slot of slots) {
+    const status = await slotErase(slot, ts);
+    if (status === 7 && factory.some(address => slotOf(address) === slot)) throw new Error(t('tk11SlotRuns', slot));
+    if (status !== 0 && status !== 7) throw new Error(slotStatusText(status));
+  }
+  const strays = used.filter(sector => !sector.ours);
+  for (let index = 0; index < strays.length; index++) {
+    await eraseExternalFlashSector(strays[index].address, ts);
+    updateProgress(Math.round(index / strays.length * 80));
+  }
+  for (let config = 1; config < slotEnd(profile); config++) {
+    // Refused where the settings in use took the place.
+    if (holds(TK11_CONFIGS_BASE + config * TK11_CONFIG_SIZE)) await slotProfileErase(config, ts);
+  }
+  for (const address of factory) {
+    const slot = slotOf(address);
+    for (let offset = 0; offset < FLASH_SECTOR_SIZE; offset += FLASH_WRITE_CHUNK) {
+      const chunk = image.subarray(address + offset, address + offset + FLASH_WRITE_CHUNK);
+      if (chunk.every(value => value === 0xff)) continue;
+      // Once a slot was used, the radio only writes in its place through the slot.
+      if (!slots.includes(slot)) await writeExternalFlashChunk(address + offset, chunk, ts);
+      else {
+        const status = await slotWriteChunkRetry(slot, address - TK11_SLOTS_BASE - slot * slotSize + offset, ts, chunk);
+        if (status !== 0) throw new Error(slotStatusText(status));
+      }
+    }
+    await verifyExternalFlashSector(image, address, address + FLASH_SECTOR_SIZE, ts, false);
+  }
+  // Without its version, a config is a new one for Fusion.
+  const request = new Uint8Array(8 + 16).fill(0xff);
+  const view = new DataView(request.buffer);
+  view.setUint16(0, TK11_VERSION_OFFSET, true);
+  view.setUint16(2, 16, true);
+  view.setUint32(4, ts, true);
+  await slotCommand(MSG_WRITE_EEPROM, request, MSG_WRITE_EEPROM_RESP, 3000);
+  updateProgress(100);
 }
 
 function clearSlotImage() {
@@ -4885,6 +5394,15 @@ function setSlotImageBuffer(buf, name = 'firmware.bin') {
   }
   slotImage = parts.image;
   slotAssets = parts.pack;
+  if (tk11Firmware.isProgram(slotImage)) {
+    try {
+      slotImage = tk11Firmware.forSlot(slotImage);
+    } catch (error) {
+      log(t('fwPackageInvalid', name, tk11Message(error)), 'error');
+      clearSlotImage();
+      return false;
+    }
+  }
   slotMeta = slotExtractMeta(slotImage, name);
   if (slotNameInput) slotNameInput.value = slotMeta.name;
   if (slotFileName) {
@@ -5262,12 +5780,18 @@ function appRowCodeKib(row) {
   return codeSize > 0 ? Math.ceil(codeSize / 0x1000) * 4 : 0;
 }
 
+// The pages of the pool in use by something other than an app. Only the TK11
+// has some: Fusion keeps its settings there too, and the rest is not known.
+let appPoolReserved = new Set();
+// Of these, the ones nobody knows: what an earlier flash layout left, mostly.
+let appPoolUnknown = new Set();
+
 // App pool: the pages in use (every installed app's header page and the pages
 // its map lists), how many apps have each code size (KB -> apps), and the
 // used space split into code, header pages and assets, and record logs (KiB).
 function appPoolUsage() {
   const pool = appPool();
-  const taken = new Set();
+  const taken = new Set(appPoolReserved);
   const sizes = new Map();
   const parts = { code: 0, overhead: 0, log: 0 };
   let used = 0;
@@ -5294,7 +5818,8 @@ function appPoolUsage() {
   for (let slot = 0; slot < pool.slots; slot++) {
     if (appSlotStatuses.get(slot) === 2 && !taken.has(slot)) freeSlots++;
   }
-  return { taken, used, free: Math.max(0, pool.pages - used), sizes, parts, broken, freeSlots };
+  return { taken, used, free: Math.max(0, pool.pages - used - appPoolReserved.size),
+    sizes, parts, broken, freeSlots };
 }
 
 // The summary above the app cards, pool or fixed slots alike: the free space
@@ -5755,6 +6280,14 @@ async function appsProbe(fw) {
   // slots (160 at most on the K10, 80 on the K1) answers APP_ERR_SLOT (1)
   // for it. The K10 then refuses before any erase, since its slots are laid
   // out differently; the K1 keeps its fixed slots (an optional pool).
+  if (profile.storage?.layoutVersion) {
+    try { await checkFlashLayout({ runtimeProfile: profile, timestamp: fw.timestamp }); }
+    catch (error) {
+      if (error?.code === 'UVSTUDIO_SERIAL_SESSION_CHANGED' || !port) throw error;
+      log(t('appsError', error?.message ?? String(error)), 'error');
+      return null;
+    }
+  }
   const poolLayout = profile.storage?.appPool || null;
   const previousPoolFirmware = appPoolFirmware;
   appPoolFirmware = '';
@@ -5820,7 +6353,8 @@ function appParseHeader(b) {
     name: readStr(20, 16),
     version: readStr(36, 16),
     linkVma: dv.getUint32(52, true) >>> 0,
-    assetSize: dv.getUint16(60, true)
+    assetSize: dv.getUint16(60, true),
+    assetCrc16: dv.getUint16(62, true)
   };
 }
 
@@ -5962,7 +6496,7 @@ async function appReadChunk(slot, offset, ts, length, timeoutMs = 3000) {
   if (data.length < 8) throw new Error(t('flashReadError', flashAddress(appSlotAddress(slot) + offset)));
   const reply = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const status = data[1];
-  if (status !== 0) throw new Error(appStatusText(status));
+  if (status !== 0) throw Object.assign(new Error(appStatusText(status)), { appStatus: status });
   const returnedLength = reply.getUint16(2, true);
   const returnedOffset = reply.getUint32(4, true);
   if (data[0] !== slot || returnedOffset !== offset || returnedLength !== length ||
@@ -5997,6 +6531,110 @@ async function appPoolScanMap(info, ts) {
     appSlotPages.set(info.slot, null);
   }
   return info;
+}
+
+// TK11: asks the radio what each page of the pool holds (0x0780), once its apps
+// are known. A page outside of any app is only free when it is blank, or when
+// an install cut short left it (a page map without its header).
+async function appPoolSurvey(ts) {
+  appPoolReserved = new Set();
+  appPoolUnknown = new Set();
+  const pool = appPool();
+  if (!pool?.survey) return;
+  const counts = await flashSurvey(appSlotRegions()[0].base, pool.pages, ts);
+
+  const known = new Set();
+  for (const [slot, status] of appSlotStatuses) {
+    if (status === 0) [slot, ...(appSlotPages.get(slot) || [])].forEach(page => known.add(page));
+  }
+  const reserved = new Set();
+  const unfinished = new Set();
+  for (let page = 0; page < pool.pages; page++) {
+    if (!counts[page] || known.has(page)) continue;
+    reserved.add(page);
+    // Only the first pages can hold a header: the radio refuses to read the others as one.
+    if (counts[page] & FLASH_SURVEY_OURS || page >= pool.slots) continue;
+    const start = await appReadChunk(page, 0, ts, APP_HDR_SIZE);
+    const pages = start.every(value => value === 0xff) ? await appReadPoolMap(page, ts) : null;
+    if (pages) [page, ...pages].forEach(part => unfinished.add(part));
+  }
+  unfinished.forEach(page => {
+    if (!(counts[page] & FLASH_SURVEY_OURS)) reserved.delete(page);
+  });
+  appPoolReserved = reserved;
+  appPoolUnknown = new Set([...reserved].filter(page => !(counts[page] & FLASH_SURVEY_OURS)));
+}
+
+// The bytes of an app in these spans ([offset, size]) have this checksum. The
+// answers of the radio have none: a wrong one is only believed twice.
+async function appSpansMatch(slot, spans, crc, mask, ts) {
+  let previous = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const data = new Uint8Array(spans.reduce((sum, [, size]) => sum + size, 0));
+    let done = 0;
+    for (const [start, size] of spans) {
+      for (let offset = 0; offset < size; offset += APP_READ_CHUNK) {
+        const length = Math.min(APP_READ_CHUNK, size - offset);
+        data.set(await appReadChunk(slot, start + offset, ts, length), done);
+        done += length;
+      }
+    }
+    const actual = (crc32Bytes(data) & mask) >>> 0;
+    if (actual === crc) return true;
+    if (actual === previous) return false;
+    previous = actual;
+  }
+  throw new Error(t('flashReadError', flashAddress(appSlotAddress(slot))));
+}
+
+// To be called before an app is installed or removed, after a survey. Pages that no
+// app lists were left by something else, and are erased. With them may come apps
+// that cannot run any more: they are removed first, and free their page.
+async function appPoolMakeRoom(ts) {
+  if (!appPoolUnknown.size) return;
+  let removed = 0;
+  for (const slot of [...appSlotStatuses].filter(([, status]) => status === 0).map(([slot]) => slot)) {
+    if (!(await appDropWrongMap(slot, ts))) continue;
+    const status = await appErase(slot, ts, true);
+    if (status !== 0) throw new Error(appStatusText(status));
+    appRenderRow(slot, await appInfo(slot));
+    removed++;
+  }
+  if (removed) await appPoolSurvey(ts);
+  log(t('tk11MakingRoom', appPoolUnknown.size * FLASH_SECTOR_SIZE / 1024), 'info');
+  for (const page of [...appPoolUnknown]) {
+    await eraseExternalFlashSector(appSlotRegions()[0].base + page * FLASH_SECTOR_SIZE, ts);
+    appPoolUnknown.delete(page);
+    appPoolReserved.delete(page);
+  }
+}
+
+// The radio erases the pages that the map of an app lists. The map of an app from
+// an earlier flash layout is valid, but these pages are other ones now. When an
+// app is not whole, its map is voided, so that only its header page goes: true then.
+async function appDropWrongMap(slot, ts) {
+  const { status, hdr } = await appInfo(slot);
+  const pages = status === 0 ? await appReadPoolMap(slot, ts) : null;
+  if (!pages) return false;
+  log(t('appVerifying', appSlotLabel(slot)), 'info');
+  const codeEnd = APP_IMG_OFFSET + Math.ceil(hdr.codeSize / FLASH_SECTOR_SIZE) * FLASH_SECTOR_SIZE;
+  const inHeader = Math.min(hdr.assetSize, APP_ASSET_MAX);
+  let whole = pages.length === appPoolNeeds(hdr.codeSize, hdr.assetSize, hdr.flags);
+  try {
+    whole = whole &&
+      await appSpansMatch(slot, [[APP_IMG_OFFSET, hdr.codeSize]], hdr.codeCrc32, 0xffffffff, ts) &&
+      await appSpansMatch(slot, [[APP_ASSET_OFFSET, inHeader], [codeEnd, hdr.assetSize - inHeader]],
+        hdr.assetCrc16, 0xffff, ts);
+  } catch (error) {
+    // APP_ERR_SIZE: a page of the settings of Fusion, which the radio does not read as an app.
+    if (error?.appStatus !== 5) throw error;
+    whole = false;
+  }
+  if (whole) return false;
+  const written = await appWriteChunkRetry(slot, appPool().mapOffset, ts, new Uint8Array(4));
+  if (written !== 0) throw new Error(appStatusText(written));
+  if (await appReadPoolMap(slot, ts)) throw new Error(appStatusText(6));
+  return true;
 }
 
 async function appCheckCompat(info) {
@@ -6423,6 +7061,7 @@ async function appRefreshFlow() {
         appRenderRow(s, { slot: s, status: 6, hdr: null });
       }
     }
+    await appPoolSurvey(fw.timestamp);
     appResetOrder();
     appUpdateManagerSummary();
     appSelectFirstEmptySlot();
@@ -6494,6 +7133,8 @@ async function appDeleteFlow(slot) {
     readBuffer = []; await sleep(500);
     const dev = await requestDeviceInfo();
     if (!(await appsProbe(dev))) return;   // unsupported firmware -> modal, no 30 s erase hang
+    await appPoolSurvey(dev.timestamp);
+    await appPoolMakeRoom(dev.timestamp);
     log(t('appErasing', appSlotLabel(slot)), 'info');
     const st = await appErase(slot, dev.timestamp, true);
     if (st !== 0) throw new Error(appStatusText(st));
@@ -6531,6 +7172,8 @@ async function appDeleteAllFlow() {
     readBuffer = []; await sleep(500);
     const dev = await requestDeviceInfo();
     if (!(await appsProbe(dev))) return;
+    await appPoolSurvey(dev.timestamp);
+    await appPoolMakeRoom(dev.timestamp);
     for (let index = 0; index < slots.length; index++) {
       const slot = slots[index];
       log(t('appErasing', appSlotLabel(slot)), 'info');
@@ -6691,6 +7334,14 @@ async function appInstallFlow({ onProgress } = {}) {
     }
     const ts = dev.timestamp;
     let st;
+
+    if (pool?.survey) {
+      // Fusion may have moved its settings since the last scan.
+      await appPoolSurvey(ts);
+      await appPoolMakeRoom(ts);
+      poolPlan = appPoolPlan(appMeta.name, appMeta.pages);
+      if (poolPlan.errorKey) throw new Error(t(poolPlan.errorKey, ...(poolPlan.args || [])));
+    }
 
     if (pool) {
       log(t('appInstalling', appSlotLabel(slot)), 'info');

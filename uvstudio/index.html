@@ -355,6 +355,7 @@
                     <div class="action-tabs firmware-models" id="firmwareCatalogModels" role="group" data-i18n-aria-label="radio_model" aria-label="Radio model">
                         <button type="button" class="btn model-tab" data-profile="k1k5v3" aria-pressed="false"><span>UV-K1 / <span>UV-K5 V3</span></span></button>
                         <button type="button" class="btn model-tab" data-profile="k10pro" aria-pressed="false">UV-K10 Pro</button>
+                        <button type="button" class="btn model-tab" data-profile="tk11" aria-pressed="false">TK11</button>
                     </div>
                     <select id="firmwareCatalogSelect" class="firmware-catalog-select">
                         <option value="" disabled selected data-i18n="flash_catalog_placeholder">— Select a version —</option>
@@ -680,6 +681,7 @@
                     <button id="factoryResetK1Btn" class="btn danger" type="button" data-factory-reset-target="k1" aria-live="polite">Restore UV-K1</button>
                     <button id="factoryResetK5V3Btn" class="btn danger" type="button" data-factory-reset-target="k5v3" aria-live="polite">Restore UV-K5 V3</button>
                     <button id="factoryResetK10ProBtn" class="btn danger" type="button" data-factory-reset-target="k10pro" aria-live="polite">Restore UV-K10 Pro</button>
+                    <button id="factoryResetTK11Btn" class="btn danger" type="button" data-factory-reset-target="tk11" aria-live="polite">Restore TK11</button>
                 </div>
             </div>
 
@@ -1527,16 +1529,16 @@
 </template>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=150"></script>
-<script src="locales/fr.js?v=150"></script>
-<script src="locales/it.js?v=150"></script>
-<script src="locales/es.js?v=150"></script>
-<script src="locales/de.js?v=150"></script>
-<script src="locales/pt.js?v=150"></script>
-<script src="locales/ru.js?v=150"></script>
-<script src="locales/pl.js?v=150"></script>
-<script src="locales/zh.js?v=150"></script>
-<script src="locales/nl.js?v=150"></script>
+<script src="locales/en.js?v=154"></script>
+<script src="locales/fr.js?v=154"></script>
+<script src="locales/it.js?v=154"></script>
+<script src="locales/es.js?v=154"></script>
+<script src="locales/de.js?v=154"></script>
+<script src="locales/pt.js?v=154"></script>
+<script src="locales/ru.js?v=154"></script>
+<script src="locales/pl.js?v=154"></script>
+<script src="locales/zh.js?v=154"></script>
+<script src="locales/nl.js?v=154"></script>
 <script src="js/studio-preferences.js?v=4"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1545,14 +1547,15 @@
     <script src="js/k5viewer.js?v=42"></script>
 <script src="js/keypad-detach.js?v=1"></script>
 <script src="js/firmware-package.js?v=2"></script>
-<script src="js/calibration-package.js?v=3"></script>
-<script src="js/radio-profiles.js?v=8"></script>
-<script src="js/bootloader-protocol.js?v=3"></script>
-<script src="js/flash.js?v=157"></script>
-<script src="js/flash-catalog.js?v=25"></script>
+<script src="js/calibration-package.js?v=4"></script>
+<script src="js/radio-profiles.js?v=9"></script>
+<script src="js/tk11-firmware.js?v=1"></script>
+<script src="js/bootloader-protocol.js?v=4"></script>
+<script src="js/flash.js?v=161"></script>
+<script src="js/flash-catalog.js?v=26"></script>
 <script src="js/app-dates.js?v=2"></script>
 <script src="js/app-screens.js?v=21"></script>
-<script src="js/app-catalog.js?v=64"></script>
+<script src="js/app-catalog.js?v=66"></script>
 <script src="js/app-submit.js?v=13"></script>
 <script src="js/gps-map-plan.js?v=21"></script>
 <script src="js/gps-map-package.js?v=19"></script>

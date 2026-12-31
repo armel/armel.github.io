@@ -1,4 +1,4 @@
-# UV-K1, UV-K5 V3 and UV-K10 Pro factory restoration assets
+# UV-K1, UV-K5 V3, UV-K10 Pro and TK11 factory restoration assets
 
 These files are bundled locally so the guided factory-software restoration does
 not depend on another repository while a radio is being restored.
@@ -26,6 +26,13 @@ not depend on another repository while a radio is being restored.
 - `quansheng.uv-k10pro.stock.application.bin` is the 120 KiB stock UV-K10 Pro
   application extracted from the owner's SWD dump. It starts at `0x08002000`
   and contains neither the bootloader nor the device activation block.
+- `TK11_External_Flash_Factory_Reconstructed.bin` only holds what Fusion erases of
+  the original data: the factory logo sector at `0x156000-0x156FFF`, identical on
+  the two radios examined. Everything else is erased bytes. The bootloader, the
+  program, the channels, the settings and the calibration (`0x000000-0x0AFFFF`),
+  the sound (`0x0C5000-0x0C8FFF`) and the signature of the radio (`0x1FF000`) are
+  left out: Fusion never changes them, and UV Studio never writes them. The stock
+  firmware is not bundled, since it depends on the bootloader: the user provides it.
 
 Expected SHA-256 checksums:
 
@@ -43,6 +50,8 @@ Expected SHA-256 checksums:
   `e3049f7774440992f6149599b48b502394cf7fa4682220ecab6217923e5d1c75`
 - `quansheng.uv-k10pro.stock.application.bin`:
   `73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168`
+- `TK11_External_Flash_Factory_Reconstructed.bin`:
+  `7229d4dd65d2fef1aefba9cc788248295d6e1f2b427dcdea5f359a66c52abd6c`
 
 UV Studio verifies the selected files by size and SHA-256 before connecting to the
 radio. It skips every device-specific calibration sector declared by the radio
@@ -50,7 +59,7 @@ profile, and the compatible firmware independently rejects erase/write requests
 targeting those sectors.
 
 When UV Studio is opened directly with `file://`, browsers do not allow
-`fetch()` to read the binary files. `factory-assets.js` contains the same six
+`fetch()` to read the binary files. `factory-assets.js` contains the same seven
 verified files as Base64 and is loaded on demand only in that mode. Regenerate
 it after changing any binary with:
 

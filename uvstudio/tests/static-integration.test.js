@@ -806,7 +806,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
   assert.match(html, /css\/tools\.css\?v=97/);
-  assert.match(html, /js\/flash\.js\?v=157/);
+  assert.match(html, /js\/flash\.js\?v=161/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
   const rewriteStart = flashSource.indexOf('async function appRewriteOrderFlow');
@@ -1568,6 +1568,12 @@ test('ships the verified UV-K1, UV-K5 V3 and UV-K10 Pro factory recovery images'
   assert.equal(sha256(stockK10Firmware), '73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168');
 });
 
+test('every script of the page can be read by a browser', () => {
+  for (const [, file] of html.matchAll(/<script src="((?:js|locales)\/[^"?]+)/g)) {
+    assert.doesNotThrow(() => new vm.Script(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file }), file);
+  }
+});
+
 test('provides an equivalent on-demand file protocol fallback', () => {
   const source = fs.readFileSync(path.join(root, 'assets', 'factory', 'factory-assets.js'), 'utf8');
   const context = { window: {} };
@@ -1579,7 +1585,8 @@ test('provides an equivalent on-demand file protocol fallback', () => {
     ['assets/factory/quansheng.k1.stock.firmware.v7.03.01.bin', 'quansheng.k1.stock.firmware.v7.03.01.bin'],
     ['assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin', 'quansheng.k5v3.stock.firmware.v7.00.11.bin'],
     ['assets/factory/K10Pro_External_Flash_Factory_Reconstructed.bin', 'K10Pro_External_Flash_Factory_Reconstructed.bin'],
-    ['assets/factory/quansheng.uv-k10pro.stock.application.bin', 'quansheng.uv-k10pro.stock.application.bin']
+    ['assets/factory/quansheng.uv-k10pro.stock.application.bin', 'quansheng.uv-k10pro.stock.application.bin'],
+    ['assets/factory/TK11_External_Flash_Factory_Reconstructed.bin', 'TK11_External_Flash_Factory_Reconstructed.bin']
   ]) {
     const expected = fs.readFileSync(path.join(root, 'assets', 'factory', filename));
     const decoded = Buffer.from(context.window.UVStudioFactoryAssets[url], 'base64');

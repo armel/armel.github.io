@@ -11,6 +11,8 @@
     const FRAME_MAX_PAYLOAD = 0x7f8;
     const radioProfiles = window.UVStudioRadioProfiles;
     if (!radioProfiles) throw new Error("UV Studio radio profiles are unavailable.");
+    const tk11Firmware = window.UVStudioTk11Firmware;
+    if (!tk11Firmware) throw new Error("UV Studio TK11 firmware support is unavailable.");
 
     function resolveProfile(profile) {
         return radioProfiles.resolve(profile);
@@ -244,6 +246,8 @@
 
     function firmwareProfileFor(input) {
         const bytes = asBytes(input);
+        // A TK11 file may be encrypted: its own header tells it, in any form.
+        if (tk11Firmware.isProgram(bytes)) return radioProfiles.profiles.tk11;
         const matches = radioProfiles.list.filter(profile => linkedFor(bytes, profile.bootloader));
         return matches.length === 1 ? matches[0] : null;
     }

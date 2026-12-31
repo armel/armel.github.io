@@ -1,6 +1,6 @@
 /* Editable raw calibration backup codec.
-   UV-K1 / UV-K5 V3 and UV-K10 Pro backups are .dat payloads whose distinct
-   sizes select the model-specific restore path. */
+   UV-K1 / UV-K5 V3, UV-K10 Pro and TK11 backups are .dat payloads whose
+   distinct sizes select the model-specific restore path. */
 ;(function () {
     "use strict";
 
@@ -9,6 +9,11 @@
     const K10_MODEL_ID = 2;
     const K10_FORMAT_ID = 2;
     const K10_PHYSICAL_BASE = 0x020000;
+    // TK11: the 512 bytes Fusion works with, then a copy of the 68 KiB the
+    // factory wrote, which stays in the radio and is never written back.
+    const TK11_SIZE = 0x11200;
+    const TK11_MODEL_ID = 3;
+    const TK11_FORMAT_ID = 3;
 
     function bytes(value) {
         return value instanceof Uint8Array ? value : new Uint8Array(value || 0);
@@ -60,6 +65,19 @@
                 modelId: K10_MODEL_ID,
                 formatId: K10_FORMAT_ID,
                 physicalBase: K10_PHYSICAL_BASE,
+                payload,
+                payloadCrc32: crc32(payload),
+                legacy: false,
+                raw: true
+            });
+        }
+        if (data.length === TK11_SIZE) {
+            const payload = data.slice();
+            return Object.freeze({
+                version: 0,
+                modelId: TK11_MODEL_ID,
+                formatId: TK11_FORMAT_ID,
+                physicalBase: null,
                 payload,
                 payloadCrc32: crc32(payload),
                 legacy: false,

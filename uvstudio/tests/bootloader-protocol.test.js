@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const root = path.join(__dirname, '..', 'js');
 const profileSource = fs.readFileSync(path.join(root, 'radio-profiles.js'), 'utf8');
+const tk11Source = fs.readFileSync(path.join(root, 'tk11-firmware.js'), 'utf8');
 const protocolSource = fs.readFileSync(path.join(root, 'bootloader-protocol.js'), 'utf8');
 
 function loadModules() {
@@ -25,6 +26,7 @@ function loadModules() {
     TextEncoder
   };
   vm.runInNewContext(profileSource, context);
+  vm.runInNewContext(tk11Source, context);
   vm.runInNewContext(protocolSource, context);
   return {
     profiles: context.window.UVStudioRadioProfiles,
@@ -419,7 +421,8 @@ test('refuses before the erase a multiboot slot image linked for the other radio
       log: (text, level) => { if (level === 'error') events.push(text); }
     };
     await new Function(...Object.keys(scope),
-      `${source('refuseOtherRadioFirmware')}\n${source('slotWriteFlow')}\nreturn slotWriteFlow();`
+      `${['refuseOtherRadioFirmware', 'slotEnd', 'checkFlashLayout', 'tk11MakeRoom', 'slotWriteFlow'].map(source).join('\n')}
+       return slotWriteFlow();`
     )(...Object.values(scope));
     return events;
   };

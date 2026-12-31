@@ -28,8 +28,27 @@
   const K1_SOURCE = Object.freeze({ repo: REPO, branch: BRANCH });
   const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: BRANCH });
 
+  // The TK11 runs the apps of the K1 as they are, but these ones: they use the
+  // registers of the K1's chip or a function its firmware does not have, or
+  // decode the received audio, which does not reach its microcontroller.
+  const TK11_SOURCE = Object.freeze({
+    repo: REPO, branch: BRANCH,
+    without: Object.freeze(new Set([
+      'cwkeyer', 'cwmem', 'cwmemedit', 'cwtrainer', 'cwusb', 'epirb406', 'hellmaze', 'scan406',
+      'cwqsoauto', 'aircopy', 'flashmap', 'kisstnc', 'pmr446', 'rflog', 'sstv', 'systeminfo',
+      'acarsrx', 'afscope', 'afspectro', 'aisrx', 'atisrx', 'dscrx', 'atisdscrx', 'sigfinder',
+      'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41'
+    ]))
+  });
+
   function catalogSourceFor(profileId) {
+    if (profileId === 'tk11') return TK11_SOURCE;
     return profileId === 'k10pro' ? K10_SOURCE : K1_SOURCE;
+  }
+
+  // The apps of a listing that the radio of this catalog can use.
+  function appsFor(source, apps) {
+    return source.without ? apps.filter(app => !source.without.has(app.id)) : apps;
   }
 
   const RAW_ROOT = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
@@ -1753,9 +1772,9 @@
       try {
         const response = await fetch(contentsURL(versionEntry.path, catalogSource), { cache: 'no-cache' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return listApps(await response.json());
+        return appsFor(catalogSource, listApps(await response.json()));
       } catch (error) {
-        const fallback = allowEmbeddedFallback ? fallbackApps(versionEntry) : [];
+        const fallback = allowEmbeddedFallback ? appsFor(catalogSource, fallbackApps(versionEntry)) : [];
         if (fallback.length) return fallback;
         throw error;
       }
@@ -1869,7 +1888,7 @@
           usingFallback = true;
           versions = [{ ...FALLBACK_VERSION }];
           initial = versions[0];
-          initialApps = fallbackApps(initial);
+          initialApps = appsFor(source, fallbackApps(initial));
         }
         // Another radio was detected meanwhile: its catalog is read below.
         if (source !== catalogSource) return;
@@ -2174,6 +2193,7 @@
     compareAppVersions,
     compareVersionsDesc,
     catalogSourceFor,
+    appsFor,
     contentsURL,
     displayAppName,
     formatAppLabel,

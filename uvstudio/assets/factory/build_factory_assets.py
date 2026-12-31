@@ -48,6 +48,12 @@ ASSETS = (
         122880,
         "73b3fda6ad0658ee5c5d15c587fb8e6f1174a89c7ef30ab5e33d2f321038d168",
     ),
+    (
+        "assets/factory/TK11_External_Flash_Factory_Reconstructed.bin",
+        "TK11_External_Flash_Factory_Reconstructed.bin",
+        0x200000,
+        "7229d4dd65d2fef1aefba9cc788248295d6e1f2b427dcdea5f359a66c52abd6c",
+    ),
 )
 
 
