@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/uv-studio-radio.svg">
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
-<link href="css/tools.css?v=97" rel="stylesheet">
+<link href="css/tools.css?v=98" rel="stylesheet">
 <link href="css/studio.css?v=42" rel="stylesheet">
 <link href="css/gps-map.css?v=24" rel="stylesheet">
 </head>
@@ -372,6 +372,7 @@
                         </div>
                     </div>
                 </section>
+                <label class="experimental-agree" id="flashTk11Agreement" hidden><input type="checkbox" id="flashTk11Agree" /><span data-i18n="tk11Experimental">TK11 support is experimental and has only been tested with 5.x and 6.x bootloaders. I understand that this operation could leave my radio unusable, and I carry it out at my own risk.</span></label>
                 <button id="flashBtn" disabled aria-live="polite">Flash firmware</button>
                 <div class="flash-steps" id="flashSteps" role="status" aria-live="polite" hidden>
                     <div class="flash-steps-header">
@@ -1507,6 +1508,7 @@
         </div>
         <div class="modal-body">
             <p id="factoryResetBody"></p>
+            <label class="experimental-agree" id="factoryResetAgreement" hidden><input type="checkbox" id="factoryResetAgree" /><span data-i18n="tk11Experimental">TK11 support is experimental and has only been tested with 5.x and 6.x bootloaders. I understand that this operation could leave my radio unusable, and I carry it out at my own risk.</span></label>
             <div class="modal-actions">
                 <button class="btn" id="factoryResetCancelBtn" type="button" data-i18n="flashRestoreCancel">Cancel</button>
                 <button class="btn danger" id="factoryResetConfirmBtn" type="button">Continue</button>
@@ -1529,16 +1531,16 @@
 </template>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=156"></script>
-<script src="locales/fr.js?v=156"></script>
-<script src="locales/it.js?v=156"></script>
-<script src="locales/es.js?v=156"></script>
-<script src="locales/de.js?v=156"></script>
-<script src="locales/pt.js?v=156"></script>
-<script src="locales/ru.js?v=156"></script>
-<script src="locales/pl.js?v=156"></script>
-<script src="locales/zh.js?v=156"></script>
-<script src="locales/nl.js?v=156"></script>
+<script src="locales/en.js?v=157"></script>
+<script src="locales/fr.js?v=157"></script>
+<script src="locales/it.js?v=157"></script>
+<script src="locales/es.js?v=157"></script>
+<script src="locales/de.js?v=157"></script>
+<script src="locales/pt.js?v=157"></script>
+<script src="locales/ru.js?v=157"></script>
+<script src="locales/pl.js?v=157"></script>
+<script src="locales/zh.js?v=157"></script>
+<script src="locales/nl.js?v=157"></script>
 <script src="js/studio-preferences.js?v=4"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1548,10 +1550,10 @@
 <script src="js/keypad-detach.js?v=1"></script>
 <script src="js/firmware-package.js?v=2"></script>
 <script src="js/calibration-package.js?v=4"></script>
-<script src="js/radio-profiles.js?v=10"></script>
-<script src="js/tk11-firmware.js?v=2"></script>
+<script src="js/radio-profiles.js?v=11"></script>
+<script src="js/tk11-firmware.js?v=3"></script>
 <script src="js/bootloader-protocol.js?v=4"></script>
-<script src="js/flash.js?v=162"></script>
+<script src="js/flash.js?v=163"></script>
 <script src="js/flash-catalog.js?v=26"></script>
 <script src="js/app-dates.js?v=2"></script>
 <script src="js/app-screens.js?v=22"></script>

@@ -289,7 +289,7 @@
                 blockSize: 0x100,
                 minVersion: null,
                 // Any version is recognised, so that a radio with an unknown
-                // one is refused by its name: tk11-firmware.js knows 5.x and 6.x.
+                // one is refused by its name: tk11-firmware.js has those it knows.
                 versionMajorMin: 1,
                 versionMajorMax: null,
                 validateFirmware: false,

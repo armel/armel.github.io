@@ -30,12 +30,11 @@ not depend on another repository while a radio is being restored.
   the original data: the factory logo sector at `0x156000-0x156FFF`, identical on
   the two radios examined. Everything else is erased bytes. The bootloader, the
   program, the channels, the settings and the calibration (`0x000000-0x0AFFFF`),
-  the sound (`0x0C5000-0x0C8FFF`) and the signature of the radio (`0x1FF000`) are
+  the sound (`0x0C5000-0x0C8FFF`) and the factory data of the radio (`0x1FF000`) are
   left out: Fusion never changes them, and UV Studio never writes them.
 - `quansheng.tk11.stock.firmware.v5.00.19.bin` is the official TK11 firmware 5.00.19,
-  English version, as Quansheng distributes it (encrypted file). It is made for the
-  radios with a 5.x bootloader. For a 6.x one, which needs a plain program, UV Studio
-  decrypts it while it installs it.
+  English version, as Quansheng distributes it (encrypted file). UV Studio
+  decrypts it while it installs it, for the bootloaders that need a plain program.
 
 Expected SHA-256 checksums:
 

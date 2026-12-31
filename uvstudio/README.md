@@ -60,9 +60,11 @@ operations and use DFU mode only when flashing firmware.
 
 ### TK11
 
-- **Flash.** The bootloader of the TK11 is a 5.x or a 6.x, and each needs its own
-  form of the program. UV Studio reads which one answers and converts a F4HWN
-  file when needed. An official Quansheng file cannot be converted: choose the
+- **Experimental.** The support of the TK11 is experimental. Flashing it, or restoring
+  its factory software, first asks the user to tick a box: at their own risk.
+- **Flash.** The bootloaders 4.x and 5.x of the TK11 need an encrypted program, the
+  6.x to 8.x a plain one. UV Studio reads which one answers and converts a F4HWN
+  file when needed. Only 5.x and 6.x were tried on real radios. An official Quansheng file cannot be converted: choose the
   one made for the bootloader of the radio.
 - **Calibration.** The backup also holds the data of the original firmware, for
   safekeeping. A restore writes the 512 bytes Fusion uses, and never the rest.
@@ -88,9 +90,11 @@ operations and use DFU mode only when flashing firmware.
   the original program. What Fusion stored is erased, but not its calibration nor
   the RF and APRS logs, and the original start-up picture is put back from the
   image in `assets/factory/`: Fusion has to run for that. The original program is the
-  official 5.00.19, which comes with UV Studio: there is no file to choose. It goes as
-  it is to a radio with a 5.x bootloader, and decrypted to one with a 6.x bootloader.
-  Both start on a real radio.
+  official 5.00.19, which comes with UV Studio: there is no file to choose. It is
+  decrypted for the bootloaders that need a plain program. It starts on real radios
+  with a 5.x and a 6.x bootloader. It also needs the data that the factory wrote in
+  the radio: without them, UV Studio stops before it erases anything. Only Fusion
+  can read them, so this is not checked when it does not run.
 - **Not available.** The external flash can be backed up but not restored: the
   firmware of the TK11 does not offer it.
 

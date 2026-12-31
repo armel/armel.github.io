@@ -136,8 +136,8 @@ const FACTORY_TARGETS = Object.freeze({
   }),
   // TK11: the channels, the settings and the calibration of the original
   // firmware are still in the radio, since Fusion only reads them. The image only
-  // holds what Fusion erased. The official program, made for a 5.x bootloader, is
-  // decrypted for a 6.x one while it is installed.
+  // holds what Fusion erased. The official program is encrypted: it is decrypted
+  // while it is installed, for the bootloaders that need a plain one.
   tk11: Object.freeze({
     label: 'TK11',
     profileId: 'tk11',
@@ -247,6 +247,8 @@ let writer = null;
 // pause: the raw reception is then left out of the log.
 let serialLogQuiet = false;
 let firmwareData = null;
+// The TK11 is experimental: its firmware only goes once the user has agreed.
+let firmwareForTk11 = false;
 // Asset pack (fonts, menu texts) carried by the selected firmware package, or
 // null for a binary-only firmware. firmwareData then holds the image alone.
 let firmwareAssets = null;
@@ -300,6 +302,8 @@ let logoBitmap = null;            // Uint8Array(1024) ST7565-native, after thres
 
 // ========== UI ELEMENTS ==========
 const flashBtn = document.getElementById('flashBtn');
+const flashTk11Agreement = document.getElementById('flashTk11Agreement');
+const flashTk11Agree = document.getElementById('flashTk11Agree');
 const flashAssetsBtn = document.getElementById('flashAssetsBtn');
 const flashSteps = document.getElementById('flashSteps');
 const flashRadioPrompt = document.getElementById('flashRadioPrompt');
@@ -345,6 +349,8 @@ const factoryResetDescription = document.getElementById('factoryResetDescription
 const factoryResetModal = document.getElementById('factoryResetModal');
 const factoryResetTitle = document.getElementById('factoryResetTitle');
 const factoryResetBody = document.getElementById('factoryResetBody');
+const factoryResetAgreement = document.getElementById('factoryResetAgreement');
+const factoryResetAgree = document.getElementById('factoryResetAgree');
 const factoryResetClose = document.getElementById('factoryResetClose');
 const factoryResetCancelBtn = document.getElementById('factoryResetCancelBtn');
 const factoryResetConfirmBtn = document.getElementById('factoryResetConfirmBtn');
@@ -961,9 +967,14 @@ window.UVStudioFlash = Object.freeze({
   radioFirmwareName: () => appCurrentFirmwareName
 });
 
+// The firmware has just changed: the user agrees for each file.
 function updateFlashButton() {
+  firmwareForTk11 = Boolean(firmwareData) &&
+    bootloaderProtocol?.firmwareProfileFor(firmwareData)?.id === 'tk11';
+  if (flashTk11Agree) flashTk11Agree.checked = false;
   updateActionButtons();
 }
+flashTk11Agree?.addEventListener('change', updateActionButtons);
 
 // ========== CALIBRATION FILE INPUT ==========
 if (calibFileInput) {
@@ -1326,7 +1337,9 @@ function updateActionButtons() {
   const busy = Boolean(activeOperationToken) || toolsReconnect.isActive() ||
     toolsReconnect.isAttempting() || slotUpdateDownloadPending;
   const slotNameValid = Boolean(slotNormalizeName(slotNameInput?.value ?? slotMeta.name));
-  if (flashBtn) flashBtn.disabled = !serialSupported || busy || !firmwareData;
+  if (flashTk11Agreement) flashTk11Agreement.hidden = !firmwareForTk11;
+  if (flashBtn) flashBtn.disabled = !serialSupported || busy || !firmwareData ||
+    (firmwareForTk11 && !flashTk11Agree?.checked);
   if (flashSteps) flashSteps.hidden = !firmwareAssets;
   if (flashAssetsBtn) {
     flashAssetsBtn.hidden = !pendingFirmwareAssets;
@@ -2310,7 +2323,7 @@ async function flashFirmwareTK11(fw, options, radioProfile) {
     } catch (error) {
       throw new Error(tk11Message(error));
     }
-    log(t(program.form === 'plain' ? 'tk11FormPlain' : 'tk11FormEncrypted'), 'info');
+    log(t(program.form === 'plain' ? 'tk11FormPlain' : 'tk11FormEncrypted', parseInt(info.version, 10)), 'info');
 
     const rawVersion = ready.data.slice(16, 32);
     for (let attempt = 1; ; attempt++) {
@@ -3372,6 +3385,9 @@ function renderFactoryResetModal() {
   const dfuStep = factoryResetModalStep === 'dfu';
   const unsupportedStep = factoryResetModalStep === 'unsupported';
   const model = factoryResetTarget?.label ?? '';
+  // The TK11 is experimental: nothing starts before the user has agreed.
+  const experimental = factoryResetModalStep === 'confirm' && factoryResetTarget?.profileId === 'tk11';
+  if (factoryResetAgreement) factoryResetAgreement.hidden = !experimental;
   if (factoryResetTitle) factoryResetTitle.textContent = t(dfuStep ? 'factoryResetDfuTitle' : 'factoryResetTitle', model);
   if (factoryResetBody) {
     factoryResetBody.textContent = unsupportedStep
@@ -3382,6 +3398,7 @@ function renderFactoryResetModal() {
   if (factoryResetConfirmBtn) {
     factoryResetConfirmBtn.textContent = t(dfuStep ? 'factoryResetDfuContinue' : unsupportedStep ? 'appClose' : 'factoryResetStart');
     factoryResetConfirmBtn.classList.toggle('danger', !unsupportedStep);
+    factoryResetConfirmBtn.disabled = experimental && !factoryResetAgree?.checked;
   }
   if (factoryResetCancelBtn) factoryResetCancelBtn.hidden = dfuStep || unsupportedStep;
   if (factoryResetClose) factoryResetClose.hidden = dfuStep;
@@ -3406,6 +3423,7 @@ function showFactoryResetModal(step, target = factoryResetTarget) {
   factoryResetModalStep = step;
   factoryResetTarget = target;
   factoryResetModalFocusOrigin = document.activeElement;
+  if (factoryResetAgree) factoryResetAgree.checked = false;
   renderFactoryResetModal();
   factoryResetModal.classList.add('show');
   factoryResetModal.setAttribute('aria-hidden', 'false');
@@ -3414,6 +3432,7 @@ function showFactoryResetModal(step, target = factoryResetTarget) {
   return new Promise(resolve => { factoryResetModalResolve = resolve; });
 }
 
+factoryResetAgree?.addEventListener('change', renderFactoryResetModal);
 factoryResetClose?.addEventListener('click', () => closeFactoryResetModal(false));
 factoryResetCancelBtn?.addEventListener('click', () => closeFactoryResetModal(false));
 factoryResetConfirmBtn?.addEventListener('click', () => closeFactoryResetModal(true));
@@ -3498,15 +3517,20 @@ async function runTk11Reset(target) {
     // Only Fusion can write to the external flash. A radio that does not start any
     // more, or that runs the original firmware, just gets its program.
     let fusion = false;
+    let timestamp;
     try {
       if (!port) await connect();
       readBuffer = [];
       await sleep(500);
       const dev = await requestDeviceInfo({ timeoutMs: 1500 });
       fusion = Boolean(dev.runtimeProfile?.storage?.layoutVersion);
+      timestamp = dev.timestamp;
     } catch (e) {
       console.warn('Factory restore without the external flash:', e);
     }
+    // The original program stops answering in a radio without its factory data.
+    if (fusion && (await readExternalFlashChunk(TK11_FACTORY_DATA, TK11_FACTORY_DATA_SIZE, timestamp))
+      .every(value => value === 0xff)) throw new Error(t('tk11NoFactoryData', target.label));
     if (!(await showFactoryResetModal('confirm', target))) return;
 
     progressContainer.style.display = 'block';
@@ -5205,6 +5229,8 @@ const TK11_CONFIGS_BASE = 0x159000;
 const TK11_CONFIG_SIZE = 0x00b000;
 const TK11_APPS_BASE = 0x17a000;
 const TK11_APPS_END = 0x1fb000;
+const TK11_FACTORY_DATA = 0x1ff000;     // written in the factory, for this radio only
+const TK11_FACTORY_DATA_SIZE = 104;
 const TK11_VERSION_OFFSET = 0x00a160;    // in a config: the version of Fusion, "v8.0.0"
 
 // The sectors in use from `base` to `end`: { address, ours }.

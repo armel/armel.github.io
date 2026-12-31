@@ -301,6 +301,34 @@ display: none !important;
   display: none;
 }
 
+/* ---------- Experimental radio: a box to tick before the flash or the restore ---------- */
+#pane-tools .experimental-agree,
+#factoryResetModal .experimental-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
+}
+#pane-tools .experimental-agree[hidden],
+#factoryResetModal .experimental-agree[hidden] { display: none; }
+.experimental-agree input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: #dc2626;
+  cursor: pointer;
+}
+
 /* ---------- Flash steps (firmware + assets) ---------- */
 /* Under the Flash button, for a firmware that carries assets: the plan of the
    three steps, each with its own gauge (they replace the global progress bar),

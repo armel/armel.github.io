@@ -103,7 +103,9 @@ test('gives each bootloader the program it needs, and refuses what does not suit
 
   assert.equal(code(() => firmware.forBootloader(OFFICIAL_5, 6)), 'TK11_OFFICIAL_MISMATCH');
   assert.equal(code(() => firmware.forBootloader(OFFICIAL_6, 5)), 'TK11_OFFICIAL_MISMATCH');
-  assert.equal(code(() => firmware.forBootloader(PLAIN, 7)), 'TK11_BOOTLOADER');
+  assert.equal(given(PLAIN, 4), hex(ENCRYPTED));
+  for (const major of [7, 8]) assert.equal(given(PLAIN, major), hex(PADDED));
+  for (const major of [3, 9]) assert.equal(code(() => firmware.forBootloader(PLAIN, major)), 'TK11_BOOTLOADER');
   assert.equal(code(() => firmware.forBootloader(new Uint8Array(4096), 6)), 'TK11_NOT_PROGRAM');
   assert.equal(code(() => firmware.forBootloader(new Uint8Array(0), 6)), 'TK11_NOT_PROGRAM');
   const wrongVector = PLAIN.slice();
@@ -300,12 +302,18 @@ async function flash(boot, file, options = {}) {
 
 const v5 = faults => new Bootloader('5.00.01', { always: true, ...faults });
 const v6 = faults => new Bootloader('6.00.01', faults);
+const v4 = () => new Bootloader('4.00.01', { always: true });
+const v7 = () => new Bootloader('7.00.01');
+const v8 = () => new Bootloader('8.00.01');
 
 test('flashes a TK11 through its bootloader', async t => {
   const written = {
     'Fusion, 6.x': [v6(), PLAIN, PADDED, 1],
     'Fusion, 5.x': [v5(), PLAIN, ENCRYPTED, 1],
     'encrypted Fusion, 6.x': [v6(), ENCRYPTED, PADDED, 1],
+    'Fusion, 4.x': [v4(), PLAIN, ENCRYPTED, 1],
+    'Fusion, 7.x': [v7(), PLAIN, PADDED, 1],
+    'Fusion, 8.x': [v8(), PLAIN, PADDED, 1],
     'official file, 5.x': [v5(), OFFICIAL_5, ENCRYPTED, 1],
     'official file, 6.x': [v6(), OFFICIAL_6, PADDED, 1],
     'one answer lost, 6.x': [v6({ lost: [7] }), PLAIN, PADDED, 2],
@@ -332,7 +340,9 @@ test('sends nothing to a TK11 when the file does not suit it', async () => {
     [v6(), OFFICIAL_5, 'tk11OfficialMismatch|6'],
     [v5(), OFFICIAL_6, 'tk11OfficialMismatch|5'],
     [v5(), image(5120, 'F4HWN MULTIBOOT', ''), 'tk11FileLayout'],
-    [new Bootloader('7.00.01'), PLAIN, 'tk11UnknownBootloader|7']
+    [v8(), OFFICIAL_5, 'tk11OfficialMismatch|8'],
+    [new Bootloader('3.00.01'), PLAIN, 'tk11UnknownBootloader|3'],
+    [new Bootloader('9.00.01'), PLAIN, 'tk11UnknownBootloader|9']
   ]) {
     const { error } = await flash(boot, file);
     assert.equal(error, message);
@@ -612,19 +622,24 @@ test('comes with the official firmware of the TK11, in the form each bootloader 
   assert.ok(plain.data.length % 256 === 0 && plain.data.subarray(358416).every(value => value === 0xff));
   // A file that the user gives is still refused by the other bootloader.
   assert.throws(() => forBoot(6), { code: 'TK11_OFFICIAL_MISMATCH' });
-  assert.throws(() => forBoot(7, { factory: true }), { code: 'TK11_BOOTLOADER' });
+  assert.deepEqual(forBoot(4, { factory: true }).data, encrypted.data);
+  for (const major of [7, 8]) assert.deepEqual(forBoot(major, { factory: true }).data, plain.data);
+  for (const major of [3, 9]) assert.throws(() => forBoot(major, { factory: true }), { code: 'TK11_BOOTLOADER' });
 });
 
-test('writes the bundled official firmware through a 5.x and a 6.x bootloader', async () => {
-  for (const [boot, major] of [[v5(), 5], [v6(), 6]]) {
-    assert.equal((await flash(boot, FACTORY_PROGRAM, { factory: true })).error, null);
+test('writes the bundled official firmware through each known bootloader', async () => {
+  for (const [boot, major] of [[v4(), 4], [v5(), 5], [v6(), 6], [v7(), 7], [v8(), 8]]) {
+    const { error, events } = await flash(boot, FACTORY_PROGRAM, { factory: true });
+    assert.equal(error, null);
+    // The log names the bootloader that answered.
+    assert.ok(events.some(([, text]) => text === `${major < 6 ? 'tk11FormEncrypted' : 'tk11FormPlain'}|${major}`));
     assert.equal(sha(boot.image), sha(firmware.forBootloader(FACTORY_PROGRAM, major, { factory: true }).data));
     assert.equal(boot.restarted, true);
   }
 });
 
 // The factory restore of a radio that runs Fusion or not.
-async function factoryReset({ fusion = true, agrees = true, damaged = false } = {}) {
+async function factoryReset({ fusion = true, agrees = true, damaged = false, data = 'there' } = {}) {
   const steps = [];
   const context = {
     console: { warn() {} }, sleep: async () => {}, port: null, readBuffer: [],
@@ -635,6 +650,12 @@ async function factoryReset({ fusion = true, agrees = true, damaged = false } = 
     requestDeviceInfo: async () => {
       if (!fusion) throw new Error('timeout');
       return { runtimeProfile: tk11, timestamp: 1234 };
+    },
+    TK11_FACTORY_DATA: 0x1ff000, TK11_FACTORY_DATA_SIZE: 104,
+    readExternalFlashChunk: async (address, length, timestamp) => {
+      assert.deepEqual([address, length, timestamp], [0x1ff000, 104, 1234]);
+      if (data === 'silent') throw new Error('no answer');
+      return new Uint8Array(length).fill(data === 'blank' ? 0xff : 0x5a);
     },
     showFactoryResetModal: async step => { steps.push(step); return agrees; },
     fetchVerifiedBinary: async url => {
@@ -662,9 +683,104 @@ test('the factory restore of a TK11 never asks for a file', async () => {
   assert.deepEqual(await factoryReset({ fusion: false }), ['confirm', ...images, 'dfu', 'flash']);
   assert.deepEqual(await factoryReset({ agrees: false }), ['confirm']);
   assert.deepEqual(await factoryReset({ damaged: true }), ['confirm', 'factoryResetError|damaged']);
+  // A radio without its factory data, or that does not show them, keeps Fusion: nothing is asked nor erased.
+  assert.deepEqual(await factoryReset({ data: 'blank' }), ['factoryResetError|tk11NoFactoryData|TK11']);
+  assert.deepEqual(await factoryReset({ data: 'silent' }), ['factoryResetError|no answer']);
+  // They cannot be read without Fusion.
+  assert.deepEqual(await factoryReset({ fusion: false, data: 'blank' }), ['confirm', ...images, 'dfu', 'flash']);
+  assert.match(flashSource, /const TK11_FACTORY_DATA = 0x1ff000;/);
+  assert.match(flashSource, /const TK11_FACTORY_DATA_SIZE = 104;/);
   const workflow = sourceBetween('// ========== GUIDED FACTORY SOFTWARE RESTORE', '\nfactoryResetButtons.forEach');
   assert.doesNotMatch(workflow, /createElement|arrayBuffer|\.files/);
   assert.match(sourceBetween('async function flashFirmwareTK11', '\n}\n'), /forBootloader\(fw, parseInt\(info\.version, 10\), \{ factory: options\.factory \}\)/);
+});
+
+// A button, a box or a text of the page.
+function element(values = {}) {
+  const listeners = {};
+  const classes = new Set();
+  return {
+    hidden: false, disabled: false, checked: false, textContent: '', dataset: {}, listeners,
+    classList: { add: name => classes.add(name), remove: name => classes.delete(name),
+      toggle() {}, contains: name => classes.has(name) },
+    setAttribute() {}, focus() {},
+    addEventListener: (type, handler) => { listeners[type] = handler; },
+    // As in a browser: a disabled button ignores the click.
+    click() { if (!this.disabled) listeners.click(); },
+    tick(checked) { this.checked = checked; listeners.change(); },
+    ...values
+  };
+}
+
+test('a TK11 is only flashed once its user has agreed, for each file', () => {
+  const context = {
+    bootloaderProtocol: protocol, firmwareData: null, firmwareForTk11: false,
+    flashBtn: element(), flashTk11Agree: element(), flashTk11Agreement: element(),
+    serialSupported: true, activeOperationToken: null, slotUpdateDownloadPending: false,
+    toolsReconnect: { isActive: () => false, isAttempting: () => false },
+    slotNormalizeName: () => '', slotNameInput: null, slotMeta: { name: '' }
+  };
+  const source = [
+    sourceBetween('function updateFlashButton()', '\n// ========== CALIBRATION FILE INPUT'),
+    `${sourceBetween('function updateActionButtons()', '\n  if (flashSteps)')}\n}`
+  ].join('\n');
+  vm.runInNewContext(`${source}\nthis.load = file => { firmwareData = file; updateFlashButton(); };`, context);
+  const state = () => [!context.flashTk11Agreement.hidden, !context.flashBtn.disabled];   // box shown, button ready
+  context.load(null);
+  assert.deepEqual(state(), [false, false]);
+  for (const file of [PLAIN, ENCRYPTED, OFFICIAL_5, FACTORY_PROGRAM]) {
+    context.load(file);
+    assert.deepEqual(state(), [true, false]);
+    context.flashTk11Agree.tick(true);
+    assert.deepEqual(state(), [true, true]);
+  }
+  context.flashTk11Agree.tick(false);
+  assert.deepEqual(state(), [true, false]);
+  // The other radios are not asked anything. A file nothing recognises is refused by a TK11.
+  const k1 = new Uint8Array(fs.readFileSync(path.join(root, 'assets/factory/quansheng.k1.stock.firmware.v7.03.01.bin')));
+  for (const file of [k1, new Uint8Array(4096).fill(7), new Uint8Array(3), new Uint8Array(0)]) {
+    context.load(file);
+    assert.deepEqual(state(), [false, true]);
+  }
+});
+
+test('the factory restore of a TK11 only starts once its user has agreed', async () => {
+  const names = ['Modal', 'Title', 'Body', 'Close', 'CancelBtn', 'ConfirmBtn', 'Agree', 'Agreement'];
+  const page = Object.fromEntries(names.map(name => [`factoryReset${name}`, element()]));
+  const context = {
+    ...page, t: key => key, requestAnimationFrame() {},
+    document: { activeElement: null, contains: () => false, body: { style: {} } }
+  };
+  vm.runInNewContext(`${sourceBetween('let factoryResetModalResolve', '\n// ========== GUIDED FACTORY SOFTWARE RESTORE')}
+    this.show = showFactoryResetModal;`, context);
+  const { factoryResetAgree: box, factoryResetAgreement: label, factoryResetConfirmBtn: go, factoryResetCancelBtn: cancel } = page;
+  let answer = null;
+  const show = (step, target) => { answer = null; context.show(step, target).then(value => { answer = value; }); };
+  const settled = async () => { await null; await null; return answer; };
+
+  show('confirm', FACTORY_TARGET);
+  assert.deepEqual([label.hidden, go.disabled], [false, true]);
+  go.click();
+  assert.equal(await settled(), null);          // still waiting for the box
+  box.tick(true);
+  go.click();
+  assert.equal(await settled(), true);
+  // Asked only once in a restore, and again for the next one.
+  show('dfu', FACTORY_TARGET);
+  assert.deepEqual([label.hidden, go.disabled], [true, false]);
+  go.click();
+  assert.equal(await settled(), true);
+  show('confirm', FACTORY_TARGET);
+  assert.deepEqual([box.checked, go.disabled], [false, true]);
+  cancel.click();
+  assert.equal(await settled(), false);
+  // The other radios are not asked anything, nor a browser that cannot do it.
+  for (const [step, target] of [['confirm', { label: 'UV-K1', profileId: 'k1k5v3' }], ['unsupported', FACTORY_TARGET]]) {
+    show(step, target);
+    assert.deepEqual([label.hidden, go.disabled], [true, false]);
+    go.click();
+    assert.equal(await settled(), true);
+  }
 });
 
 // The slots, the configs and the apps are at places that depend on the firmware.

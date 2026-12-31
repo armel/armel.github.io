@@ -1,10 +1,11 @@
 /* UV Studio: the programs of the Quansheng TK11.
    Tells them from the images of the other radios, and gives them the form the
-   bootloader of the radio needs: plain for a 6.x, encrypted for a 5.x, whose
-   AP8048 decrypts its flash memory as it reads it. Also what the bootloader
-   asks for while it writes: each block is encrypted again, with a session key.
+   bootloader of the radio needs: encrypted for a 4.x or a 5.x, whose AP8048
+   decrypts its flash memory as it reads it, plain for the later ones. Also
+   what the bootloader asks for while it writes: each block is encrypted again,
+   with a session key.
    The same rules as flash.py, code_key.py and check_image.py of the TK11
-   firmware. Encryption of the 5.x programs: Daniel-Mor,
+   firmware. Encryption of the programs: Daniel-Mor,
    https://github.com/fagci/tk11-fw/issues/2.
    Pure helpers: nothing here talks to the radio nor to the page. */
 ;(function () {
@@ -23,8 +24,9 @@
     // would take the slots, configs and apps of the radio for something else.
     // Up to the end of the text: layout 20 is not layout 2.
     const LAYOUT_MARK = "F4HWN TK11 LAYOUT 2\0";
-    // What each bootloader version needs in the flash memory.
-    const WANTED = Object.freeze({ 5: "encrypted", 6: "plain" });
+    // What each bootloader version needs in the flash memory. 5 and 6 were tried
+    // on real radios.
+    const WANTED = Object.freeze({ 4: "encrypted", 5: "encrypted", 6: "plain", 7: "plain", 8: "plain" });
 
     function viewOf(bytes) {
         return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -40,7 +42,7 @@
     }
 
     // ---------------------------------------------
-    // The encryption of a 5.x program: each 32-bit word depends on its address
+    // The encryption of a program: each 32-bit word depends on its address
     // ---------------------------------------------
     const WORD_KEYS = [0x7696cb25, 0xe4a1ae04, 0x61c5fc30, 0x57ed7866];
 
@@ -352,7 +354,7 @@
     }
 
     // The image for a multiboot slot. The slots hold plain images, also on a
-    // radio with a 5.x bootloader: the firmware encrypts while it copies.
+    // radio that runs an encrypted program: the firmware encrypts while it copies.
     function forSlot(bytes) {
         const program = read(bytes);
         if (program.official) throw tk11Error("TK11_NO_MULTIBOOT");
