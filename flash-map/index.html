@@ -17,15 +17,12 @@
         <p class="subtitle" data-i18n="subtitle"></p>
       </div>
       <div class="header-controls">
-        <div class="model-switcher">
-          <span id="model-k1-label" data-model-label="k1">UV-K1 / UV-K5 V3</span>
-          <label class="model-switch">
-            <input id="model-toggle" type="checkbox" role="switch" aria-labelledby="model-k1-label model-k10-label">
-            <span class="model-slider" aria-hidden="true"></span>
-          </label>
-          <span id="model-k10-label" data-model-label="k10">UV-K10 Pro</span>
+        <div class="segmented" role="group" aria-label="Radio">
+          <button type="button" data-model="k1">UV-K1 / UV-K5 V3</button>
+          <button type="button" data-model="k10">UV-K10 Pro</button>
+          <button type="button" data-model="tk11">TK11</button>
         </div>
-        <div class="language-switch" role="group" aria-label="Language">
+        <div class="segmented" role="group" aria-label="Language">
           <button type="button" data-language="fr">FR</button>
           <button type="button" data-language="en">EN</button>
         </div>
@@ -56,6 +53,7 @@
   </div>
 
   <script src="flash-map-k10.js"></script>
+  <script src="flash-map-tk11.js"></script>
   <script src="flash-map.js"></script>
 </body>
 </html>

@@ -250,6 +250,13 @@ const I18N = {
         sourceIntro: "cette carte officielle est issue d’un travail collaboratif entre Armel (F4HWN) et Johan (F4WAT), consolidant le portage F4HWN UV-K10 Pro et le relevé de la Flash d’origine.",
         mappingWarning: "Allocation officielle UV-K10 Pro compactée : la banque de config 0 reste en 0x000000 et la calibration usine en 0x020000 reste protégée. La carte GPS hors ligne occupe 640 Kio en 0x160000–0x1FFFFF. Les apps forment un pool de 384 pages de 4 Kio (1,5 Mio, 192 apps au plus) : 128 pages juste sous la carte, en 0x0E0000–0x15FFFF, au-dessus du journal APRS (0x0DE000–0x0DFFFF), et 256 pages en 0x2EC000–0x3EBFFF, après le logo (0x200000), les journaux, le multiboot et les profils de la moitié F4HWN. Les assets terminent la Flash en 0x3EC000–0x3FFFFF et aucune zone Sonic n’est réservée. Le firmware K10 et UV Studio utilisent ces adresses.",
       },
+      tk11: {
+        eyebrow: "F4HWN · Quansheng TK11 · Référence développeur",
+        title: "Carte de la Flash TK11",
+        subtitle: "Flash SPI de l’AP8048 · 2 Mio · offsets physiques 0x000000 à 0x1FFFFF",
+        sourceIntro: "cette carte est dérivée des constantes du portage F4HWN TK11 et du relevé de la Flash d’origine.",
+        mappingWarning: "Cette carte décrit l’allocation numéro 2 de F4HWN Fusion pour le TK11 : la Flash porte aussi le bootloader et le programme actif, exécuté sur place en 0x008000. Trois slots de 192 Kio occupent 0x0C9000–0x158FFF, trois configs de 44 Kio 0x159000–0x179FFF, et les apps un pool de 129 pages de 4 Kio (516 Kio, 96 apps au plus) en 0x17A000–0x1FAFFF. Les données et la calibration d’usine, le son d’origine et la fin de la Flash, à partir de 0x1FC000, restent en place.",
+      },
     },
     overviewTitle: "Vue globale",
     overviewSubtitle: "Effacement par secteurs de 4 Kio · programmation par pages de 256 octets",
@@ -263,7 +270,7 @@ const I18N = {
     header: "Secteur header",
     image: "Image",
     spare: "Réserve",
-    legend: { cal: "Calibration usine", stock: "Données stock", shared: "Données partagées", profile: "Config par profil", slot: "Images multiboot", apps: "Apps actives", "apps-reserve": "Extension Apps réservée", assets: "Assets firmware", sonic: "Réservé Sonic 4K", log: "Journaux", free: "Non attribué" },
+    legend: { boot: "Bootloader", program: "Firmware actif", erased: "Effacé à chaque mise à jour", cal: "Calibration usine", stock: "Données stock", shared: "Données partagées", profile: "Config par profil", slot: "Images multiboot", apps: "Apps actives", "apps-reserve": "Extension Apps réservée", assets: "Assets firmware", sonic: "Réservé Sonic 4K", log: "Journaux", free: "Non attribué" },
   },
   en: {
     models: {
@@ -281,6 +288,13 @@ const I18N = {
         sourceIntro: "this official map is the result of a collaboration between Armel (F4HWN) and Johan (F4WAT), consolidating the UV-K10 Pro F4HWN port and the factory Flash survey.",
         mappingWarning: "Official compacted UV-K10 Pro allocation: config bank 0 stays at 0x000000 and factory calibration at 0x020000 remains protected. The offline GPS map occupies 640 KiB at 0x160000–0x1FFFFF. Apps form a pool of 384 pages of 4 KiB (1.5 MiB, 192 apps at most): 128 pages right below the map, at 0x0E0000–0x15FFFF, above the APRS log (0x0DE000–0x0DFFFF), and 256 pages at 0x2EC000–0x3EBFFF, after the logo (0x200000), the logs, the multiboot and the profiles of the F4HWN half. Assets end the Flash at 0x3EC000–0x3FFFFF and no Sonic area is reserved. The K10 firmware and UV Studio use these addresses.",
       },
+      tk11: {
+        eyebrow: "F4HWN · Quansheng TK11 · Developer reference",
+        title: "TK11 Flash map",
+        subtitle: "AP8048 SPI Flash · 2 MiB · physical offsets 0x000000 to 0x1FFFFF",
+        sourceIntro: "this map is derived from the constants of the F4HWN TK11 port and from the survey of the original Flash.",
+        mappingWarning: "This map describes allocation number 2 of F4HWN Fusion for the TK11: the Flash also holds the bootloader and the running program, executed in place at 0x008000. Three slots of 192 KiB occupy 0x0C9000–0x158FFF, three configs of 44 KiB 0x159000–0x179FFF, and apps a pool of 129 pages of 4 KiB (516 KiB, 96 apps at most) at 0x17A000–0x1FAFFF. The factory data and calibration, the original sound and the end of the Flash, from 0x1FC000, stay in place.",
+      },
     },
     overviewTitle: "Overview",
     overviewSubtitle: "4 KiB erase sectors · 256-byte program pages",
@@ -294,12 +308,13 @@ const I18N = {
     header: "Header sector",
     image: "Image",
     spare: "Spare",
-    legend: { cal: "Factory calibration", stock: "Stock data", shared: "Shared data", profile: "Per-profile config", slot: "Multiboot images", apps: "Active apps", "apps-reserve": "Reserved app expansion", assets: "Firmware assets", sonic: "Reserved for Sonic 4K", log: "Logs", free: "Unallocated" },
+    legend: { boot: "Bootloader", program: "Running firmware", erased: "Erased by every update", cal: "Factory calibration", stock: "Stock data", shared: "Shared data", profile: "Per-profile config", slot: "Multiboot images", apps: "Active apps", "apps-reserve": "Reserved app expansion", assets: "Firmware assets", sonic: "Reserved for Sonic 4K", log: "Logs", free: "Unallocated" },
   },
 };
 
-const FLASH_MAPS = { k1: FLASH_MAP_K1, k10: FLASH_MAP_K10 };
+const FLASH_MAPS = { k1: FLASH_MAP_K1, k10: FLASH_MAP_K10, tk11: FLASH_MAP_TK11 };
 
+// A source without a link is a file of a repository that is not public yet.
 const SOURCE_LINKS = {
   k1: [
     ["App/driver/eeprom_compat.c", "https://github.com/armel/uv-k1-k5v3-firmware-custom/blob/feature_update_v7/App/driver/eeprom_compat.c"],
@@ -319,6 +334,14 @@ const SOURCE_LINKS = {
     ["App/apps/app_overlay.h", "https://github.com/armel/uv-k10pro-firmware-custom/blob/main/App/apps/app_overlay.h"],
     ["App/fw_assets.h", "https://github.com/armel/uv-k10pro-firmware-custom/blob/main/App/fw_assets.h"],
     ["K10 Pro teardown · flash_mapping.md", "https://github.com/jdenoy/k10pro-teardown/blob/main/flash_mapping.md"],
+  ],
+  tk11: [
+    ["App/driver/flash_layout.h"],
+    ["App/driver/py25q16.c"],
+    ["App/driver/mb_flash.h"],
+    ["App/apps/app_overlay.h"],
+    ["tk11/docs/tk11-factory-data.md"],
+    ["fagci/tk11-fw · tk11-hardware.md", "https://github.com/fagci/tk11-fw/blob/HEAD/docs/tk11-hardware.md"],
   ],
 };
 
@@ -362,14 +385,14 @@ function getInitialLanguage() {
 
 function getInitialModel() {
   const query = new URLSearchParams(window.location.search).get("model");
-  if (query === "k1" || query === "k10") return query;
+  if (Object.hasOwn(FLASH_MAPS, query)) return query;
   let stored = null;
   try {
     stored = window.localStorage.getItem("f4hwn-flash-map-model");
   } catch (_) {
     // The selector still works when storage is unavailable on file:// pages.
   }
-  return stored === "k10" ? "k10" : "k1";
+  return Object.hasOwn(FLASH_MAPS, stored) ? stored : "k1";
 }
 
 function validateFlashMap(map, mapName) {
@@ -391,17 +414,19 @@ function renderOverview(language) {
 
   const rowSize = 0x200000;
   const rowCount = FLASH_MAP.meta.flashSize / rowSize;
+  const narrowBelow = FLASH_MAP.meta.narrowBelow ?? 0;
   for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
     const rowStart = rowIndex * rowSize;
     const rowEnd = rowStart + rowSize - 1;
     const group = make("div", "memory-row-group");
-    const row = make("div", "memory-row");
+    const row = make("div", narrowBelow ? "memory-row scaled" : "memory-row");
 
     for (const zone of FLASH_MAP.overview.filter((entry) => entry.start >= rowStart && entry.end <= rowEnd)) {
       const bytes = rangeSize(zone.start, zone.end);
       const button = make("button", `memory-segment kind-${zone.kind}`);
       button.type = "button";
-      button.style.flexGrow = String(bytes);
+      if (bytes < narrowBelow) button.classList.add("narrow");
+      else button.style.flexGrow = String(bytes);
       button.dataset.target = zone.target;
       button.title = `${text(zone.short, language)} · ${hex(zone.start)}–${hex(zone.end)} · ${formatSize(bytes, language)}`;
       button.append(make("strong", "", text(zone.short, language)), make("span", "", formatSize(bytes, language)));
@@ -419,7 +444,7 @@ function renderOverview(language) {
   const legend = $("#map-legend");
   legend.replaceChildren();
   const kindsInMap = new Set(FLASH_MAP.overview.map((zone) => zone.kind));
-  for (const kind of ["cal", "stock", "shared", "profile", "slot", "apps", "apps-reserve", "assets", "sonic", "log", "free"].filter((entry) => kindsInMap.has(entry))) {
+  for (const kind of ["boot", "program", "erased", "cal", "stock", "shared", "profile", "slot", "apps", "apps-reserve", "assets", "sonic", "log", "free"].filter((entry) => kindsInMap.has(entry))) {
     const item = make("span", "legend-item");
     item.append(make("i", `legend-swatch kind-${kind}`), document.createTextNode(I18N[language].legend[kind]));
     legend.append(item);
@@ -439,7 +464,7 @@ function renderTable(section, language) {
   const body = document.createElement("tbody");
   for (const [start, end, description] of section.rows) {
     const row = document.createElement("tr");
-    row.append(make("td", "mono", `${hex(start)}–${hex(end)}`));
+    row.append(make("td", "mono", `${typeof start === "object" ? text(start, language) : hex(start)}–${hex(end)}`));
     row.append(make("td", "", typeof start === "number" ? formatSize(rangeSize(start, end), language) : "—"));
     row.append(make("td", "", text(description, language)));
     body.append(row);
@@ -462,11 +487,12 @@ function renderSlots(panel, language) {
     const label = isMain ? `${I18N[language].slot} Main` : `${I18N[language].slot} ${index}`;
     card.append(make("h4", "", `${label} · ${hex(start)}–${hex(end)}`));
     const list = document.createElement("dl");
-    for (const [label, value] of [
+    const parts = [
       [I18N[language].header, `${hex(start)}–${hex(headerEnd)}`],
       [I18N[language].image, `${hex(imageStart)}–${hex(imageEnd)}`],
-      [I18N[language].spare, `${hex(imageEnd + 1)}–${hex(end)}`],
-    ]) {
+    ];
+    if (imageEnd < end) parts.push([I18N[language].spare, `${hex(imageEnd + 1)}–${hex(end)}`]);
+    for (const [label, value] of parts) {
       list.append(make("dt", "", `${label}:`), make("dd", "", value));
     }
     card.append(list);
@@ -534,11 +560,8 @@ function applyTranslations(language) {
   $$("[data-language]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.language === language));
   });
-  const toggle = $("#model-toggle");
-  toggle.checked = model === "k10";
-  toggle.setAttribute("aria-checked", String(toggle.checked));
-  $$("[data-model-label]").forEach((label) => {
-    label.classList.toggle("active", label.dataset.modelLabel === model);
+  $$("[data-model]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.model === model));
   });
   $("#map-updated").dateTime = FLASH_MAP.meta.updated;
   $("#map-updated").textContent = FLASH_MAP.meta.updated;
@@ -547,8 +570,8 @@ function applyTranslations(language) {
   sources.replaceChildren();
   for (const [label, href] of SOURCE_LINKS[model]) {
     const item = document.createElement("li");
-    const link = make("a", "", label);
-    link.href = href;
+    const link = make(href ? "a" : "span", "", label);
+    if (href) link.href = href;
     item.append(link);
     sources.append(item);
   }
@@ -579,16 +602,18 @@ $$("[data-language]").forEach((button) => {
   });
 });
 
-$("#model-toggle").addEventListener("change", (event) => {
-  model = event.currentTarget.checked ? "k10" : "k1";
-  FLASH_MAP = FLASH_MAPS[model];
-  try {
-    window.localStorage.setItem("f4hwn-flash-map-model", model);
-  } catch (_) {
-    // Keep the selected model for this page even if persistence is unavailable.
-  }
-  const url = new URL(window.location.href);
-  url.searchParams.set("model", model);
-  window.history.replaceState(null, "", url);
-  render(language);
+$$("[data-model]").forEach((button) => {
+  button.addEventListener("click", () => {
+    model = button.dataset.model;
+    FLASH_MAP = FLASH_MAPS[model];
+    try {
+      window.localStorage.setItem("f4hwn-flash-map-model", model);
+    } catch (_) {
+      // Keep the selected model for this page even if persistence is unavailable.
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("model", model);
+    window.history.replaceState(null, "", url);
+    render(language);
+  });
 });
