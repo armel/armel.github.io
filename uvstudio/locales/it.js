@@ -799,6 +799,8 @@ window.UVSTUDIO_LOCALES.it = {
   "appDescription_gpsmap": "Esplora le mappe offline installate da UVStudio, con fino a cinque livelli di zoom selezionabili e navigazione fluida tramite tastiera.",
   "appDescription_hellmaze": "Sparatutto in prima persona in un labirinto infestato dai demoni.",
   "appDescription_hf": "Ricevitore per onde corte AM, SSB e CW sull’UV-K10 Pro, da 150 kHz a 26,1 MHz con il Si4732: S-meter, nomi delle bande, larghezza di banda regolabile e sintonia fino a 10 Hz.",
+  "appDescription_hfrtty": "Riceve e decodifica la radiotelescrivente (RTTY) sull’UV-K10 Pro, da 150 kHz a 26,1 MHz con il Si4732: preset per il servizio meteo tedesco e i radioamatori, 45 e 50 baud, spettro audio.",
+  "appDescription_kissbt": "L’UV-K10 Pro come TNC KISS via Bluetooth, senza cavo: APRS su un telefono con APRS Vector, AFSK a 1200 baud.",
   "appDescription_kisstnc": "La radio come TNC KISS via USB-C: APRSdroid o qualsiasi client KISS, AFSK a 1200 baud.",
   "appDescription_minesweeper": "Il classico gioco del campo minato.",
   "appDescription_plasma": "Dimostrazione grafica con plasma animato.",

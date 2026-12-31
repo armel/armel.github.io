@@ -258,6 +258,28 @@ test('adds presentation metadata without changing the app binary format', () => 
     author: 'jdenoy',
     label: 'Broadcast Radio'
   });
+  assert.deepEqual(catalog.appDetails('HFRTTY.app'), {
+    id: 'hfrtty',
+    category: 'radio',
+    description: 'Receive and decode radioteletype (RTTY) on the UV-K10 Pro, 150 kHz to 26.1 MHz on the Si4732: German weather service and amateur presets, 45 and 50 baud, audio spectrum.',
+    descriptionKey: 'appDescription_hfrtty',
+    author: 'jdenoy',
+    label: 'HF RTTY'
+  });
+  assert.deepEqual(catalog.appDetails('KISSBT.app'), {
+    id: 'kissbt',
+    category: 'tools',
+    description: 'Use the UV-K10 Pro as a KISS TNC over Bluetooth, without a cable: APRS on a phone with APRS Vector, 1200-baud AFSK.',
+    descriptionKey: 'appDescription_kissbt',
+    author: 'jdenoy',
+    label: 'KISS BT'
+  });
+  // The names of their headers, as the radio lists them.
+  assert.equal(catalog.appCatalogId('HF RTTY'), 'hfrtty');
+  assert.equal(catalog.appCatalogId('KISS BT'), 'kissbt');
+  const k10 = 'armel/uv-k10pro-firmware-custom';
+  assert.equal(catalog.appManualURL('hfrtty', k10), 'https://github.com/armel/uv-k10pro-firmware-custom/wiki/App-HF-RTTY');
+  assert.equal(catalog.appManualURL('kissbt', k10), 'https://github.com/armel/uv-k10pro-firmware-custom/wiki/App-KISS-BT');
   // The radio lists it under the name of its header.
   assert.equal(catalog.appCatalogId('FM/AM Radio'), 'broadcastradio');
   assert.deepEqual(catalog.appDetails('HF.app'), {
@@ -429,7 +451,7 @@ test('compares app versions numerically and treats a release as newer than its p
 test('provides dedicated SVG pictograms for every catalog app and keeps a monogram fallback', () => {
   [
     'acarsrx', 'aircopy', 'aisrx', 'aprs', 'aprsdigi', 'aprsedit', 'aprsrx', 'aprstx', 'atisdscrx', 'atisrx', 'badapple', 'beacon', 'beam', 'breakout', 'broadcastfm', 'broadcastradio', 'channelbook',
-    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'hf', 'minesweeper',
+    'cwdecode', 'cwkeyer', 'cwmem', 'cwmemedit', 'cwqsoauto', 'cwtrainer', 'cwusb', 'cube3d', 'debug', 'epirb406', 'flashmap', 'foxhunt', 'gpsinfo', 'gpsmap', 'hellmaze', 'hf', 'hfrtty', 'kissbt', 'minesweeper',
     'plasma', 'pmr446', 'pocsagrx', 'qrmap', 'rapidroll', 'resistor', 'rflog', 'scan406', 'sigfinder', 'snake', 'sokoban', 'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41', 'spaceimpact',
     'spectrum', 'spectrum3d', 'sstv', 'systeminfo', 'tetris', 'tonecall'
   ].forEach(id => {
@@ -448,7 +470,7 @@ test('decodes the raw catalog screens and draws their lit pixels', () => {
     assert.equal(frame.length, 1024, id);
     assert.ok(frame.some(byte => byte), `${id} is blank`);
   });
-  ['aircopy', 'aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'hf', 'pmr446', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'rflog', 'sonde', 'spectrum'].forEach(id => {
+  ['aircopy', 'aprs', 'badapple', 'debug', 'foxhunt', 'geonav', 'gpsinfo', 'gpsmap', 'hf', 'hfrtty', 'kissbt', 'pmr446', 'breakout', 'systeminfo', 'sigfinder', 'broadcastfm', 'broadcastradio', 'beam', 'rflog', 'sonde', 'spectrum'].forEach(id => {
     assert.ok(ids.includes(id), id);
   });
   // No picture: the card keeps its footprint with the app icon.

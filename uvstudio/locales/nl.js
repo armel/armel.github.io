@@ -799,6 +799,8 @@ window.UVSTUDIO_LOCALES.nl = {
   "appDescription_gpsmap": "Bekijk offlinekaarten die vanuit UVStudio zijn geïnstalleerd, met maximaal vijf selecteerbare zoomniveaus en vloeiende navigatie via het toetsenblok.",
   "appDescription_hellmaze": "First-person shooter in een door demonen geteisterd doolhof.",
   "appDescription_hf": "Kortegolfontvanger voor AM, SSB en CW op de UV-K10 Pro, 150 kHz tot 26,1 MHz via de Si4732: S-meter, bandnamen, instelbare bandbreedte en afstemming tot op 10 Hz.",
+  "appDescription_hfrtty": "Ontvangt en decodeert radiotelex (RTTY) op de UV-K10 Pro, 150 kHz tot 26,1 MHz via de Si4732: voorinstellingen voor de Duitse weerdienst en zendamateurs, 45 en 50 baud, audiospectrum.",
+  "appDescription_kissbt": "De UV-K10 Pro als KISS-TNC via Bluetooth, zonder kabel: APRS op een telefoon met APRS Vector, AFSK 1200 baud.",
   "appDescription_kisstnc": "De radio als KISS-TNC via USB-C: APRSdroid of elke KISS-client, AFSK 1200 baud.",
   "appDescription_minesweeper": "Het klassieke mijnenvegerspel.",
   "appDescription_plasma": "Demonstratie van geanimeerde plasmagraphics.",

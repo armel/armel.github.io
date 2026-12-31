@@ -799,6 +799,8 @@ window.UVSTUDIO_LOCALES.ru = {
   "appDescription_gpsmap": "Просмотр офлайн-карт, установленных из UVStudio, с выбором до пяти уровней масштаба и плавной навигацией с клавиатуры.",
   "appDescription_hellmaze": "Шутер от первого лица в лабиринте, полном демонов.",
   "appDescription_hf": "КВ-приёмник AM, SSB и CW на UV-K10 Pro, от 150 кГц до 26,1 МГц через Si4732: S-метр, названия диапазонов, регулируемая полоса пропускания и настройка с шагом до 10 Гц.",
+  "appDescription_hfrtty": "Принимает и декодирует радиотелетайп (RTTY) на UV-K10 Pro, от 150 кГц до 26,1 МГц через Si4732: предустановки немецкой метеослужбы и любительских диапазонов, 45 и 50 бод, спектр звука.",
+  "appDescription_kissbt": "UV-K10 Pro как KISS TNC через Bluetooth, без кабеля: APRS на телефоне с APRS Vector, AFSK 1200 бод.",
   "appDescription_kisstnc": "Радиостанция как KISS TNC через USB-C: APRSdroid или любой KISS-клиент, AFSK 1200 бод.",
   "appDescription_minesweeper": "Классическая игра «Сапёр».",
   "appDescription_plasma": "Демонстрация анимированной плазменной графики.",

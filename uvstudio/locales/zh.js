@@ -799,6 +799,8 @@ window.UVSTUDIO_LOCALES.zh = {
   "appDescription_gpsmap": "浏览通过 UVStudio 安装的离线地图，支持最多五个可选缩放级别和键盘平滑导航。",
   "appDescription_hellmaze": "恶魔出没的迷宫中的第一人称射击游戏。",
   "appDescription_hf": "UV-K10 Pro 上的 AM、SSB 和 CW 短波接收机，使用 Si4732 覆盖 150 kHz 至 26.1 MHz：S 表、波段名称、可调带宽，调谐步进最小 10 Hz。",
+  "appDescription_hfrtty": "在 UV-K10 Pro 上接收并解码无线电传（RTTY），使用 Si4732 覆盖 150 kHz 至 26.1 MHz：内置德国气象局和业余无线电预设，45 和 50 波特，音频频谱。",
+  "appDescription_kissbt": "将 UV-K10 Pro 用作蓝牙连接的 KISS TNC，无需线缆：在手机上通过 APRS Vector 使用 APRS，1200 波特 AFSK。",
   "appDescription_kisstnc": "将电台用作 USB-C 连接的 KISS TNC：支持 APRSdroid 或任何 KISS 客户端，1200 波特 AFSK。",
   "appDescription_minesweeper": "经典扫雷游戏。",
   "appDescription_plasma": "动态等离子图形演示。",
