@@ -708,6 +708,7 @@ window.UVSTUDIO_LOCALES.pl = {
   "appCommunityGone": "Aplikację {0} usunięto z katalogu społeczności.",
   "appCommunityNeedsPool": "Firmware twojego radia jest nieaktualny: niektóre aplikacje społeczności nie są wyświetlane, bo wymagają nowszego. Zaktualizuj go w „Wgraj firmware”, aby je zobaczyć.",
   "appCommunityNotForRadio": "Niektóre aplikacje społeczności nie są wyświetlane, bo jeszcze nie działają na tym radiu.",
+  "appCommunityNotTested": "Aplikacje społeczności, których jeszcze nie przetestowano na tym radiu, nie są wyświetlane.",
   "appCommunityResultCount": "Aplikacje: {0}",
   "appCatalogSort": "Sortuj aplikacje",
   "appCatalogSortRecent": "Najnowsze",

@@ -783,6 +783,27 @@ test('the factory restore of a TK11 only starts once its user has agreed', async
   }
 });
 
+test('only offers a TK11 the community apps tested on it', () => {
+  const catalog = require('../js/app-catalog.js');
+  const entry = id => ({ id, name: id, version: '1.0', file: `apps/${id}/1.0/${id}.app`, category: 'tools', author: 'F4XYZ',
+    description: 'Something.', size: 1500, codeSize: 1200, assetSize: 0, sha256: 'b'.repeat(64) });
+  const apps = catalog.listCommunityApps({ format: 1, apps: ['alpha', 'beta'].map(entry) });
+  const shown = (storage, tested) => apps.map(app => catalog.communityAppFor(app, storage, tested)).filter(Boolean).map(app => app.id);
+  const own = id => catalog.catalogSourceFor(id).community;
+  const pool = { pool: true, apiLevel: 5 };
+  assert.deepEqual([shown(pool, own('tk11')), shown(null, own('tk11'))], [[], []]);
+  assert.deepEqual(shown(pool, new Set(['beta'])), ['beta']);
+  // Nothing changes for the other radios.
+  for (const id of ['k1k5v3', 'k10pro', undefined]) {
+    assert.equal(own(id), undefined);
+    assert.deepEqual(shown(pool, own(id)), ['alpha', 'beta']);
+  }
+  const page = read('js/app-catalog.js');
+  assert.match(page, /communityAppFor\(app, communityStorage, catalogSource\.community\)/);
+  // The radio is known after the list was read: the updates of the Installed tab follow too.
+  assert.match(page.slice(page.indexOf('function followRadio')), /^[\s\S]{0,700}publishCommunity\(\);[\s\S]{0,120}if \(!loaded\) return;/);
+});
+
 // The slots, the configs and the apps are at places that depend on the firmware.
 function layoutCheck(answer, runtimeProfile = tk11) {
   const asked = [];

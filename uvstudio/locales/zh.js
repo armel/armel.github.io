@@ -708,6 +708,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appCommunityGone": "{0} 已从社区目录中移除。",
   "appCommunityNeedsPool": "您电台的固件已过时：部分社区应用需要更新的固件，因此未显示。请在“刷写固件”中更新后查看。",
   "appCommunityNotForRadio": "部分社区应用尚不能在此电台上运行，因此未显示。",
+  "appCommunityNotTested": "尚未在此电台上测试过的社区应用不会显示。",
   "appCommunityResultCount": "{0} 个应用",
   "appCatalogSort": "应用排序",
   "appCatalogSortRecent": "最新发布",

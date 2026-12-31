@@ -41,6 +41,9 @@
   const TK11_SOURCE = Object.freeze({
     repo: 'armel/uv-tk11-firmware-custom', branch: BRANCH,
     manuals: REPO,
+    // The community apps are made for the UV-K1 and the UV-K10 Pro, and some use
+    // the registers of their chip: only those tested on a TK11, by id. None yet.
+    community: Object.freeze(new Set()),
     standIn: Object.freeze({
       repo: REPO, branch: BRANCH,
       without: Object.freeze(new Set([
@@ -635,7 +638,9 @@
   // fixed slots, header version 1 only, never converted. Null when it has
   // none for that radio. storage: null while the radio is unknown (the newest
   // version is shown), else { pool, apiLevel } (apiLevel 0: not known).
-  function communityAppFor(app, storage) {
+  // tested: the ids of the only ones for that radio, null when all are.
+  function communityAppFor(app, storage, tested = null) {
+    if (tested && !tested.has(app.id)) return null;
     if (!storage) return app;
     const variant = app.variants.find(item => (storage.pool || item.metadata.hdrVersion === 1) &&
       !(storage.apiLevel && item.metadata.apiMin > storage.apiLevel));
@@ -1066,13 +1071,15 @@
     // version 1 ones only, never converted. All of them until a radio is read;
     // the others are counted in a notice.
     function shownCommunityApps() {
-      return listedCommunityApps().map(app => communityAppFor(app, communityStorage)).filter(Boolean);
+      return listedCommunityApps().map(app => communityAppFor(app, communityStorage, catalogSource.community))
+        .filter(Boolean);
     }
 
     function applyCommunityState() {
       const listed = shownCommunityApps();
       const hidden = listedCommunityApps().length - listed.length;
-      const hiddenKey = communityStorage?.pool ? 'appCommunityNotForRadio' : 'appCommunityNeedsPool';
+      const hiddenKey = catalogSource.community ? 'appCommunityNotTested'
+        : (communityStorage?.pool ? 'appCommunityNotForRadio' : 'appCommunityNeedsPool');
       const hasApps = listed.length > 0;
       [communityView.search?.closest('label'), communityView.filters, communitySummaryEl].forEach(element => {
         if (element) element.hidden = !hasApps;
@@ -1979,6 +1986,10 @@
       ++metadataLoadSeq;        // drop what the other repository still has to answer
       ++compatibilityLoadSeq;
       ++appLoadSeq;
+      // The community apps, and their updates in the Installed tab, follow at once.
+      if (communityState === 'loaded') publishCommunity();
+      renderCardView(communityView);
+      applyCommunityState();
       if (!loaded) return;      // a load in progress starts again by itself
       loaded = false;
       if (!currentVersionEntry?.local) window.UVStudioFlash?.clearAppFromCatalog?.();

@@ -708,6 +708,7 @@ window.UVSTUDIO_LOCALES.pt = {
   "appCommunityGone": "{0} foi retirada do catálogo da comunidade.",
   "appCommunityNeedsPool": "O firmware do seu rádio está desatualizado: algumas apps da comunidade não são mostradas porque precisam de uma versão mais recente. Atualize-o em «Instalar firmware» para as ver.",
   "appCommunityNotForRadio": "Algumas apps da comunidade não são mostradas porque ainda não funcionam neste rádio.",
+  "appCommunityNotTested": "As apps da comunidade que ainda não foram testadas neste rádio não são mostradas.",
   "appCommunityResultCount": "{0} apps",
   "appCatalogSort": "Ordenar as apps",
   "appCatalogSortRecent": "Mais recentes",

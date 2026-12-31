@@ -708,6 +708,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "appCommunityGone": "{0} is uit de communitycatalogus verwijderd.",
   "appCommunityNeedsPool": "De firmware van je radio is verouderd: sommige community-apps worden niet getoond omdat ze een nieuwere nodig hebben. Werk hem bij via ‘Firmware flashen’ om ze te zien.",
   "appCommunityNotForRadio": "Sommige community-apps worden niet getoond omdat ze nog niet op deze radio werken.",
+  "appCommunityNotTested": "Community-apps die nog niet op deze radio zijn getest, worden niet getoond.",
   "appCommunityResultCount": "{0} apps",
   "appCatalogSort": "Apps sorteren",
   "appCatalogSortRecent": "Nieuwste eerst",

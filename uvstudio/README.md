@@ -83,7 +83,9 @@ operations and use DFU mode only when flashing firmware.
   has a version for each radio. Until then, the ACARS RX of the TK11 comes from
   `assets/apps/tk11/`: the UV-K1's receives nothing there. Once the repository of the
   TK11 is public, with its `archive/apps/v<version>/`, only that one is read, and
-  `standIn` in `js/app-catalog.js` can go, with `assets/apps/tk11/`.
+  `standIn` in `js/app-catalog.js` can go, with `assets/apps/tk11/`. The community
+  apps are made for the other radios: only those listed in `community`, once tested
+  on a TK11, are shown. A `.app` file can still be installed by hand.
 - **RF Log.** As on the other radios, with Fusion and its RfLog menu set to ON. N/A
   in this menu means that another firmware left something in the place of the log.
 - **Factory restore.** As on the other radios, the external flash comes first, then
