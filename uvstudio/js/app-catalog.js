@@ -28,17 +28,23 @@
   const K1_SOURCE = Object.freeze({ repo: REPO, branch: BRANCH });
   const K10_SOURCE = Object.freeze({ repo: 'armel/uv-k10pro-firmware-custom', branch: BRANCH });
 
-  // The TK11 runs the apps of the K1 as they are, but these ones: they use the
-  // registers of the K1's chip or a function its firmware does not have, or
-  // decode the received audio, which does not reach its microcontroller.
+  // The repository of the TK11, once it can be read. Until then, the apps of the
+  // K1, which the TK11 runs as they are, but these ones: they use the registers
+  // of the K1's chip or a function its firmware does not have, or decode the
+  // received audio, which does not reach its microcontroller. Flash Map is one of
+  // them: the TK11 has its own, for its own flash, and refuses the K1's.
   const TK11_SOURCE = Object.freeze({
-    repo: REPO, branch: BRANCH,
-    without: Object.freeze(new Set([
-      'cwkeyer', 'cwmem', 'cwmemedit', 'cwtrainer', 'cwusb', 'epirb406', 'hellmaze', 'scan406',
-      'cwqsoauto', 'aircopy', 'flashmap', 'kisstnc', 'pmr446', 'rflog', 'sstv', 'systeminfo',
-      'acarsrx', 'afscope', 'afspectro', 'aisrx', 'atisrx', 'dscrx', 'atisdscrx', 'sigfinder',
-      'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41'
-    ]))
+    repo: 'armel/uv-tk11-firmware-custom', branch: BRANCH,
+    manuals: REPO,
+    standIn: Object.freeze({
+      repo: REPO, branch: BRANCH,
+      without: Object.freeze(new Set([
+        'cwkeyer', 'cwmem', 'cwmemedit', 'cwtrainer', 'cwusb', 'epirb406', 'hellmaze', 'scan406',
+        'cwqsoauto', 'aircopy', 'flashmap', 'kisstnc', 'pmr446', 'sstv', 'systeminfo',
+        'acarsrx', 'afscope', 'afspectro', 'aisrx', 'atisrx', 'dscrx', 'atisdscrx', 'sigfinder',
+        'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41'
+      ]))
+    })
   });
 
   function catalogSourceFor(profileId) {
@@ -49,6 +55,17 @@
   // The apps of a listing that the radio of this catalog can use.
   function appsFor(source, apps) {
     return source.without ? apps.filter(app => !source.without.has(app.id)) : apps;
+  }
+
+  // The app versions of a radio, and the repository that gave them: its own, or
+  // the one that stands in for it.
+  async function readVersions(source, read) {
+    try {
+      return { source, versions: await read(source) };
+    } catch (error) {
+      if (!source.standIn) throw error;
+      return { source: source.standIn, versions: await read(source.standIn) };
+    }
   }
 
   const RAW_ROOT = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
@@ -809,6 +826,7 @@
     if (!section || !versionSelect || !appSelect) return;
 
     let catalogSource = catalogSourceFor(window.UVStudioRadioProfiles?.active()?.id);
+    let listingSource = catalogSource;   // the repository that answered for it
     let versions = [];
     let loaded = false;
     let loading = false;
@@ -1604,7 +1622,7 @@
           }
           meta.appendChild(author);
         }
-        const manualURL = app.community ? app.source : appManualURL(app.id, catalogSource.repo);
+        const manualURL = app.community ? app.source : appManualURL(app.id, catalogSource.manuals || catalogSource.repo);
         if (manualURL) {
           const manual = document.createElement('a');
           manual.className = 'app-catalog-source';
@@ -1767,14 +1785,17 @@
       if (localBuildChangeButton) localBuildChangeButton.hidden = !localDirectory;
     }
 
-    async function fetchApps(versionEntry, allowEmbeddedFallback = true) {
+    // The embedded listing is the K1's
+    const embeddedApps = (source, versionEntry) => appsFor(source.standIn || source, fallbackApps(versionEntry));
+
+    async function fetchApps(versionEntry, allowEmbeddedFallback = true, source = listingSource) {
       if (versionEntry.local) return listApps(localItems);
       try {
-        const response = await fetch(contentsURL(versionEntry.path, catalogSource), { cache: 'no-cache' });
+        const response = await fetch(contentsURL(versionEntry.path, source), { cache: 'no-cache' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return appsFor(catalogSource, listApps(await response.json()));
+        return appsFor(source, listApps(await response.json()));
       } catch (error) {
-        const fallback = allowEmbeddedFallback ? appsFor(catalogSource, fallbackApps(versionEntry)) : [];
+        const fallback = allowEmbeddedFallback ? embeddedApps(source, versionEntry) : [];
         if (fallback.length) return fallback;
         throw error;
       }
@@ -1875,23 +1896,28 @@
         let initial;
         let initialApps;
         let usingFallback = false;
+        let answered = source;
         try {
-          const response = await fetch(contentsURL(APPS_PATH, source), { cache: 'no-cache' });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          versions = listVersions(await response.json());
-          if (!versions.length) throw new Error('No app versions');
+          ({ source: answered, versions } = await readVersions(source, async from => {
+            const response = await fetch(contentsURL(APPS_PATH, from), { cache: 'no-cache' });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const list = listVersions(await response.json());
+            if (!list.length) throw new Error('No app versions');
+            return list;
+          }));
           // The version of the radio already read, else the latest.
           initial = versions.find(entry => entry.version === requestedFirmwareVersion) || versions[0];
-          initialApps = await fetchApps(initial, false);
+          initialApps = await fetchApps(initial, false, answered);
         } catch (error) {
           console.warn('The live app catalog is unavailable; using the embedded fallback.', error);
           usingFallback = true;
           versions = [{ ...FALLBACK_VERSION }];
           initial = versions[0];
-          initialApps = appsFor(source, fallbackApps(initial));
+          initialApps = embeddedApps(source, initial);
         }
         // Another radio was detected meanwhile: its catalog is read below.
         if (source !== catalogSource) return;
+        listingSource = answered;
 
         resetSelect(versionSelect, 'app_catalog_version_placeholder');
         versions.forEach(entry => {
@@ -1927,6 +1953,7 @@
       const source = catalogSourceFor(profileId);
       if (!profileId || source === catalogSource) return;
       catalogSource = source;
+      listingSource = source;
       metadataCache.clear();
       ++metadataLoadSeq;        // drop what the other repository still has to answer
       ++compatibilityLoadSeq;
@@ -2194,6 +2221,7 @@
     compareVersionsDesc,
     catalogSourceFor,
     appsFor,
+    readVersions,
     contentsURL,
     displayAppName,
     formatAppLabel,

@@ -75,15 +75,19 @@ operations and use DFU mode only when flashing firmware.
   or a radio with another layout than its own: it would write in the wrong place.
   Apps installed with an earlier layout cannot run any more: the next time an app
   is installed or removed, they go, with the pages that no app lists.
-- **Apps.** The catalog lists the apps of the UV-K1 that work on the TK11. The
-  other ones use the chip of the UV-K1, or need the received audio.
+- **Apps.** The catalog reads the apps of the firmware repository of the TK11.
+  While it cannot be read, it lists the apps of the UV-K1 that work on the TK11.
+  The other ones use the chip of the UV-K1, or need the received audio. Flash Map
+  has a version for each radio.
+- **RF Log.** As on the other radios, with Fusion and its RfLog menu set to ON. N/A
+  in this menu means that another firmware left something in the place of the log.
 - **Factory restore.** As on the other radios, the external flash comes first, then
-  the original program. What Fusion stored is erased, but not its calibration, and
-  the original start-up picture is put back from the image in `assets/factory/`:
-  Fusion has to run for that. The official file is yours to provide, since it
+  the original program. What Fusion stored is erased, but not its calibration nor
+  the RF and APRS logs, and the original start-up picture is put back from the
+  image in `assets/factory/`: Fusion has to run for that. The official file is yours to provide, since it
   depends on the bootloader: none comes with UV Studio.
-- **Not available.** The external flash can be backed up but not restored, and
-  there is no RF Log: the firmware of the TK11 offers neither.
+- **Not available.** The external flash can be backed up but not restored: the
+  firmware of the TK11 does not offer it.
 
 ## Run locally
 

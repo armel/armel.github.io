@@ -215,9 +215,9 @@ const FLASH_MAP_TK11 = {
       id: "rxtx-log", range: [0x0B5000, 0x0BCFFF],
       title: { fr: "Journal RX/TX", en: "RX/TX log" },
       rows: [
-        [0x0B5000, 0x0BCFFF, { fr: "Réservé au journal circulaire RX/TX : 1024 entrées × 32 octets", en: "Reserved for the circular RX/TX log: 1024 entries × 32 bytes" }],
+        [0x0B5000, 0x0BCFFF, { fr: "Journal circulaire RX/TX : 1024 entrées × 32 octets", en: "Circular RX/TX log: 1024 entries × 32 bytes" }],
       ],
-      note: { fr: "Même taille que sur l’UV-K1. Le journal n’est pas encore activé sur le TK11.", en: "Same size as on the UV-K1. The log is not enabled yet on the TK11." },
+      note: { fr: "Même taille que sur l’UV-K1 ; chaque entrée porte en plus la marque « RFL1 ». Si un autre firmware a laissé des données dans cette zone, Fusion n’y touche pas et le menu RfLog affiche N/A.", en: "Same size as on the UV-K1; each entry also carries the mark “RFL1”. When another firmware left data in this area, Fusion does not touch it and the RfLog menu shows N/A." },
     },
     {
       id: "aprs-log", range: [0x0BD000, 0x0BEFFF],

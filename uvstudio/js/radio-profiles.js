@@ -360,8 +360,7 @@
                 // Fusion only accepts writes to the places that are not its own.
                 externalFlashRestore: false,
                 factoryRestore: true,
-                // The RX/TX log is not a part of the TK11 firmware.
-                rfLog: false
+                rfLog: true
             })
         })
     });

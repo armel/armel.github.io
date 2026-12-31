@@ -50,7 +50,7 @@ where it is (`0x080000`–`0x0A0FFF`, `0x0C5000`–`0x0C8FFF` and from `0x1FC000
 its logo, at `0x156000`, gives way to slot 2. F4HWN takes the rest:
 
 - directory, calibration, logo and multiboot state: `0x0B0000`–`0x0B4FFF`;
-- RX/TX log (reserved), APRS log and workspace: `0x0B5000`–`0x0BFFFF`;
+- RX/TX log, APRS log and workspace (reserved): `0x0B5000`–`0x0BFFFF`;
 - 3 slots of 192 KiB, M, 1 and 2: `0x0C9000`–`0x158FFF`;
 - 3 configs of 44 KiB, M, 1 and 2: `0x159000`–`0x179FFF`;
 - app pool, 129 pages of 4 KiB (516 KiB, 96 apps at most):

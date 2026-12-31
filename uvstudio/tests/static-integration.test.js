@@ -2498,7 +2498,7 @@ test('gives the community apps their own tab, with a banner, one warning and a c
   assert.match(html, /<p class="app-community-notice" id="appCommunityNotice" role="status" hidden><\/p>/);
   assert.match(appCatalogSource, /fetch\(COMMUNITY_MANIFEST_URL, \{ cache: 'no-cache' \}\)/);
   assert.match(appCatalogSource, /const views = \[officialView, communityView\];/);
-  assert.match(appCatalogSource, /const manualURL = app\.community \? app\.source : appManualURL\(app\.id, catalogSource\.repo\);/);
+  assert.match(appCatalogSource, /const manualURL = app\.community \? app\.source : appManualURL\(app\.id, catalogSource\.manuals \|\| catalogSource\.repo\);/);
   assert.match(appCatalogSource, /manual\.rel = 'noopener noreferrer';/);
   // The Installed list marks a community app and offers its updates.
   assert.match(appCatalogSource, /new CustomEvent\('uvstudio:appcommunity'/);

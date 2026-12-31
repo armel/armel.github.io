@@ -680,15 +680,40 @@ test('the zones of the TK11 are those of flash_layout.h', () => {
   assert.equal(Math.floor((0x156000 - slots) / (firmwareImageMax + 0x1000)), 2);
 });
 
-test('the TK11 catalog offers the apps of the UV-K1 that work on it', () => {
+test('the TK11 reads its own apps, or those of the UV-K1 that work on it', async () => {
   const catalog = require('../js/app-catalog.js');
-  const source = catalog.catalogSourceFor('tk11');
-  assert.equal(source.repo, catalog.catalogSourceFor('k1k5v3').repo);
-  const names = ['APRS', 'BroadcastFM', 'POCSAGRX', 'Tetris', 'AFScope', 'CWKeyer', 'DSCRX', 'SondeRS41', 'SSTV'];
+  const own = catalog.catalogSourceFor('tk11');
+  const k1 = catalog.catalogSourceFor('k1k5v3');
+  assert.equal(own.repo, 'armel/uv-tk11-firmware-custom');
+  assert.equal(catalog.appManualURL('rflog', own.manuals), catalog.appManualURL('rflog', k1.repo));
+
+  const asked = [];
+  const answers = repos => async ({ repo }) => {
+    asked.push(repo);
+    if (!repos.includes(repo)) throw new Error('HTTP 404');
+    return [repo];
+  };
+  // Nothing is left out of its own repository, which has its own Flash Map.
+  assert.deepEqual(await catalog.readVersions(own, answers([own.repo, k1.repo])), { source: own, versions: [own.repo] });
+  assert.deepEqual(asked.splice(0), [own.repo]);
+  assert.equal(catalog.appsFor(own, [{ id: 'flashmap' }]).length, 1);
+  const { source } = await catalog.readVersions(own, answers([k1.repo]));
+  assert.deepEqual(asked.splice(0), [own.repo, k1.repo]);
+  assert.equal(source.repo, k1.repo);
+  await assert.rejects(catalog.readVersions(own, answers([])), /404/);
+  asked.length = 0;
+  await assert.rejects(catalog.readVersions(k1, answers([own.repo])), /404/);
+  assert.deepEqual(asked, [k1.repo]);
+
+  const names = ['APRS', 'BroadcastFM', 'POCSAGRX', 'RFLog', 'Tetris', 'AFScope', 'CWKeyer', 'DSCRX', 'FlashMap', 'SondeRS41', 'SSTV'];
   const apps = catalog.listApps(names.map(name => ({ type: 'file', name: `${name}.app`, download_url: 'https://x' })));
   assert.deepEqual(catalog.appsFor(source, apps).map(app => app.name).sort(),
-    ['APRS.app', 'BroadcastFM.app', 'POCSAGRX.app', 'Tetris.app']);
+    ['APRS.app', 'BroadcastFM.app', 'POCSAGRX.app', 'RFLog.app', 'Tetris.app']);
   assert.equal(catalog.appsFor(catalog.catalogSourceFor('k1k5v3'), apps).length, names.length);
+});
+
+test('the RF log of the TK11 can be read and exported', () => {
+  assert.equal(tk11.features.rfLog, true);
 });
 
 test('nothing rewrites the flash of a TK11 but what its firmware accepts', () => {
