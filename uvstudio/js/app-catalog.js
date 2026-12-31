@@ -32,7 +32,9 @@
   // K1, which the TK11 runs as they are, but these ones: they use the registers
   // of the K1's chip or a function its firmware does not have, or decode the
   // received audio, which does not reach its microcontroller. Flash Map is one of
-  // them: the TK11 has its own, for its own flash, and refuses the K1's.
+  // them: the TK11 has its own, for its own flash, and refuses the K1's. ATIS RX,
+  // DSC RX and POCSAG RX do work: its firmware feeds them from the data modem of
+  // the radio chip.
   const TK11_SOURCE = Object.freeze({
     repo: 'armel/uv-tk11-firmware-custom', branch: BRANCH,
     manuals: REPO,
@@ -41,7 +43,7 @@
       without: Object.freeze(new Set([
         'cwkeyer', 'cwmem', 'cwmemedit', 'cwtrainer', 'cwusb', 'epirb406', 'hellmaze', 'scan406',
         'cwqsoauto', 'aircopy', 'flashmap', 'kisstnc', 'pmr446', 'sstv', 'systeminfo',
-        'acarsrx', 'afscope', 'afspectro', 'aisrx', 'atisrx', 'dscrx', 'atisdscrx', 'sigfinder',
+        'acarsrx', 'afscope', 'afspectro', 'aisrx', 'sigfinder',
         'sonde', 'sondem10', 'sondem20', 'sondemrz', 'sonders41'
       ]))
     })

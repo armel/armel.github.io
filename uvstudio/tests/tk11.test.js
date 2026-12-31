@@ -705,10 +705,10 @@ test('the TK11 reads its own apps, or those of the UV-K1 that work on it', async
   await assert.rejects(catalog.readVersions(k1, answers([own.repo])), /404/);
   assert.deepEqual(asked, [k1.repo]);
 
-  const names = ['APRS', 'BroadcastFM', 'POCSAGRX', 'RFLog', 'Tetris', 'AFScope', 'CWKeyer', 'DSCRX', 'FlashMap', 'SondeRS41', 'SSTV'];
+  const names = ['APRS', 'ATISRX', 'BroadcastFM', 'DSCRX', 'POCSAGRX', 'RFLog', 'Tetris', 'ACARSRX', 'AFScope', 'CWKeyer', 'FlashMap', 'SondeRS41', 'SSTV'];
   const apps = catalog.listApps(names.map(name => ({ type: 'file', name: `${name}.app`, download_url: 'https://x' })));
   assert.deepEqual(catalog.appsFor(source, apps).map(app => app.name).sort(),
-    ['APRS.app', 'BroadcastFM.app', 'POCSAGRX.app', 'RFLog.app', 'Tetris.app']);
+    ['APRS.app', 'ATISRX.app', 'BroadcastFM.app', 'DSCRX.app', 'POCSAGRX.app', 'RFLog.app', 'Tetris.app']);
   assert.equal(catalog.appsFor(catalog.catalogSourceFor('k1k5v3'), apps).length, names.length);
 });
 
