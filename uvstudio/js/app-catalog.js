@@ -1471,26 +1471,31 @@
       let done = 0;
       let failed = '';
       try {
-        for (const app of plan.install) {
-          if (installAll.stop) break;
-          Object.assign(installAll, { index: done, label: app.label || app.name, percent: 0 });
-          // The card being written shows its progress, as with its own button.
-          catalogProgress = { id: appCatalogId(app.name), percent: 0, shown: 0, installedSnapshot: null,
-            operationDone: false, fillDone: false, holdTimer: 0 };
-          const option = [...appSelect.options].find(item => item.value === app.url);
-          if (option) appSelect.value = app.url;
-          renderCatalogCards();
-          const installed = await flash.installAppFromURL(app.url, app.name, {
-            sha256: app.sha256,
-            onProgress: percent => {
-              installAll.percent = percent;
-              updateCatalogProgress(percent);
-              renderInstallAll();
-            }
-          });
-          if (!installed) { failed = installAll.label; break; }
-          done++;
-        }
+        // One operation for all the apps, not one each.
+        const started = await flash.withAppsInstallOperation(async operation => {
+          for (const app of plan.install) {
+            if (installAll.stop) break;
+            Object.assign(installAll, { index: done, label: app.label || app.name, percent: 0 });
+            // The card being written shows its progress, as with its own button.
+            catalogProgress = { id: appCatalogId(app.name), percent: 0, shown: 0, installedSnapshot: null,
+              operationDone: false, fillDone: false, holdTimer: 0 };
+            const option = [...appSelect.options].find(item => item.value === app.url);
+            if (option) appSelect.value = app.url;
+            renderCatalogCards();
+            const installed = await flash.installAppFromURL(app.url, app.name, {
+              sha256: app.sha256,
+              operation,
+              onProgress: percent => {
+                installAll.percent = percent;
+                updateCatalogProgress(percent);
+                renderInstallAll();
+              }
+            });
+            if (!installed) { failed = installAll.label; break; }
+            done++;
+          }
+        });
+        if (!started) failed = plan.install[0].label || plan.install[0].name;
         // Every app written: the bar shown full a moment before the result.
         if (done === plan.install.length) {
           installAll.percent = 100;

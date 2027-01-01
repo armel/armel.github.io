@@ -945,6 +945,7 @@ window.UVStudioFlash = Object.freeze({
   loadSlotFirmwareFromURL,
   loadAppFromURL,
   installAppFromURL,
+  withAppsInstallOperation,
   // The Catalog tab's Delete all, next to Install all: the same flow and
   // confirmation as the Installed tab's button.
   deleteAllApps: () => appDeleteAllFlow(),
@@ -7278,9 +7279,26 @@ async function appPoolWrite(slot, pages, parts, header, ts, report) {
   if (st !== 0) throw new Error('header: ' + appStatusText(st));
 }
 
+// Install all: one operation around the whole run. The connection label then
+// stays still from one app to the next, and the port cannot be released between
+// two. run() gets the operation, to pass on to installAppFromURL(). False when
+// another operation is in progress: nothing was started.
+async function withAppsInstallOperation(run) {
+  const op = beginToolsOperation('apps-install', true);
+  if (!op) return false;
+  updateAppButtons();
+  try {
+    await run(op);
+    return true;
+  } finally {
+    await finishAppOperation(op);
+  }
+}
+
+// operation (optional): the one of a run in progress (withAppsInstallOperation)
 // onProgress (optional): report progress to the caller (catalog card mini gauge)
 // instead of the shared progress bar under the tool.
-async function appInstallFlow({ onProgress } = {}) {
+async function appInstallFlow({ onProgress, operation = null } = {}) {
   if (appOrderIsDirty()) {
     log(t('appOrderApplyFirst'), 'error');
     return;
@@ -7324,7 +7342,8 @@ async function appInstallFlow({ onProgress } = {}) {
   }
   const total = code.length + assets.length;
 
-  const op = beginToolsOperation('apps-install', true);
+  const partOfRun = Boolean(operation) && operation === activeOperationToken;
+  const op = partOfRun ? operation : beginToolsOperation('apps-install', true);
   if (!op) return;
   const inline = typeof onProgress === 'function';
   let inlinePercent = -1;
@@ -7409,7 +7428,7 @@ async function appInstallFlow({ onProgress } = {}) {
   } catch (e) {
     log(t('appsError', e?.message ?? String(e)), 'error');
   } finally {
-    await finishAppOperation(op);
+    if (!partOfRun) await finishAppOperation(op);
   }
   return false;
 }
