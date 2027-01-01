@@ -1767,6 +1767,7 @@ display: none !important;
   font-size: 12px;
   font-weight: 600;
 }
+#pane-tools .app-community-notice.is-info { color: var(--text-muted); font-weight: 400; }
 #pane-tools .app-community-notice[hidden] { display: none; }
 #pane-tools .app-community .app-category-filters[hidden],
 #pane-tools .app-community .app-catalog-summary[hidden] { display: none; }
@@ -1979,6 +1980,7 @@ display: none !important;
 [data-theme="dark"] #pane-tools .app-device-main div span,
 [data-theme="dark"] #pane-tools .app-capacity-copy span,
 [data-theme="dark"] #pane-tools .app-catalog-summary,
+[data-theme="dark"] #pane-tools .app-community-notice.is-info,
 [data-theme="dark"] #pane-tools .app-catalog-meta,
 [data-theme="dark"] #pane-tools .app-empty-installed {
   color: #a8b4c5;

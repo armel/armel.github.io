@@ -1103,6 +1103,8 @@
         const notice = communityNotice || (hidden > 0 && !hinted ? [hiddenKey] : null);
         communityNoticeEl.hidden = !notice;
         communityNoticeEl.textContent = notice ? t(...notice) : '';
+        // Nothing wrong there, nothing to do either: not in the warning color.
+        communityNoticeEl.classList.toggle('is-info', notice?.[0] === 'appCommunityNotDeclared');
       }
       const tabCount = document.getElementById('appCommunityTabCount');
       if (tabCount) tabCount.textContent = communityState === 'loaded' ? String(listed.length) : '—';
