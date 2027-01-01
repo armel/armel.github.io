@@ -805,7 +805,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=98/);
+  assert.match(html, /css\/tools\.css\?v=101/);
   assert.match(html, /js\/flash\.js\?v=163/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
@@ -2586,7 +2586,7 @@ test('lets a developer propose an app from the Community tab', () => {
   assert.match(flashSource, /const K5VIEWER_PING = Uint8Array\.of\(0x55, 0xAA, 0x00, 0x00\);/);
   assert.match(flashSource, /const token = beginToolsOperation\('capture-screen', false\);/);
   assert.match(submitSource, /viewer\.connected && viewer\.connected\(\) \? viewer\.lastFrame\(\) : null/);
-  assert.equal(html.match(/<input type="checkbox" id="appSubmit\w+" required \/>/g).length, 3);
+  assert.equal(html.match(/<input type="checkbox" id="appSubmit\w+" required \/>/g).length, 2);
   // Loaded after the catalog, whose painter and official ids it uses.
   assert.match(html, /<script src="js\/app-catalog\.js\?v=\d+"><\/script>\n<script src="js\/app-submit\.js\?v=\d+"><\/script>/);
   assert.match(appCatalogSource, /function isOfficialApp\(id\)/);

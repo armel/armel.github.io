@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/uv-studio-radio.svg">
 <link href="css/core.css?v=5" rel="stylesheet">
 <link href="css/viewer.css?v=13" rel="stylesheet">
-<link href="css/tools.css?v=98" rel="stylesheet">
+<link href="css/tools.css?v=101" rel="stylesheet">
 <link href="css/studio.css?v=42" rel="stylesheet">
 <link href="css/gps-map.css?v=24" rel="stylesheet">
 </head>
@@ -963,8 +963,14 @@
                                     <input type="text" id="appSubmitSource" inputmode="url" maxlength="208" pattern="https://\S{4,200}" spellcheck="false" placeholder="https://github.com/…" />
                                 </div>
                             </div>
+                            <fieldset class="app-submit-agree app-submit-radios">
+                                <legend data-i18n="appSubmitWorksOn">This app works on:</legend>
+                                <label><input type="checkbox" id="appSubmitRadio-k1k5v3" /><span>UV-K1 / UV-K5 V3</span></label>
+                                <label><input type="checkbox" id="appSubmitRadio-k10pro" /><span>UV-K10 Pro</span></label>
+                                <label><input type="checkbox" id="appSubmitRadio-tk11" /><span>TK11</span></label>
+                                <p class="slot-meta app-submit-status" id="appSubmitHardware" aria-live="polite"></p>
+                            </fieldset>
                             <fieldset class="app-submit-agree">
-                                <label><input type="checkbox" id="appSubmitTested" required /><span data-i18n="appSubmitAgreeTested">I tested this app on my radio.</span></label>
                                 <label><input type="checkbox" id="appSubmitRights" required /><span data-i18n="appSubmitAgreeRights">I may distribute this app and agree to its redistribution through UV Studio.</span></label>
                                 <label><input type="checkbox" id="appSubmitRemoval" required /><span data-i18n="appSubmitAgreeRemoval">I understand that the app can be removed from the catalog at any time.</span></label>
                             </fieldset>
@@ -1531,16 +1537,16 @@
 </template>
 
 <!-- ═══════════ Scripts (all local, file://-friendly) ═══════════ -->
-<script src="locales/en.js?v=158"></script>
-<script src="locales/fr.js?v=158"></script>
-<script src="locales/it.js?v=158"></script>
-<script src="locales/es.js?v=158"></script>
-<script src="locales/de.js?v=158"></script>
-<script src="locales/pt.js?v=158"></script>
-<script src="locales/ru.js?v=158"></script>
-<script src="locales/pl.js?v=158"></script>
-<script src="locales/zh.js?v=158"></script>
-<script src="locales/nl.js?v=158"></script>
+<script src="locales/en.js?v=161"></script>
+<script src="locales/fr.js?v=161"></script>
+<script src="locales/it.js?v=161"></script>
+<script src="locales/es.js?v=161"></script>
+<script src="locales/de.js?v=161"></script>
+<script src="locales/pt.js?v=161"></script>
+<script src="locales/ru.js?v=161"></script>
+<script src="locales/pl.js?v=161"></script>
+<script src="locales/zh.js?v=161"></script>
+<script src="locales/nl.js?v=161"></script>
 <script src="js/studio-preferences.js?v=4"></script>
 <script src="js/studio-i18n.js?v=5"></script>
 <script src="js/studio-serial.js?v=5"></script>
@@ -1557,8 +1563,8 @@
 <script src="js/flash-catalog.js?v=26"></script>
 <script src="js/app-dates.js?v=2"></script>
 <script src="js/app-screens.js?v=22"></script>
-<script src="js/app-catalog.js?v=71"></script>
-<script src="js/app-submit.js?v=13"></script>
+<script src="js/app-catalog.js?v=74"></script>
+<script src="js/app-submit.js?v=17"></script>
 <script src="js/gps-map-plan.js?v=21"></script>
 <script src="js/gps-map-package.js?v=19"></script>
 <script src="js/gps-map-region.js?v=1"></script>

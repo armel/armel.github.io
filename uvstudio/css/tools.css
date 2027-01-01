@@ -2044,6 +2044,17 @@ display: none !important;
   font-weight: 400;
 }
 #pane-tools .app-submit-agree input { margin-top: 2px; accent-color: var(--accent); }
+/* The radios it works on: on the line of their question while there is room. */
+#pane-tools .app-submit-radios { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+#pane-tools .app-submit-radios .app-submit-status { flex: 1 1 100%; margin: 0; }
+#pane-tools .app-submit-radios .app-submit-status:empty { display: none; }
+#pane-tools .app-submit-radios legend {
+  float: left;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
 #pane-tools .app-submit-preview { margin-bottom: 14px; }
 #pane-tools .app-submit-preview-label {
   display: block;

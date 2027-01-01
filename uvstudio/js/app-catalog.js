@@ -41,9 +41,6 @@
   const TK11_SOURCE = Object.freeze({
     repo: 'armel/uv-tk11-firmware-custom', branch: BRANCH,
     manuals: REPO,
-    // The community apps are made for the UV-K1 and the UV-K10 Pro, and some use
-    // the registers of their chip: only those tested on a TK11, by id. None yet.
-    community: Object.freeze(new Set()),
     standIn: Object.freeze({
       repo: REPO, branch: BRANCH,
       without: Object.freeze(new Set([
@@ -427,6 +424,10 @@
   const APP_SORT_PREFERENCE = 'uvstudio.appCatalogSort';
   // Cards shown at first in a tab, and added by "Show more".
   const CARDS_PAGE = 24;
+  // Each version in apps.json names the radios it works on, by profile id, as
+  // its author declares them in the submission form. The apps published before
+  // the form asked name none: they are for these two.
+  const COMMUNITY_FIRST_RADIOS = ['k1k5v3', 'k10pro'];
   const COMMUNITY_CATEGORIES = new Set(['radio', 'tools', 'games', 'demos']);
   const STANDARD_APP_CODE_MAX = 0x1000;
   // APP_FLAG_BIG_SLOT (app_overlay.h): the code fits a classic slot, but the
@@ -569,6 +570,7 @@
       size: variant.size,
       sha256: variant.sha256,
       published: Date.parse(text(variant.published)) || 0,   // this version, not the app's first one
+      radios: Array.isArray(variant.radios) ? variant.radios : COMMUNITY_FIRST_RADIOS,
       metadata: { name, version: variant.version, codeSize: variant.codeSize,
         assetSize: variant.assetSize, flags, hdrVersion: hdr,
         apiMin: Number.isInteger(variant.api) ? variant.api : 0,
@@ -638,12 +640,11 @@
   // fixed slots, header version 1 only, never converted. Null when it has
   // none for that radio. storage: null while the radio is unknown (the newest
   // version is shown), else { pool, apiLevel } (apiLevel 0: not known).
-  // tested: the ids of the only ones for that radio, null when all are.
-  function communityAppFor(app, storage, tested = null) {
-    if (tested && !tested.has(app.id)) return null;
-    if (!storage) return app;
-    const variant = app.variants.find(item => (storage.pool || item.metadata.hdrVersion === 1) &&
-      !(storage.apiLevel && item.metadata.apiMin > storage.apiLevel));
+  // radio: its profile id, null while unknown.
+  function communityAppFor(app, storage, radio = null) {
+    const variant = app.variants.find(item => (!radio || item.radios.includes(radio)) &&
+      (!storage || ((storage.pool || item.metadata.hdrVersion === 1) &&
+        !(storage.apiLevel && item.metadata.apiMin > storage.apiLevel))));
     return variant ? { ...app, ...variant } : null;
   }
 
@@ -851,7 +852,8 @@
       .map(id => document.getElementById(id)).filter(Boolean);
     if (!section || !versionSelect || !appSelect) return;
 
-    let catalogSource = catalogSourceFor(window.UVStudioRadioProfiles?.active()?.id);
+    let radioId = window.UVStudioRadioProfiles?.active()?.id || null;   // the last radio detected
+    let catalogSource = catalogSourceFor(radioId);
     let listingSource = catalogSource;   // the repository that answered for it
     let versions = [];
     let loaded = false;
@@ -1071,15 +1073,16 @@
     // version 1 ones only, never converted. All of them until a radio is read;
     // the others are counted in a notice.
     function shownCommunityApps() {
-      return listedCommunityApps().map(app => communityAppFor(app, communityStorage, catalogSource.community))
-        .filter(Boolean);
+      return listedCommunityApps().map(app => communityAppFor(app, communityStorage, radioId)).filter(Boolean);
     }
 
     function applyCommunityState() {
       const listed = shownCommunityApps();
       const hidden = listedCommunityApps().length - listed.length;
-      const hiddenKey = catalogSource.community ? 'appCommunityNotTested'
-        : (communityStorage?.pool ? 'appCommunityNotForRadio' : 'appCommunityNeedsPool');
+      const undeclared = listedCommunityApps().filter(app => !communityAppFor(app, null, radioId)).length;
+      // A firmware update first, when it would show more: the user can do it.
+      const hiddenKey = hidden > undeclared && !communityStorage?.pool ? 'appCommunityNeedsPool'
+        : (undeclared ? 'appCommunityNotDeclared' : 'appCommunityNotForRadio');
       const hasApps = listed.length > 0;
       [communityView.search?.closest('label'), communityView.filters, communitySummaryEl].forEach(element => {
         if (element) element.hidden = !hasApps;
@@ -1978,18 +1981,20 @@
     // The radio detected decides the repository. A catalog already on screen
     // is replaced; otherwise the right one is read when the Apps view opens.
     function followRadio(profileId) {
+      if (!profileId || profileId === radioId) return;
+      radioId = profileId;
+      // The community apps, and their updates in the Installed tab, follow at once.
+      if (communityState === 'loaded') publishCommunity();
+      renderCardView(communityView);
+      applyCommunityState();
       const source = catalogSourceFor(profileId);
-      if (!profileId || source === catalogSource) return;
+      if (source === catalogSource) return;
       catalogSource = source;
       listingSource = source;
       metadataCache.clear();
       ++metadataLoadSeq;        // drop what the other repository still has to answer
       ++compatibilityLoadSeq;
       ++appLoadSeq;
-      // The community apps, and their updates in the Installed tab, follow at once.
-      if (communityState === 'loaded') publishCommunity();
-      renderCardView(communityView);
-      applyCommunityState();
       if (!loaded) return;      // a load in progress starts again by itself
       loaded = false;
       if (!currentVersionEntry?.local) window.UVStudioFlash?.clearAppFromCatalog?.();

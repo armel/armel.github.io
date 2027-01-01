@@ -519,6 +519,7 @@ test('lists the community apps of apps.json, never in place of an official one',
     size: 1500, category: 'tools', description: 'Track satellite passes.', descriptionKey: '', author: 'F4XYZ',
     source: 'https://github.com/f4xyz/skywatch', sha256: 'a'.repeat(64), screen: undefined, community: true,
     published: 0,   // no date in this entry
+    radios: ['k1k5v3', 'k10pro'],   // published before the form asked
     metadata: { name: 'Sky Watch', version: '1.2', codeSize: 1200, assetSize: 236, flags: 0, hdrVersion: 1,
       apiMin: 0, slotKind: 'standard', slotKinds: ['standard'] },
     variants: sky.variants

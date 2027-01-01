@@ -76,7 +76,7 @@ test('accepts a well-built app and reads its header', () => {
   const { app, error } = submit.checkApp(makeApp({ caps: 0x21, api: 4 }));
   assert.equal(error, null);
   assert.deepEqual(app, { name: 'Sky Watch', version: '1.0', api: 4, caps: 0x21, codeSize: 1200, assetSize: 100,
-    hdr: 1, flags: 1, pages: 2, id: 'skywatch' });
+    hdr: 1, flags: 1, pages: 2, hardware: [], id: 'skywatch' });
 });
 
 test('refuses an app the radio would refuse, with a translatable reason', () => {
@@ -189,6 +189,49 @@ test('rebuilds the radio screen from the K5Viewer frames of the tools connection
   assert.deepEqual(screenTrack.rows, rows);
 });
 
+// Thumb code, and the two ways an app reaches the hardware of the UV-K10 Pro.
+const thumb = (...halfwords) => Buffer.from(Uint16Array.from(halfwords).buffer);
+const service = (offset, operation) => thumb(0x2300 | offset / 2, 0x005B, 0x58E3, 0x2000 | operation, 0x4798, 0x4770);
+function i2c(port, write, read) {
+  const literal = Buffer.alloc(4);
+  literal.writeUInt32LE(port);
+  return Buffer.concat([thumb(0x4C01, 0x2000 | write, 0x2000 | read, 0x4770), literal]);
+}
+
+test('recognises the hardware of the UV-K10 Pro in the code of an app, as the community check does', () => {
+  const [gpioA, gpioB] = [0x50000000, 0x50000400];
+  // The same cases as tests/test_k10_hardware.py in the community repository.
+  for (const [name, code, expected] of [
+    ['the GPS sentences', service(412, 8), ['GPS']],
+    ['the GPS time zone', service(412, 9), ['GPS']],
+    ['the Bluetooth supply', service(412, 10), ['Bluetooth']],
+    ['another operation of radio_ctl', service(412, 2), []],
+    ['gps_position, which a K5Viewer answers on any radio', service(404, 8), []],
+    ['an offset made by additions, a call in place of a return',
+      thumb(0x0023, 0x33FF, 0x335D, 0x6C1B, 0x2009, 0x4718), ['GPS']],
+    ['the operation lost before the call', thumb(0x23CE, 0x005B, 0x58E3, 0x2008, 0xF000, 0xF800, 0x4798), []],
+    ['the Si4732', i2c(gpioB, 0x22, 0x23), ['Si4732']],
+    ['the Si4732, acknowledge bit included', i2c(gpioB, 0x45, 0x47), ['Si4732']],
+    ['the BK1080, on the same bus', i2c(gpioB, 0x80, 0x81), []],
+    ['a Si4732 added to a UV-K1, on other pins', i2c(gpioA, 0x22, 0x23), []],
+    ['nothing', thumb(0x4770), []]
+  ]) assert.deepEqual(submit.k10Hardware([code]), expected, name);
+  assert.deepEqual(submit.k10Hardware([service(412, 10), i2c(gpioB, 0x22, 0x23), service(412, 8)]), ['GPS', 'Si4732', 'Bluetooth']);
+  assert.deepEqual(submit.k10Hardware([i2c(gpioB, 0, 0), i2c(0, 0x22, 0x23)]), []);
+  assert.deepEqual(submit.k10Hardware([Buffer.alloc(0), Buffer.alloc(1), Buffer.alloc(4095, 0xFF)]), []);
+  // In the .app itself, in a leaf of a paged one too.
+  assert.deepEqual(submit.checkApp(makeApp({ code: service(412, 8) })).app.hardware, ['GPS']);
+  const leaf = Buffer.concat(Array(100).fill(service(412, 9)));
+  const { app } = submit.checkApp(makeApp({ hdr: 2, api: 5, flags: 0x1001, code: pagedCode({ leaves: [leaf] }) }));
+  assert.deepEqual(app.hardware, ['GPS']);
+});
+
+test('tells the author of an app that uses the hardware of the UV-K10 Pro', async () => {
+  const note = async code => (await filledForm({ code })).$('appSubmitHardware').textContent;
+  assert.equal(await note(service(412, 8)), 'appSubmitHardware');
+  assert.equal(await note(undefined), '');
+});
+
 test('writes files inline as raw deflate in base64url, as the community check reads them', async () => {
   const bytes = makeApp();
   const payload = await submit.encodePayload('screen', bytes, deflate);
@@ -201,24 +244,28 @@ test('writes files inline as raw deflate in base64url, as the community check re
 test('writes the issue the submission form makes', async () => {
   const { app } = submit.checkApp(makeApp());
   const issue = submit.buildIssue(
-    { author: '  F4XYZ ', category: 'Tools', description: 'Track satellite\npasses and show the next one.', firmware: 'v7.0.0 Fusion', source: '' },
+    { author: '  F4XYZ ', category: 'Tools', description: 'Track satellite\npasses and show the next one.',
+      radios: ['k10pro', 'tk11'], firmware: 'v7.0.0 Fusion', source: '' },
     app, 'ab'.repeat(32), 'uvstudio-screen:1:BBBB'
   );
   assert.equal(issue.title, '[App] Sky Watch 1.0');
   const labels = [...issue.body.matchAll(/^### (.+)$/gm)].map(match => match[1]);
   // The labels of .github/ISSUE_TEMPLATE/submit-app.yml in the community repository.
-  assert.deepEqual(labels, ['App name', 'Author', 'Category', 'Description', 'Firmware tested', 'Source code',
-    'Screenshot', 'App binary', 'Checks']);
+  assert.deepEqual(labels, ['App name', 'Author', 'Category', 'Description', 'Works on', 'Firmware tested',
+    'Source code', 'Screenshot', 'App binary', 'Checks']);
+  // The names the check of the community repository knows the radios by (RADIOS of check_submission.py).
+  assert.match(issue.body, /### Works on\n\n- \[ \] UV-K1 \/ UV-K5 V3\n- \[x\] UV-K10 Pro\n- \[x\] TK11\n\n###/);
   assert.match(issue.body, /### Author\n\nF4XYZ\n/);
   assert.match(issue.body, /### Description\n\nTrack satellite passes and show the next one\.\n/);
   assert.match(issue.body, /### Firmware tested\n\nv7\.0\.0 Fusion\n/);
   assert.match(issue.body, /### Source code\n\n_No response_\n/);
   // No radio read: the firmware stays unanswered, as an empty form field.
-  const offline = submit.buildIssue({ author: 'F4XYZ', category: 'Tools', description: 'Some app.', firmware: '', source: '' },
+  const offline = submit.buildIssue({ author: 'F4XYZ', category: 'Tools', description: 'Some app.', radios: ['k1k5v3'],
+    firmware: '', source: '' },
     app, 'ab'.repeat(32), 'uvstudio-screen:1:BBBB');
   assert.match(offline.body, /### Firmware tested\n\n_No response_\n/);
   assert.match(issue.body, /### App binary\n\n```text\nuvstudio-upload:1:(ab){32}\n```/);
-  assert.equal(issue.body.match(/^- \[x\] /gm).length, 3);
+  assert.equal(issue.body.split('### Checks')[1].match(/^- \[x\] /gm).length, 3);
 });
 
 test('puts the whole issue in the link, whatever the size of the app', async () => {
@@ -229,7 +276,7 @@ test('puts the whole issue in the link, whatever the size of the app', async () 
   const screen = await submit.encodePayload('screen', noise, deflate);
   assert.ok(screen.length > 1370, String(screen.length));
   const url = submit.issueURL(submit.buildIssue({ author: '电'.repeat(24), category: 'Radio', description: '电'.repeat(140),
-    firmware: 'F4HWN v8.0.0 '.repeat(3), source: 'https://example.com/' + 'a/'.repeat(94) },
+    radios: ['k1k5v3', 'k10pro', 'tk11'], firmware: 'F4HWN v8.0.0 '.repeat(3), source: 'https://example.com/' + 'a/'.repeat(94) },
   app, 'ab'.repeat(32), screen));
   assert.ok(url.length < 7000, String(url.length));
   const link = new URL(url);
@@ -239,7 +286,7 @@ test('puts the whole issue in the link, whatever the size of the app', async () 
 });
 
 // The form in a page reduced to what it uses, filled in and ready to send.
-async function filledForm({ published = [], upload, blocked = false }) {
+async function filledForm({ published = [], upload, blocked = false, radio = 'k1k5v3', capture = true, code }) {
   function element() {
     const classes = new Set();
     return {
@@ -247,7 +294,8 @@ async function filledForm({ published = [], upload, blocked = false }) {
       classList: { add: value => classes.add(value), contains: value => classes.has(value), toggle() {} },
       addEventListener(name, callback) { this.handlers[name] = callback; },
       appendChild(child) { this.textContent += child.textContent; return child; },
-      append() {}, setAttribute() {}, removeAttribute() {}, focus() {}
+      append() {}, setAttribute() {}, removeAttribute() {}, focus() {},
+      setCustomValidity(message) { this.validity = message; }
     };
   }
   const elements = new Map();
@@ -255,7 +303,10 @@ async function filledForm({ published = [], upload, blocked = false }) {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   };
-  const page = { $, tab: null, uploads: [] };
+  const page = { $, tab: null, uploads: [], connect(id) {
+    radio = id;
+    page.handlers['uvstudio:radioprofiledetected']({ detail: { profile: id ? { id } : null } });
+  }, handlers: {} };
   const uploadCard = { querySelector: selector => $('upload' + selector) };
   $('appSubmitUploadPage').content = { cloneNode: () => uploadCard };
   $('upload.app-upload-logo').getAttribute = () => 'assets/uv-studio-radio.svg';
@@ -268,8 +319,9 @@ async function filledForm({ published = [], upload, blocked = false }) {
   };
   const window = {
     UVStudioAppCatalog: { ...catalog, paintAppScreen: null },   // no canvas here
+    UVStudioRadioProfiles: { active: () => (radio ? { id: radio } : null) },
     UVStudioFlash: { radioConnected: () => true, captureScreen: async () => ({ frame: sampleFrame() }) },
-    addEventListener() {},
+    addEventListener(name, callback) { page.handlers[name] = callback; },
     open() {
       if (blocked) return null;
       const body = element();
@@ -297,9 +349,9 @@ async function filledForm({ published = [], upload, blocked = false }) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'app-submit.js'), 'utf8'), {
     window, document, URL, URLSearchParams, fetch, btoa, Uint8Array, AbortSignal, Blob, Response, CompressionStream,
     getComputedStyle: () => ({ getPropertyValue: () => '' }) });
-  $('appSubmitFile').files = [{ name: 'SkyWatch.app', arrayBuffer: async () => makeApp().buffer }];
+  $('appSubmitFile').files = [{ name: 'SkyWatch.app', arrayBuffer: async () => makeApp({ code }).buffer }];
   await $('appSubmitFile').handlers.change();
-  await $('appSubmitCapture').handlers.click();
+  if (capture) await $('appSubmitCapture').handlers.click();
   page.send = () => $('appSubmitForm').handlers.submit({ preventDefault() {} });
   return page;
 }
@@ -327,6 +379,65 @@ test('uploads the app, then opens the issue already written', async () => {
   assert.match(page.tab.url.searchParams.get('body'), /uvstudio-upload:1:(cd){32}/);
   assert.equal(page.$('appSubmitStatus').textContent, 'appSubmitOpened');
   assert.equal(page.$('appSubmitSend').disabled, false);
+});
+
+test('ticks the radio the screen came from, and asks for one at least', async () => {
+  const sent = async page => {
+    await page.send();
+    return page.tab.url.searchParams.get('body').match(/^- \[x\] (UV-|TK).+$/gm);
+  };
+  const upload = () => Response.json({ id: 'cd'.repeat(32) }, { status: 201 });
+  const first = page => page.$('appSubmitRadio-k1k5v3');
+  for (const [radio, name] of [['k1k5v3', 'UV-K1 / UV-K5 V3'], ['k10pro', 'UV-K10 Pro'], ['tk11', 'TK11']]) {
+    const page = await filledForm({ upload, radio });
+    assert.equal(first(page).validity, '');
+    assert.deepEqual(await sent(page), [`- [x] ${name}`]);
+  }
+  // A radio UV Studio does not know: the author ticks it, the browser asks for it.
+  const page = await filledForm({ upload, radio: null });
+  assert.equal(first(page).validity, 'appSubmitNeedRadio');
+  const tk11 = page.$('appSubmitRadio-tk11');
+  tk11.checked = true;
+  tk11.handlers.change();
+  assert.equal(first(page).validity, '');
+  assert.deepEqual(await sent(page), ['- [x] TK11']);
+  // The boxes of the page are those of the script.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.deepEqual([...html.matchAll(/id="appSubmitRadio-(\w+)" \/><span>([^<]+)</g)].map(match => match.slice(1)),
+    [['k1k5v3', 'UV-K1 / UV-K5 V3'], ['k10pro', 'UV-K10 Pro'], ['tk11', 'TK11']]);
+  const { profiles } = (context => {
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'radio-profiles.js'), 'utf8'), context);
+    return context.window.UVStudioRadioProfiles;
+  })({ window: {} });
+  assert.deepEqual(Object.values(profiles).map(profile => [profile.id, profile.label]),
+    [['k1k5v3', 'UV-K1 / UV-K5 V3'], ['k10pro', 'UV-K10 Pro'], ['tk11', 'TK11']]);
+});
+
+test('ticks the radio connected by default, without claiming one only plugged in', async () => {
+  const page = await filledForm({ radio: null, capture: false });
+  const box = id => page.$(`appSubmitRadio-${id}`);
+  const ticked = () => ['k1k5v3', 'k10pro', 'tk11'].filter(id => box(id).checked);
+  const answer = (id, checked) => { box(id).checked = checked; box(id).handlers.change(); };
+  assert.deepEqual(ticked(), []);
+  page.connect('tk11');
+  assert.deepEqual(ticked(), ['tk11']);
+  assert.equal(box('k1k5v3').validity, '');
+  page.connect(null);                      // unplugged: the answer stays
+  assert.deepEqual(ticked(), ['tk11']);
+  page.connect('k10pro');                  // the TK11 was only plugged in
+  assert.deepEqual(ticked(), ['k10pro']);
+  await page.$('appSubmitCapture').handlers.click();
+  page.connect('k1k5v3');                  // the app ran on the UV-K10 Pro
+  assert.deepEqual(ticked(), ['k1k5v3', 'k10pro']);
+  // What the author answers is never changed by a connection.
+  answer('k1k5v3', false);
+  answer('tk11', true);
+  page.connect('k10pro');
+  page.connect('k1k5v3');
+  assert.deepEqual(ticked(), ['k10pro', 'tk11']);
+  // Already connected when the page starts.
+  const connected = await filledForm({ radio: 'tk11', capture: false });
+  assert.equal(connected.$('appSubmitRadio-tk11').checked, true);
 });
 
 test('says why an app was not sent, and lets the author try again', async () => {

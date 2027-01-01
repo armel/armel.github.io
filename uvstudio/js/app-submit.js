@@ -67,6 +67,10 @@
   const SCREEN_BYTES = 1024;
   const DESCRIPTION_MAX = 140;
   const AUTHOR_PREFERENCE = 'uvstudio.submitAuthor';
+  // The radios the author may have tested the app on, by profile id
+  // (radio-profiles.js), with their names in the submission form: the community
+  // check reads these.
+  const RADIOS = { k1k5v3: 'UV-K1 / UV-K5 V3', k10pro: 'UV-K10 Pro', tk11: 'TK11' };
   const CATEGORY_LABELS = {
     Radio: 'appCategoryRadio',
     Tools: 'appCategoryTools',
@@ -133,6 +137,112 @@
     return null;
   }
 
+  // The hardware only the UV-K10 Pro has, as the code of an app shows it: the
+  // operations of the radio_ctl service that read the GPS or switch the
+  // Bluetooth on, and the address of the Si4732 on port B. It only warns the
+  // author. The check of the community repository does the same
+  // (tools/k10_hardware.py, which says more): change both together.
+  const RADIO_CTL = 412;               // offsetof(app_api_t, radio_ctl), app_api.h
+  const K10_OPERATIONS = { 8: 'GPS', 9: 'GPS', 10: 'Bluetooth' };
+  const K10_HARDWARE = ['GPS', 'Si4732', 'Bluetooth'];
+
+  // parts: the blocks of code loaded as one, the root and each leaf of a paged app.
+  function k10Hardware(parts) {
+    const found = new Set();
+    parts.forEach(part => {
+      const { operations, constants, bytesSet } = sweepCode(part);
+      operations.forEach(n => { if (K10_OPERATIONS[n]) found.add(K10_OPERATIONS[n]); });
+      // Its write and read addresses, or those with the acknowledge bit after them.
+      if ([...constants].some(value => value >= 0x50000400 && value < 0x50000800) &&
+          (bytesSet.has(0x22) || bytesSet.has(0x45)) && (bytesSet.has(0x23) || bytesSet.has(0x47))) found.add('Si4732');
+    });
+    return K10_HARDWARE.filter(name => found.has(name));
+  }
+
+  // One pass over a block of Thumb code, the constants followed in the
+  // registers. A register holds a number; { at: n }, an unknown address plus n;
+  // { service: n }, what was loaded from there; or null.
+  function sweepCode(code) {
+    const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
+    const registers = new Array(16).fill(null);
+    const operations = new Set();
+    const constants = new Set();
+    const bytesSet = new Set();
+    const known = value => typeof value === 'number';
+    const plus = (value, n) => (known(value) ? (value + n) >>> 0 : { at: n + (value?.at ?? 0) });
+    const put = (register, value) => {
+      registers[register] = value;
+      if (known(value)) constants.add(value);
+    };
+    const load = (register, base, n) => put(register, known(base) ? null : { service: plus(base, n).at });
+    const call = target => {
+      if (registers[target]?.service === RADIO_CTL && known(registers[0])) operations.add(registers[0]);
+    };
+    const scratch = [0, 1, 2, 3, 12];   // what a called function may change
+    const forget = names => names.forEach(register => { registers[register] = null; });
+    for (let at = 0; at + 2 <= code.length; at += 2) {
+      const op = view.getUint16(at, true);
+      const [low, mid, high, byte] = [op & 7, (op >> 3) & 7, (op >> 8) & 7, op & 0xFF];
+      const five = op >> 11;
+      const seven = op >> 9;
+      if (five === 0b00100) {                              // movs rd, #imm
+        put(high, byte);
+        bytesSet.add(byte);
+      } else if (five === 0b00000) {                       // lsls rd, rm, #n (movs when 0)
+        const n = (op >> 6) & 31;
+        put(low, known(registers[mid]) ? (registers[mid] << n) >>> 0 : (n ? null : registers[mid]));
+      } else if (five === 0b00110) {                       // adds rd, #imm
+        put(high, plus(registers[high], byte));
+      } else if (five === 0b00111) {                       // subs rd, #imm
+        put(high, plus(registers[high], -byte));
+      } else if (seven === 0b0001110) {                    // adds rd, rn, #imm
+        put(low, plus(registers[mid], (op >> 6) & 7));
+      } else if (seven === 0b0001100 || seven === 0b0101100) {   // adds rd, rn, rm; ldr rt, [rn, rm]
+        let [a, b] = [registers[mid], registers[(op >> 6) & 7]];
+        if (known(a)) [a, b] = [b, a];
+        if (!known(b)) put(low, null);
+        else if (seven === 0b0001100) put(low, plus(a, b));
+        else load(low, a, b);
+      } else if (five === 0b01001) {                       // ldr rd, [pc, #imm]
+        const from = ((at + 4) & ~3) + byte * 4;
+        put(high, from + 4 <= code.length ? view.getUint32(from, true) : null);
+      } else if (five === 0b01101) {                       // ldr rt, [rn, #imm]
+        load(low, registers[mid], ((op >> 6) & 31) * 4);
+      } else if (op >> 8 === 0b01000110) {                 // mov rd, rm
+        registers[low | ((op >> 4) & 8)] = registers[(op >> 3) & 15];
+      } else if (op >> 7 === 0b010001111) {                // blx rm
+        call((op >> 3) & 15);
+        forget(scratch);
+      } else if (op >> 7 === 0b010001110) {                // bx rm: a return, or a call in its place
+        call((op >> 3) & 15);
+        registers.fill(null);
+      } else if (seven === 0b1011110) {                    // pop
+        if (op & 0x100) registers.fill(null);
+        else forget([0, 1, 2, 3, 4, 5, 6, 7].filter(n => (op >> n) & 1));
+      } else if (five === 0b11110) {                       // bl, and the other 32-bit instructions
+        forget(scratch);
+        at += 2;
+      } else if ([0b01000, 0b00001, 0b00010, 0b00011, 0b01011, 0b01111, 0b10001].includes(five) ||
+                 seven === 0b0101011) {                    // a computation, or a load of another kind
+        registers[low] = null;
+      } else if (five === 0b10011 || five === 0b10100 || five === 0b10101) {   // ldr rd, [sp], add rd, pc or sp
+        registers[high] = null;
+      }
+    }
+    return { operations, constants, bytesSet };
+  }
+
+  // The blocks of a checked code area that are loaded as one.
+  function codeParts(code, paged) {
+    if (!paged) return [code];
+    const view = new DataView(code.buffer, code.byteOffset, code.byteLength);
+    const part = (from, size) => code.subarray(from, from + size);
+    return [part(view.getUint16(8, true), view.getUint16(10, true))].concat(Array.from({ length: code[16] }, (_, n) => {
+      const at = LEAF_DIR_SIZE + n * LEAF_SIZE;
+      return part(view.getUint32(at, true), view.getUint16(at + 4, true));
+    }));
+  }
+
   // The checks of the radio's loader (app_read_validated_header,
   // app_leaf_open), of the installer and of the community catalog.
   // { app, error }: error is [i18n key, ...values] or null.
@@ -194,6 +304,7 @@
     const leaves = paged ? leafProblem(code, entry) : null;
     if (leaves) return damaged(leaves);
     if ((crc32(bytes.subarray(APP_HDR_SIZE + codeSize)) & 0xFFFF) !== view.getUint16(62, true)) return damaged('asset CRC');
+    app.hardware = k10Hardware(codeParts(code, paged));
     return { app, error: null };
   }
 
@@ -227,6 +338,8 @@
       section('Author', oneLine(fields.author)),
       section('Category', fields.category),
       section('Description', oneLine(fields.description)),
+      section('Works on', Object.entries(RADIOS)
+        .map(([id, label]) => `- [${fields.radios.includes(id) ? 'x' : ' '}] ${label}`).join('\n')),
       section('Firmware tested', oneLine(fields.firmware).slice(0, 40) || '_No response_'),
       section('Source code', oneLine(fields.source) || '_No response_'),
       section('Screenshot', '```text\n' + screenPayload + '\n```'),
@@ -289,11 +402,15 @@
     const appStatus = $('appSubmitAppStatus');
     const captureButton = $('appSubmitCapture');
     const screenStatus = $('appSubmitScreenStatus');
+    const hardwareNote = $('appSubmitHardware');
     const author = $('appSubmitAuthor');
     const category = $('appSubmitCategory');
     const description = $('appSubmitDescription');
     const descriptionCount = $('appSubmitDescriptionCount');
     const source = $('appSubmitSource');
+    const radioBoxes = Object.keys(RADIOS).map(id => [id, $(`appSubmitRadio-${id}`)]);
+    let connectedRadio = null;            // the last one detected, ticked by default
+    const answeredRadios = new Set();     // changed by the author, or the app was captured on it
     const previewSection = $('appSubmitPreviewSection');
     const preview = $('appSubmitPreview');
     const status = $('appSubmitStatus');
@@ -410,12 +527,35 @@
       preview.appendChild(card);
     }
 
+    const testedRadios = () => radioBoxes.filter(([, box]) => box.checked).map(([id]) => id);
+
+    // One radio at least, whichever: no box is required by itself, so the first
+    // one carries the browser's message.
+    function checkRadios() {
+      radioBoxes[0][1].setCustomValidity(testedRadios().length ? '' : t('appSubmitNeedRadio'));
+    }
+
+    // The radio connected is ticked by default. Another one takes its place,
+    // unless its box is answered: a radio only plugged in was not tested.
+    function followRadio(id) {
+      if (!(id in RADIOS) || id === connectedRadio) return;
+      const tick = (radio, checked) => {
+        if (radio && !answeredRadios.has(radio)) $(`appSubmitRadio-${radio}`).checked = checked;
+      };
+      tick(connectedRadio, false);
+      tick(id, true);
+      connectedRadio = id;
+      checkRadios();
+    }
+
     function refresh() {
       say(appStatus, state.appMessage, state.app ? 'ok' : 'error');
       say(screenStatus, state.screenMessage || ['appSubmitScreenHint'],
         state.frame ? 'ok' : (state.screenMessage ? 'error' : 'hint'));
+      say(hardwareNote, state.app?.hardware.length ? ['appSubmitHardware', state.app.hardware.join(', ')] : null, 'hint');
       say(status, state.message, state.message && !/^appSubmit(Opened|Uploading)$/.test(state.message[0]) ? 'error' : 'ok');
       descriptionCount.textContent = `${oneLine(description.value).length}/${DESCRIPTION_MAX}`;
+      checkRadios();
       renderPreview();
     }
 
@@ -487,6 +627,12 @@
       captureButton.disabled = true;
       try {
         const result = await captureScreen();
+        // The app has just run on that radio: its box stays ticked.
+        const radio = result.frame && window.UVStudioRadioProfiles?.active()?.id;
+        if (radio in RADIOS) {
+          $(`appSubmitRadio-${radio}`).checked = true;
+          answeredRadios.add(radio);
+        }
         await setFrame(result.frame || null, result.frame ? ['appSubmitScreenOk'] : result.error);
       } catch (error) {
         await setFrame(null, ['appSubmitCaptureFailed']);
@@ -501,6 +647,10 @@
       renderPreview();
     });
     [category, description].forEach(input => input.addEventListener('input', refresh));
+    radioBoxes.forEach(([id, box]) => box.addEventListener('change', () => {
+      answeredRadios.add(id);
+      checkRadios();
+    }));
 
     // Native validation has checked the fields. The tab opens in the click
     // itself, or the browser refuses it, and goes to GitHub after the upload.
@@ -532,6 +682,7 @@
         author: author.value,
         category: category.value,
         description: description.value,
+        radios: testedRadios(),
         firmware: flash && flash.radioFirmwareName ? flash.radioFirmwareName() : '',
         source: source.value
       };
@@ -552,8 +703,10 @@
       refresh();
     });
 
+    window.addEventListener('uvstudio:radioprofiledetected', event => followRadio(event.detail?.profile?.id));
     window.addEventListener('uvstudio:lcdcolors', renderPreview);
     window.addEventListener('uvstudio:languagechange', refresh);
+    followRadio(window.UVStudioRadioProfiles?.active()?.id);
     refresh();
   }
 
@@ -564,6 +717,7 @@
     crc32,
     encodePayload,
     issueURL,
+    k10Hardware,
     FIRMWARE,
     poolPages,
     uploadApp

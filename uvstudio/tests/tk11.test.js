@@ -783,25 +783,35 @@ test('the factory restore of a TK11 only starts once its user has agreed', async
   }
 });
 
-test('only offers a TK11 the community apps tested on it', () => {
+test('offers each radio the community versions that are for it', () => {
   const catalog = require('../js/app-catalog.js');
-  const entry = id => ({ id, name: id, version: '1.0', file: `apps/${id}/1.0/${id}.app`, category: 'tools', author: 'F4XYZ',
-    description: 'Something.', size: 1500, codeSize: 1200, assetSize: 0, sha256: 'b'.repeat(64) });
-  const apps = catalog.listCommunityApps({ format: 1, apps: ['alpha', 'beta'].map(entry) });
-  const shown = (storage, tested) => apps.map(app => catalog.communityAppFor(app, storage, tested)).filter(Boolean).map(app => app.id);
-  const own = id => catalog.catalogSourceFor(id).community;
-  const pool = { pool: true, apiLevel: 5 };
-  assert.deepEqual([shown(pool, own('tk11')), shown(null, own('tk11'))], [[], []]);
-  assert.deepEqual(shown(pool, new Set(['beta'])), ['beta']);
-  // Nothing changes for the other radios.
-  for (const id of ['k1k5v3', 'k10pro', undefined]) {
-    assert.equal(own(id), undefined);
-    assert.deepEqual(shown(pool, own(id)), ['alpha', 'beta']);
-  }
+  const entry = (id, radios, more) => ({ id, name: id, version: '2.0', file: `apps/${id}/2.0/${id}.app`, category: 'tools',
+    author: 'F4XYZ', description: 'Something.', size: 1500, codeSize: 1200, assetSize: 0, sha256: 'b'.repeat(64), radios, ...more });
+  const legacy = radios => ({ hdr: 2, legacy: { version: '1.0', file: 'apps/kept/1.0/kept.app', size: 1500, codeSize: 1200,
+    assetSize: 0, sha256: 'c'.repeat(64), hdr: 1, radios } });
+  const apps = catalog.listCommunityApps({ format: 1, apps: [
+    entry('before'),                                     // published before the form asked
+    entry('both', ['k1k5v3', 'k10pro', 'tk11']),
+    entry('gps', ['k10pro']),                            // uses the hardware of the UV-K10 Pro
+    entry('kept', ['k10pro'], legacy(['k1k5v3', 'k10pro', 'tk11'])),   // its earlier version did not
+    entry('only', ['tk11'])
+  ] });
+  const shown = (radio, storage = { pool: true, apiLevel: 5 }) => apps.map(app => catalog.communityAppFor(app, storage, radio))
+    .filter(Boolean).map(app => `${app.id} ${app.metadata.version}`);
+  assert.deepEqual(shown('tk11'), ['both 2.0', 'kept 1.0', 'only 2.0']);
+  assert.deepEqual(shown('tk11', null), shown('tk11'));
+  assert.deepEqual(shown('k1k5v3'), ['before 2.0', 'both 2.0', 'kept 1.0']);
+  assert.deepEqual(shown('k10pro'), ['before 2.0', 'both 2.0', 'gps 2.0', 'kept 2.0']);
+  assert.deepEqual(shown('k1k5v3', { pool: false, apiLevel: 0 }), ['before 2.0', 'both 2.0', 'kept 1.0']);
+  // Before any radio, all of them.
+  assert.equal(shown(null).length, apps.length);
+  assert.equal(shown(null, null).length, apps.length);
   const page = read('js/app-catalog.js');
-  assert.match(page, /communityAppFor\(app, communityStorage, catalogSource\.community\)/);
-  // The radio is known after the list was read: the updates of the Installed tab follow too.
-  assert.match(page.slice(page.indexOf('function followRadio')), /^[\s\S]{0,700}publishCommunity\(\);[\s\S]{0,120}if \(!loaded\) return;/);
+  assert.match(page, /communityAppFor\(app, communityStorage, radioId\)/);
+  // The radio is known after the list was read: the updates of the Installed tab
+  // follow too, also for a UV-K1, whose official catalog was already the one read.
+  assert.match(page.slice(page.indexOf('function followRadio')),
+    /^[\s\S]{0,200}radioId = profileId;[\s\S]{0,200}publishCommunity\(\);[\s\S]{0,200}if \(source === catalogSource\) return;/);
 });
 
 // The slots, the configs and the apps are at places that depend on the firmware.
