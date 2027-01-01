@@ -709,6 +709,7 @@ window.UVSTUDIO_LOCALES.de = {
   "appCommunityNeedsPool": "Die Firmware deines Funkgeräts ist veraltet: Einige Community-Apps werden nicht angezeigt, weil sie eine neuere brauchen. Aktualisiere sie unter „Firmware flashen“, um sie zu sehen.",
   "appCommunityNotForRadio": "Einige Community-Apps werden nicht angezeigt, weil sie auf diesem Funkgerät noch nicht laufen.",
   "appCommunityNotDeclared": "Es werden nur die Community-Apps angezeigt, die für dieses Funkgerät angegeben sind.",
+  "appCommunityResultHint": "(für dieses Funkgerät angegeben)",
   "appCommunityResultCount": "{0} Apps",
   "appCatalogSort": "Apps sortieren",
   "appCatalogSortRecent": "Neueste zuerst",

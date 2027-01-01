@@ -805,7 +805,7 @@ test('uses logical K10 app order and keeps physical reorder for the other radios
   assert.match(toolsCss, /\.app-renumber-button\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(toolsCss, /\.apps-table-wrap\s*\{[^}]*overflow-anchor:\s*none/s);
   assert.match(toolsCss, /tr\.app-order-drop-before td\s*\{[^}]*box-shadow/s);
-  assert.match(html, /css\/tools\.css\?v=101/);
+  assert.match(html, /css\/tools\.css\?v=102/);
   assert.match(html, /js\/flash\.js\?v=163/);
   assert.doesNotMatch(flashSource, /app-order-(?:up|down)/);
   assert.doesNotMatch(flashSource, /function appMoveInOrder/);
@@ -2516,7 +2516,7 @@ test('gives the community apps their own tab, with a banner, one warning and a c
   assert.equal((flashSource.match(/loadAppFromURL\(url, catalogName, options\.sha256\)/g) || []).length, 2);
   assert.match(flashSource, /loadAppFromURL\(latest\.url, latest\.filename \|\| `\$\{latest\.name\}\.app`, latest\.sha256 \|\| ''\)/);
   ['appManagerCommunity', 'appCommunityBadgeHint', 'appCommunityBanner', 'appCommunityLoading',
-    'appCommunityNone', 'appCommunityUnavailable', 'appCommunityGone', 'appCommunityResultCount', 'appCommunityLocalButton',
+    'appCommunityNone', 'appCommunityUnavailable', 'appCommunityGone', 'appCommunityResultCount', 'appCommunityResultHint', 'appCommunityNotDeclared', 'appCommunityLocalButton',
     'appCommunitySubmitButton', 'appCommunityWarningTitle',
     'appCommunityWarningBody', 'appCommunityWarningConfirm', 'appCommunityHashMismatch'].forEach(key => {
     ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'zh'].forEach(lang => {

@@ -709,6 +709,7 @@ window.UVSTUDIO_LOCALES.en = {
   "appCommunityNeedsPool": "Your radio's firmware is out of date: some community apps are not shown because they need a newer one. Update it in Flash Firmware to see them.",
   "appCommunityNotForRadio": "Some community apps are not shown because they do not run on this radio yet.",
   "appCommunityNotDeclared": "Only the community apps declared to work on this radio are shown.",
+  "appCommunityResultHint": "(declared to work on this radio)",
   "appCommunityResultCount": "{0} apps",
   "appCatalogSort": "Sort apps",
   "appCatalogSortRecent": "Newest first",

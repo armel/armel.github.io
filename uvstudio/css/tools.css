@@ -2123,7 +2123,10 @@ display: none !important;
   #pane-tools .app-catalog-meta { flex-wrap: wrap; height: auto; gap: 2px 10px; }
   #pane-tools .app-catalog-summary { flex-wrap: wrap; justify-content: flex-end; }
   #pane-tools .app-catalog-summary strong { white-space: nowrap; }
+  /* The count and its hint share the first line, the controls go under it. */
   #pane-tools .app-community .app-catalog-summary strong { margin-right: auto; }
+  #pane-tools .app-community .app-catalog-summary:has(.app-community-hint:not(:empty)) strong { margin-right: 0; }
+  #pane-tools .app-community-hint:not(:empty) { flex: 1 1 0; min-width: 60%; }
   #pane-tools .app-catalog-sort { flex-shrink: 0; margin-left: 0; }
 
   #pane-tools .slots-table-wrap { overflow: visible; border: 0; }

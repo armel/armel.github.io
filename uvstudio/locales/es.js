@@ -709,6 +709,7 @@ window.UVSTUDIO_LOCALES.es = {
   "appCommunityNeedsPool": "El firmware de tu radio está desactualizado: algunas apps de la comunidad no se muestran porque necesitan uno más reciente. Actualízalo en «Instalar firmware» para verlas.",
   "appCommunityNotForRadio": "Algunas apps de la comunidad no se muestran porque todavía no funcionan en esta radio.",
   "appCommunityNotDeclared": "Solo se muestran las apps de la comunidad declaradas compatibles con esta radio.",
+  "appCommunityResultHint": "(declaradas compatibles con esta radio)",
   "appCommunityResultCount": "{0} apps",
   "appCatalogSort": "Ordenar las apps",
   "appCatalogSortRecent": "Más recientes",

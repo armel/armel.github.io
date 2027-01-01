@@ -846,6 +846,7 @@
     const communitySummaryEl = document.getElementById('appCommunitySummary');
     const communityNoneEl = document.getElementById('appCommunityNone');
     const communityNoticeEl = document.getElementById('appCommunityNotice');
+    const communityHintEl = document.getElementById('appCommunityResultHint');
     const communityModal = document.getElementById('appCommunityModal');
     const communityBodyEl = document.getElementById('appCommunityBody');
     const sortSelects = ['appCatalogSort', 'appCommunitySort']
@@ -1094,8 +1095,12 @@
         communityNoneEl.dataset.i18n = key;
         communityNoneEl.textContent = t(key);
       }
+      // Only the apps of this radio: said beside their number, or in the notice
+      // when there is none to count.
+      const hinted = hasApps && hidden > 0 && hiddenKey === 'appCommunityNotDeclared';
+      if (communityHintEl) communityHintEl.textContent = hinted ? t('appCommunityResultHint') : '';
       if (communityNoticeEl) {
-        const notice = communityNotice || (hidden > 0 ? [hiddenKey] : null);
+        const notice = communityNotice || (hidden > 0 && !hinted ? [hiddenKey] : null);
         communityNoticeEl.hidden = !notice;
         communityNoticeEl.textContent = notice ? t(...notice) : '';
       }

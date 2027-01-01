@@ -709,6 +709,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "appCommunityNeedsPool": "您电台的固件已过时：部分社区应用需要更新的固件，因此未显示。请在“刷写固件”中更新后查看。",
   "appCommunityNotForRadio": "部分社区应用尚不能在此电台上运行，因此未显示。",
   "appCommunityNotDeclared": "仅显示声明可在此电台上运行的社区应用。",
+  "appCommunityResultHint": "（声明可在此电台上运行）",
   "appCommunityResultCount": "{0} 个应用",
   "appCatalogSort": "应用排序",
   "appCatalogSortRecent": "最新发布",
