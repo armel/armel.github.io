@@ -321,6 +321,7 @@ window.UVSTUDIO_LOCALES.zh = {
   "tk11RadioLayout": "此电台使用闪存布局 {0}，而 UV Studio 需要布局 {1}。请先刷入当前版本的 Fusion。未做任何更改。",
   "tk11UnknownBootloader": "未知的引导程序（{0}.x）：仅支持 4.x 至 8.x。未写入任何内容。",
   "tk11OfficialMismatch": "此官方文件不适用于 {0}.x 引导程序：对讲机会黑屏。请选择适合您对讲机的官方文件。未写入任何内容。",
+  "tk11FactoryUntried": "UV Studio 自带的原厂固件从未在 {0}.x 引导程序上测试过，因此未写入。请改为刷入适合您对讲机的官方文件。",
   "tk11NoMultiboot": "插槽需要支持多重启动的 TK11 版 F4HWN 固件",
   "tk11FormPlain": "引导程序 {0}.x：程序按原样发送。",
   "tk11FormEncrypted": "引导程序 {0}.x：程序加密后发送。",

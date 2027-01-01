@@ -64,8 +64,12 @@ operations and use DFU mode only when flashing firmware.
   its factory software, first asks the user to tick a box: at their own risk.
 - **Flash.** The bootloaders 4.x and 5.x of the TK11 need an encrypted program, the
   6.x to 8.x a plain one. UV Studio reads which one answers and converts a F4HWN
-  file when needed. Only 5.x and 6.x were tried on real radios. An official Quansheng file cannot be converted: choose the
-  one made for the bootloader of the radio.
+  file when needed. Only 5.x and 6.x were tried on real radios with UV Studio. An official
+  Quansheng file cannot be converted: choose the one made for the bootloader of the radio.
+- **4.x bootloaders.** The 4.00.03 speaks an older update protocol. UV Studio asks a 4.x
+  in both ways before it writes anything, and stops if none is answered. This follows the
+  [report of a user](https://github.com/armel/uv-tk11-firmware-custom/issues/1) and was only
+  tried on a simulated radio. The factory restore does not write its program to a 4.x.
 - **Calibration.** The backup also holds the data of the original firmware, for
   safekeeping. A restore writes the 512 bytes Fusion uses, and never the rest.
 - **Slots.** The TK11 has two besides slot M, of 188 KB each. The original

@@ -212,6 +212,10 @@ class Bootloader {
   reply(message) {
     const data = Buffer.from(message.data);
     if (message.msgType === 0x05dd) this.restarted = true;
+    if (message.msgType === 0x0210 && data.length === 20) {
+      assert.ok(this.version.startsWith('4.'), 'only a 4.x is asked in the older way');
+      return [];
+    }
     if (message.msgType === 0x0210 && !this.deaf) {
       assert.equal(data.length, 24);
       assert.equal(data.toString('latin1', 4, 11), this.version);
@@ -245,6 +249,49 @@ class Bootloader {
       const body = Buffer.alloc(8);
       body.writeUInt32LE(number, 0);
       body.writeUInt16LE(index, 4);
+      body[6] = refused ? 1 : 0;
+      return [this.frame(0x01fa, body)];
+    }
+    return [];
+  }
+}
+
+// The older protocol, as https://github.com/armel/uv-tk11-firmware-custom/issues/1
+// describes it: no key, shorter messages, and it restarts by itself. Its code was
+// not read. answer: the size of its answer to a connection, 0 for none.
+class Older extends Bootloader {
+  constructor(version, answer, faults) {
+    super(version, { always: true, ...faults });
+    this.size = answer;
+    this.raw = Buffer.concat([Buffer.from(version), Buffer.from('0002ffa501ff01ff01', 'hex')]);
+  }
+
+  ready() {
+    return this.frame(0x01f8, Buffer.concat([Buffer.alloc(16), this.raw]));
+  }
+
+  reply(message) {
+    const data = Buffer.from(message.data);
+    if (this.restarted) return [];
+    if (message.msgType === 0x0210 && data.length === 20) {
+      assert.equal(hex(data), '34120000' + hex(this.raw));
+      this.open = true;
+      return this.size ? [this.frame(0x0212, Buffer.alloc(this.size))] : [];
+    }
+    if (message.msgType === 0x01f9 && data.length === 268 && this.open) {
+      const index = data.readUInt16LE(4);
+      assert.deepEqual([data.readUInt16LE(8), data.readUInt16LE(10)], [256, 0]);
+      const refused = index !== 0 && index !== this.next;
+      if (refused) this.open = false;
+      else {
+        if (index === 0) { this.erased++; this.image = Buffer.alloc(0); }
+        this.image = Buffer.concat([this.image, data.subarray(12)]);
+        this.next = index + 1;
+        this.restarted = this.next === data.readUInt16LE(6);
+        if (this.lost.delete(index)) return [];
+      }
+      const body = Buffer.alloc(8);
+      data.copy(body, 0, 0, 6);
       body[6] = refused ? 1 : 0;
       return [this.frame(0x01fa, body)];
     }
@@ -290,7 +337,7 @@ async function flash(boot, file, options = {}) {
     sourceBetween('function refuseOtherRadioFirmware', '\n// Original UV-K1 / UV-K5 V3 implementation'),
     sourceBetween('const TK11_TRIES', '\nasync function waitForK10CalibrationResponse'),
     sourceBetween('function createMessage(', '\n}\n') + '\n}'
-  ].join('\n').replace(/(const TK11_(?:ERASE|WRITE|CONNECT)_TIMEOUT_MS =) \d+/g, '$1 60')
+  ].join('\n').replace(/(const TK11_(?:ERASE|WRITE|CONNECT|OLDER)_TIMEOUT_MS =) \d+/g, '$1 60')
     .replace(/(const TK11_LATE_ANSWER_MS =) \d+/, '$1 20')
     .replaceAll('5000', '500');
   vm.runInNewContext(`${source}\nthis.run = flashFirmware;`, context);
@@ -302,7 +349,7 @@ async function flash(boot, file, options = {}) {
 
 const v5 = faults => new Bootloader('5.00.01', { always: true, ...faults });
 const v6 = faults => new Bootloader('6.00.01', faults);
-const v4 = () => new Bootloader('4.00.01', { always: true });
+const v4 = faults => new Bootloader('4.00.05', { always: true, ...faults });
 const v7 = () => new Bootloader('7.00.01');
 const v8 = () => new Bootloader('8.00.01');
 
@@ -319,7 +366,13 @@ test('flashes a TK11 through its bootloader', async t => {
     'one answer lost, 6.x': [v6({ lost: [7] }), PLAIN, PADDED, 2],
     'two answers lost, 5.x': [v5({ lost: [3, 19] }), PLAIN, ENCRYPTED, 3],
     'connection answered late, 6.x': [v6({ late: true }), PLAIN, PADDED, 1],
-    'connection answered late, 5.x': [v5({ late: true }), PLAIN, ENCRYPTED, 1]
+    'connection answered late, 5.x': [v5({ late: true }), PLAIN, ENCRYPTED, 1],
+    'connection answered late, 4.x': [v4({ late: true }), PLAIN, ENCRYPTED, 1],
+    'older protocol, 4.00.03': [new Older('4.00.03', 8), PLAIN, ENCRYPTED, 1],
+    'older protocol, 4.00.03, long answer': [new Older('4.00.03', 52), PLAIN, ENCRYPTED, 1],
+    'older protocol, 4.00.03, silent': [new Older('4.00.03', 0), PLAIN, ENCRYPTED, 1],
+    'older protocol, 4.00.03, one answer lost': [new Older('4.00.03', 8, { lost: [7] }), PLAIN, ENCRYPTED, 2],
+    'older protocol, another 4.x': [new Older('4.01.02', 8), PLAIN, ENCRYPTED, 1]
   };
   for (const [name, [boot, file, expected, erased]] of Object.entries(written)) {
     await t.test(name, async () => {
@@ -348,9 +401,12 @@ test('sends nothing to a TK11 when the file does not suit it', async () => {
     assert.equal(error, message);
     assert.deepEqual(boot.heard, []);
   }
-  const deaf = v6({ deaf: true });
-  assert.equal((await flash(deaf, PLAIN)).error, 'tk11NoConnection');
-  assert.equal(deaf.erased, 0);
+  // Nothing is written to a 4.x that does not answer, unless it is the known one.
+  for (const silent of [v6({ deaf: true }), v4({ deaf: true }), new Older('4.01.02', 0)]) {
+    assert.equal((await flash(silent, PLAIN)).error, 'tk11NoConnection');
+    assert.ok(silent.heard.every(type => type === 0x0210));
+    assert.equal(silent.erased, 0);
+  }
   const lossy = v6({ lost: [1, 2, 3] });
   assert.equal((await flash(lossy, PLAIN)).error, 'tk11Incomplete');
   assert.equal(lossy.restarted, false);
@@ -622,13 +678,19 @@ test('comes with the official firmware of the TK11, in the form each bootloader 
   assert.ok(plain.data.length % 256 === 0 && plain.data.subarray(358416).every(value => value === 0xff));
   // A file that the user gives is still refused by the other bootloader.
   assert.throws(() => forBoot(6), { code: 'TK11_OFFICIAL_MISMATCH' });
-  assert.deepEqual(forBoot(4, { factory: true }).data, encrypted.data);
+  // It was never tried behind a 4.x. A file that the user gives for it is taken.
+  assert.throws(() => forBoot(4, { factory: true }), { code: 'TK11_FACTORY_UNTRIED' });
+  assert.deepEqual(forBoot(4).data, encrypted.data);
   for (const major of [7, 8]) assert.deepEqual(forBoot(major, { factory: true }).data, plain.data);
   for (const major of [3, 9]) assert.throws(() => forBoot(major, { factory: true }), { code: 'TK11_BOOTLOADER' });
 });
 
-test('writes the bundled official firmware through each known bootloader', async () => {
-  for (const [boot, major] of [[v4(), 4], [v5(), 5], [v6(), 6], [v7(), 7], [v8(), 8]]) {
+test('writes the bundled official firmware through the bootloaders 5.x to 8.x', async () => {
+  for (const boot of [v4(), new Older('4.00.03', 8)]) {
+    assert.equal((await flash(boot, FACTORY_PROGRAM, { factory: true })).error, 'tk11FactoryUntried|4');
+    assert.deepEqual(boot.heard, []);
+  }
+  for (const [boot, major] of [[v5(), 5], [v6(), 6], [v7(), 7], [v8(), 8]]) {
     const { error, events } = await flash(boot, FACTORY_PROGRAM, { factory: true });
     assert.equal(error, null);
     // The log names the bootloader that answered.

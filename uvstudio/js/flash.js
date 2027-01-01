@@ -2204,6 +2204,7 @@ const TK11_ERASE_TIMEOUT_MS = 20000;   // block 0 is answered once all is erased
 const TK11_WRITE_TIMEOUT_MS = 3000;
 const TK11_CONNECT_TIMEOUT_MS = 2000;
 const TK11_LATE_ANSWER_MS = 300;
+const TK11_OLDER_TIMEOUT_MS = 1000;
 
 const TK11_ERROR_KEY = {
   TK11_NOT_PROGRAM: 'tk11NotProgram',
@@ -2211,6 +2212,7 @@ const TK11_ERROR_KEY = {
   TK11_LAYOUT: 'tk11FileLayout',
   TK11_BOOTLOADER: 'tk11UnknownBootloader',
   TK11_OFFICIAL_MISMATCH: 'tk11OfficialMismatch',
+  TK11_FACTORY_UNTRIED: 'tk11FactoryUntried',
   TK11_NO_MULTIBOOT: 'tk11NoMultiboot'
 };
 
@@ -2244,10 +2246,25 @@ async function sendTk11Message(radioProfile, type, data = new Uint8Array(0)) {
   await writer.write(bootloaderProtocol.encodePacket(radioProfile, message));
 }
 
-// Agrees on a session key. Changes nothing in the radio.
-async function connectTk11Bootloader(radioProfile, rawVersion) {
+// The connection of some 4.x bootloaders. What the answer holds is not known:
+// having one is enough.
+async function connectTk11Older(radioProfile, rawVersion) {
   const { connect: request, connected } = radioProfile.bootloader.commands;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  await sendTk11Message(radioProfile, request, tk11Firmware.olderConnection(rawVersion));
+  return Boolean(await waitForTk11Message(radioProfile, connected, 4, TK11_OLDER_TIMEOUT_MS));
+}
+
+// Agrees on a session key, if this bootloader wants one. Changes nothing in the
+// radio. older: the protocol, once an earlier connection has found it.
+async function connectTk11Bootloader(radioProfile, rawVersion, version, older = null) {
+  const { connect: request, connected } = radioProfile.bootloader.commands;
+  if (older) {
+    await connectTk11Older(radioProfile, rawVersion);
+    return { older };
+  }
+  const unsure = older === null && version.startsWith('4.');
+  let olderAnswers = 0;
+  for (let attempt = 0; attempt < (unsure ? 3 : 5); attempt++) {
     const session = tk11Firmware.connection(rawVersion);
     await sendTk11Message(radioProfile, request, session.data);
     let answer = await waitForTk11Message(radioProfile, connected, 56, TK11_CONNECT_TIMEOUT_MS);
@@ -2256,8 +2273,11 @@ async function connectTk11Bootloader(radioProfile, rawVersion) {
       later = await waitForTk11Message(radioProfile, connected, 56, TK11_LATE_ANSWER_MS);
       if (later) answer = later;
     }
-    if (answer) return { ...session, radioCode: answer.rawData.slice(24, 40) };
+    if (answer) return { ...session, radioCode: answer.rawData.slice(24, 40), older: false };
+    // Twice, and never in the usual way: an answer that comes late is not enough.
+    if (unsure && await connectTk11Older(radioProfile, rawVersion) && ++olderAnswers === 2) return { older: true };
   }
+  if (unsure && version === tk11Firmware.OLDER_KNOWN) return { older: true };
   throw new Error(t('tk11NoConnection'));
 }
 
@@ -2267,19 +2287,23 @@ async function writeTk11Program(radioProfile, session, data, version, report) {
   const blockSize = radioProfile.bootloader.blockSize;
   const total = data.length / blockSize;
   const transferId = crypto.getRandomValues(new Uint32Array(1))[0];
-  const encrypted = await tk11Firmware.sessionEncrypt(data, session.key, session.radioCode);
+  // The older protocol has neither the mark nor the encryption of the session.
+  const header = session.older ? 12 : 16;
+  const blocks = session.older ? data : await tk11Firmware.sessionEncrypt(data, session.key, session.radioCode);
 
   for (let index = 0; index < total; index++) {
     report(index / total);
-    const message = new Uint8Array(16 + blockSize);
+    const message = new Uint8Array(header + blockSize);
     const view = new DataView(message.buffer);
     view.setUint32(0, transferId, true);
     view.setUint16(4, index, true);
     view.setUint16(6, total, true);
     view.setUint16(8, blockSize, true);
-    message[10] = version;
-    message.set(session.mark, 12);
-    message.set(encrypted.subarray(index * blockSize, (index + 1) * blockSize), 16);
+    if (!session.older) {
+      message[10] = version;
+      message.set(session.mark, 12);
+    }
+    message.set(blocks.subarray(index * blockSize, (index + 1) * blockSize), header);
     await sendTk11Message(radioProfile, write, message);
 
     const answer = await waitForTk11Message(radioProfile, writeAck, 12,
@@ -2327,9 +2351,10 @@ async function flashFirmwareTK11(fw, options, radioProfile) {
     log(t(program.form === 'plain' ? 'tk11FormPlain' : 'tk11FormEncrypted', parseInt(info.version, 10)), 'info');
 
     const rawVersion = ready.data.slice(16, 32);
+    let session = null;
     for (let attempt = 1; ; attempt++) {
       log(t('handshake'), 'info');
-      const session = await connectTk11Bootloader(radioProfile, rawVersion);
+      session = await connectTk11Bootloader(radioProfile, rawVersion, info.version, session?.older);
       log(t('handshakeComplete'), 'success');
       log(t('programming', program.data.length / radioProfile.bootloader.blockSize), 'info');
       if (await writeTk11Program(radioProfile, session, program.data, rawVersion[0], report)) break;
@@ -2337,7 +2362,8 @@ async function flashFirmwareTK11(fw, options, radioProfile) {
       log(t('tk11Again', attempt + 1, TK11_TRIES), 'warning');
     }
 
-    await sendTk11Message(radioProfile, restart);
+    // With the older protocol, the radio restarts by itself.
+    if (!session.older) await sendTk11Message(radioProfile, restart);
     await sleep(500);
     report(1);
     log(t('programmingComplete'), 'success');

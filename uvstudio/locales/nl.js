@@ -321,6 +321,7 @@ window.UVSTUDIO_LOCALES.nl = {
   "tk11RadioLayout": "deze radio gebruikt flashindeling {0}, UV Studio heeft indeling {1} nodig. Flash eerst de huidige versie van Fusion. Er is niets gewijzigd.",
   "tk11UnknownBootloader": "onbekende bootloader ({0}.x): alleen 4.x tot en met 8.x worden ondersteund. Er is niets geschreven.",
   "tk11OfficialMismatch": "dit officiële bestand past niet bij een {0}.x-bootloader: de radio zou een zwart scherm tonen. Kies het officiële bestand voor je radio. Er is niets geschreven.",
+  "tk11FactoryUntried": "de originele firmware in UV Studio is nooit getest met een {0}.x-bootloader. Die is niet geschreven: flash in plaats daarvan het officiële bestand voor je radio.",
   "tk11NoMultiboot": "een slot heeft een F4HWN-firmware voor de TK11 met multiboot nodig",
   "tk11FormPlain": "Bootloader {0}.x: het programma wordt ongewijzigd verzonden.",
   "tk11FormEncrypted": "Bootloader {0}.x: het programma wordt versleuteld verzonden.",

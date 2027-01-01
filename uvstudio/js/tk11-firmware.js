@@ -341,10 +341,12 @@
 
     // The file in the form this bootloader needs, in whole blocks. An official
     // file that the user gives is never converted: it is made for one version of
-    // the radio. Only the one of the factory restore is (factory), which is known.
+    // the radio. Only the one of the factory restore is (factory), which is known,
+    // but was never tried behind a 4.x.
     function forBootloader(bytes, major, { factory = false } = {}) {
         const wanted = WANTED[major];
         if (!wanted) throw tk11Error("TK11_BOOTLOADER", major);
+        if (factory && major === 4) throw tk11Error("TK11_FACTORY_UNTRIED", major);
         const program = read(bytes);
         const converted = program.kind !== wanted;
         if (converted && program.official && !factory) throw tk11Error("TK11_OFFICIAL_MISMATCH", major);
@@ -401,6 +403,19 @@
         return { mark, key, data };
     }
 
+    // A 4.00.03 speaks an older protocol, described by troilus, who flashed a
+    // radio with it: https://github.com/armel/uv-tk11-firmware-custom/issues/1.
+    // Its connection is shorter and has no key. Which other 4.x speak it is not
+    // known, so they are asked in both ways. This one needs no answer to that.
+    const OLDER_KNOWN = "4.00.03";
+
+    function olderConnection(rawVersion) {
+        const data = new Uint8Array(20);
+        viewOf(data).setUint32(0, 0x1234, true);
+        data.set(rawVersion.subarray(0, 16), 4);
+        return data;
+    }
+
     // The program as it goes through the cable: AES-128-CBC over all of its
     // blocks. Web Crypto adds one block of padding, which is left out.
     async function sessionEncrypt(data, key, radioCode) {
@@ -425,6 +440,8 @@
         forBootloader,
         forSlot,
         connection,
+        olderConnection,
+        OLDER_KNOWN,
         sessionEncrypt
     });
 })();

@@ -321,6 +321,7 @@ window.UVSTUDIO_LOCALES.de = {
   "tk11RadioLayout": "dieses Funkgerät verwendet das Flash-Layout {0}, UV Studio braucht das Layout {1}. Flashen Sie zuerst die aktuelle Fusion-Version. Es wurde nichts geändert.",
   "tk11UnknownBootloader": "Unbekannter Bootloader ({0}.x): nur 4.x bis 8.x werden unterstützt. Es wurde nichts geschrieben.",
   "tk11OfficialMismatch": "Diese offizielle Datei passt nicht zu einem {0}.x-Bootloader: Das Display bliebe schwarz. Wähle die offizielle Datei für dein Funkgerät. Es wurde nichts geschrieben.",
+  "tk11FactoryUntried": "Die Originalfirmware in UV Studio wurde noch nie mit einem {0}.x-Bootloader getestet. Sie wurde nicht geschrieben: Flashe stattdessen die offizielle Datei für dein Funkgerät.",
   "tk11NoMultiboot": "Ein Slot braucht eine F4HWN-Firmware für das TK11 mit Multiboot",
   "tk11FormPlain": "Bootloader {0}.x: Das Programm wird unverändert gesendet.",
   "tk11FormEncrypted": "Bootloader {0}.x: Das Programm wird verschlüsselt gesendet.",

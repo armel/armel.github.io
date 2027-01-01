@@ -321,6 +321,7 @@ window.UVSTUDIO_LOCALES.es = {
   "tk11RadioLayout": "esta radio usa la organización de flash {0} y UV Studio necesita la {1}. Flashee primero la versión actual de Fusion. No se ha modificado nada.",
   "tk11UnknownBootloader": "bootloader desconocido ({0}.x): solo se admiten del 4.x al 8.x. No se ha escrito nada.",
   "tk11OfficialMismatch": "este archivo oficial no sirve para un bootloader {0}.x: la radio mostraría una pantalla negra. Elige el archivo oficial de tu radio. No se ha escrito nada.",
+  "tk11FactoryUntried": "el firmware original que incluye UV Studio nunca se ha probado con un bootloader {0}.x. No se ha escrito: flashea en su lugar el archivo oficial de tu radio.",
   "tk11NoMultiboot": "un slot necesita un firmware F4HWN para el TK11 con multiboot",
   "tk11FormPlain": "Bootloader {0}.x: el programa se envía tal cual.",
   "tk11FormEncrypted": "Bootloader {0}.x: el programa se envía cifrado.",
